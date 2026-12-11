@@ -33,6 +33,16 @@ const badgeLabels: Record<ChangeType, string> = {
 
 const changelog: Entry[] = [
   {
+    date: "December 2026",
+    id: "december-2026",
+    changes: [
+      { type: "new", text: "Mastery Pack: Assassin and Armory Deck: Dr. Mortimer cards are in card search and the Tier List Maker, along with the Outbreak cards and heroes revealed so far." },
+      { type: "improved", text: "Arakni, Marionette; Cindra, Dracai of Retribution; Dash I/O; Fai, Rising Rebellion; Kassai of the Golden Sand; and Oscilio, Constella Intelligence now count as Living Legends." },
+      { type: "improved", text: "From December 21, the daily FaBdoku card puzzle accepts everything released since August, including Usurp the Shadow Throne and Mastery Pack: Assassin." },
+      { type: "fixed", text: "Card art is back in FaBdoku, the Tier List Maker, and everywhere else it had gone missing." },
+    ],
+  },
+  {
     date: "August 2026",
     id: "august-2026",
     changes: [

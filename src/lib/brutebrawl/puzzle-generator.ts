@@ -3,6 +3,7 @@ import { mulberry32, dateToSeed } from "@/lib/games/seeded-random";
 // when the card package adds heroes. Date-gated — new heroes only defend from the
 // cutover onward. See lib/games/frozen-pool.ts.
 import { frozenHeroesFor } from "@/lib/games/frozen-pool";
+import { getHeroPortraitUrl } from "@/lib/heroes";
 import { getTaunt, type TauntEvent } from "./taunts";
 
 const SEED_OFFSET = 3_000_003;
@@ -22,8 +23,9 @@ export function generateDailyBrawl(dateStr: string): DailyBrawl {
   const seed = dateToSeed(dateStr) + SEED_OFFSET;
   const rng = mulberry32(seed);
 
-  // Pick a non-Brute, non-young hero as defender
-  const nonBrute = frozenHeroesFor(dateStr).filter((h) => !h.classes.includes("Brute") && !h.young && h.imageUrl);
+  // Pick a non-Brute, non-young hero as defender. Never filter on live fields like
+  // imageUrl here: a hero losing its art would shrink the pool and remap every day.
+  const nonBrute = frozenHeroesFor(dateStr).filter((h) => !h.classes.includes("Brute") && !h.young);
   const defender = nonBrute[Math.floor(rng() * nonBrute.length)];
 
   // Difficulty: 40% Easy, 35% Medium, 25% Hard
@@ -44,7 +46,7 @@ export function generateDailyBrawl(dateStr: string): DailyBrawl {
   return {
     defenderName: defender.name,
     defenderClass: heroClass,
-    defenderImageUrl: defender.imageUrl,
+    defenderImageUrl: defender.imageUrl || getHeroPortraitUrl(defender.name) || "",
     difficulty,
     difficultyBonus,
     diceSequence,

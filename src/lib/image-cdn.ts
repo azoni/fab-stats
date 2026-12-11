@@ -12,7 +12,7 @@ export const IMAGE_CDN_ENABLED = process.env.NEXT_PUBLIC_IMAGE_CDN === "1";
 
 /** Remote hosts allowed by netlify.toml `[images] remote_images`. Anything
  *  else passes through untouched (the CDN would answer 400). */
-const REMOTE_HOSTS = new Set(["dgmi4fxzalveh.cloudfront.net", "d2wlb52bya4y8z.cloudfront.net"]);
+const REMOTE_HOSTS = new Set(["dgmi4fxzalveh.cloudfront.net"]);
 
 export interface CdnImageOptions {
   /** Target width in CSS px × device pixel ratio you want to serve. */

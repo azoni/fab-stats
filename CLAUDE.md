@@ -82,11 +82,11 @@ npm run format:check      # Check formatting without writing
 
 ## Frozen Daily-Game Pools — card package bumps
 
-FaBdoku (hero + card modes), HeroGuesser, and BruteBrawl pick daily answers by indexing pools derived from the card list, so pool size/order are hidden inputs to every seed. Pools are frozen, **date-gated** snapshots in `src/lib/games/frozen-pool.ts`: the v3 era (package 3.6.232) serves dates before `POOL_V4_CUTOVER`, v4 (4.0.62) after. Bumping `@flesh-and-blood/cards` without this dance silently rewrites historical puzzles:
+FaBdoku (hero + card modes), HeroGuesser, and BruteBrawl pick daily answers by indexing pools derived from the card list, so pool size/order are hidden inputs to every seed. Pools are frozen, **date-gated** snapshots in `src/lib/games/frozen-pool.ts`: the v3 era (package 3.6.232) serves dates before `POOL_V4_CUTOVER`, v4 (4.0.62) after it, and v5 (7.3.28) from `POOL_V5_CUTOVER`. Bumping `@flesh-and-blood/cards` without this dance silently rewrites historical puzzles:
 
-1. `npx tsx scripts/verify-frozen-pool.ts capture fixtures.json` — BEFORE the bump
-2. Bump, then generate a NEW era snapshot (see `scripts/gen-frozen-pool-v4.ts`) and add it in `frozen-pool.ts` with a FUTURE UTC cutover date. Never edit an existing snapshot.
-3. `npx tsx scripts/verify-frozen-pool.ts compare fixtures.json` — every pre-cutover date must be byte-identical.
+1. Move `END` in `scripts/verify-frozen-pool.ts` to the day before the new cutover, then `npx tsx scripts/verify-frozen-pool.ts capture fixtures.json` — BEFORE the bump. A stale `END` leaves recent puzzles unchecked.
+2. Bump, then generate a NEW era as changes on top of the last one (see `scripts/gen-frozen-pool-v5.ts`) and add it in `frozen-pool.ts` with a FUTURE UTC cutover date. Never edit an existing snapshot. Skipping this is safe for history, but the card puzzle marks newly released cards wrong until it's done. If the merge slips past the cutover, move the cutover.
+3. `npx tsx scripts/verify-frozen-pool.ts compare fixtures.json` — every pre-cutover date must be byte-identical. If the package corrected a field a category reads (cost, keywords, …), pin the old value in `PRE_V5_CARD_FIELDS`.
 
 Also on every bump: review `LL_OVERRIDES`/`FORMAT_ADD_OVERRIDES` in `src/lib/heroes.ts` (a stale replace-override clobbers corrected upstream data), and NEVER re-run `scripts/generate-word-bank.js` (it reshuffles every historical crossword).
 
@@ -127,7 +127,7 @@ Each game has isolated: Firestore collections, localStorage prefixes, feed event
 - `@flesh-and-blood/cards` uses lowercase "Go again" (not "Go Again")
 - Generic cards (601) excluded from class categories
 - Pitch variants (Red/Yellow/Blue) are separate entries by `cardIdentifier`
-- Card images: `https://d2wlb52bya4y8z.cloudfront.net/media/cards/large/{defaultImage}.webp`
+- Card images: TCGplayer scans by product id (`src/lib/card-images.ts`). The old community CDN, `d2wlb52bya4y8z.cloudfront.net`, no longer exists. Any new image host must also be added to `img-src` in `netlify.toml`, or it works locally and is blocked in production.
 
 ## Git Workflow
 

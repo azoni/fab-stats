@@ -5,7 +5,11 @@
  */
 import { cards } from "@flesh-and-blood/cards";
 
-const CARD_IMAGE_CDN = "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large";
+/** Card scan URL — same source as the site's src/lib/card-images.ts. */
+function cardImage(c: RawCard): string {
+  const id = c.printings?.find((p) => p.tcgplayer?.productId)?.tcgplayer?.productId;
+  return id ? `https://tcgplayer-cdn.tcgplayer.com/product/${id}_in_1000x1000.jpg` : "";
+}
 
 interface RawCard {
   name: string;
@@ -24,7 +28,7 @@ interface RawCard {
   talents?: unknown[];
   legalFormats?: unknown[];
   functionalText?: string;
-  defaultImage?: string;
+  printings?: { tcgplayer?: { productId?: string } }[];
   isCardBack?: boolean;
 }
 
@@ -64,7 +68,7 @@ function toCard(c: RawCard): FabCard {
     talents: (c.talents || []).map(String),
     legalFormats: (c.legalFormats || []).map(String),
     functionalText: c.functionalText,
-    imageUrl: c.defaultImage ? `${CARD_IMAGE_CDN}/${c.defaultImage}.webp` : "",
+    imageUrl: cardImage(c),
   };
 }
 
