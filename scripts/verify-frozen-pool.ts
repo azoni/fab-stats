@@ -9,9 +9,9 @@
  *   2) bump the package / regen pools / refactor
  *   3) AFTER:            npx tsx scripts/verify-frozen-pool.ts compare fixtures.json
  *
- * Compare exits 1 if ANY puzzle before the v4 cutover differs from the capture.
- * Dates on/after the cutover are allowed to differ (that's the point of the
- * cutover) and are reported informationally.
+ * Compare exits 1 if ANY puzzle up to END (the day before the newest cutover)
+ * differs from the capture. Later dates are allowed to differ — that's the
+ * point of a cutover.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { generateDailyPuzzle } from "../src/lib/fabdoku/puzzle-generator";
@@ -20,11 +20,13 @@ import { generateDailyHero, getHeroPool } from "../src/lib/heroguesser/puzzle-ge
 import { generateDailyBrawl } from "../src/lib/brutebrawl/puzzle-generator";
 import { CLASS_CATEGORIES, TALENT_CATEGORIES, AGE_CATEGORIES, STAT_CATEGORIES, FORMAT_CATEGORIES } from "../src/lib/fabdoku/categories";
 import { CARD_GROUP_MAP } from "../src/lib/fabdoku/card-categories";
-import { frozenHeroes, frozenCards } from "../src/lib/games/frozen-pool";
-import { FROZEN_HEROES, FROZEN_CARD_IDS } from "../src/lib/games/frozen-pool-data";
+import { frozenHeroes, frozenCards, shortPools } from "../src/lib/games/frozen-pool";
 
 const START = "2023-01-01";
-const END = "2026-08-14"; // last pre-cutover date; extend if the cutover moves
+// Last date before the NEWEST cutover in frozen-pool.ts. Every day up to here is (or
+// will be, by the time a new pool ships) history, whichever era it draws from — move
+// this forward with each new era, or the days since the last one go unchecked.
+const END = "2026-12-20";
 
 interface DayFixture {
   fabdoku: string;
@@ -82,9 +84,7 @@ function dayFixture(date: string): DayFixture {
 }
 
 function aux(): Fixtures["aux"] {
-  // getHeroPool grew an optional date arg in the v4 refactor; a pre-refactor
-  // capture calls it with no args. Pass a pre-cutover date so both eras of the
-  // code report the SAME (v3) pool here.
+  // Pass END so the code on both sides of a bump reports the SAME era's pool here.
   const pool = (getHeroPool as (d?: string) => { name: string }[])(END);
   const heroCategorySets: Record<string, string[]> = {};
   for (const cat of [...CLASS_CATEGORIES, ...TALENT_CATEGORIES, ...AGE_CATEGORIES, ...STAT_CATEGORIES, ...FORMAT_CATEGORIES]) {
@@ -113,10 +113,9 @@ if (!mode || !file || !["capture", "compare"].includes(mode)) {
 
 // Silent-drop guard: the frozen data lists must rebuild in full against the
 // installed package — a shrunken pool remaps every historical answer.
-if (frozenHeroes.length !== FROZEN_HEROES.length || frozenCards.length !== FROZEN_CARD_IDS.length) {
-  console.error(
-    `SILENT DROP: frozen pool rebuilt short — heroes ${frozenHeroes.length}/${FROZEN_HEROES.length}, cards ${frozenCards.length}/${FROZEN_CARD_IDS.length}`,
-  );
+const short = shortPools();
+if (short.length > 0) {
+  console.error(`SILENT DROP: ${short.join("; ")}`);
   process.exit(1);
 }
 

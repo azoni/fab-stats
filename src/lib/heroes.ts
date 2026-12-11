@@ -51,15 +51,19 @@ const PORTRAIT_CDN = "https://dgmi4fxzalveh.cloudfront.net/media/images/heroes";
 // Only heroes whose CDN filename doesn't match their canonical name
 const PORTRAIT_OVERRIDES: Record<string, string> = {
   // Non-standard filenames (typos, underscores, alternate names on CDN)
+  "Arakni, 5L!p3d 7hRu 7h3 cR4X": `${PORTRAIT_CDN}/Arakni_Slipped_thru_the_Cracks.jpg`,
   "Aurora, Emissary of Lightning": `${PORTRAIT_CDN}/Aurora_Emissary_of_Lightning.jpg`,
   "Aurora, Legacy of Tempest": `${PORTRAIT_CDN}/Aurora_Legacy_of_Tempest.jpg`,
   "Aurora, Shooting Star": `${PORTRAIT_CDN}/Aurora_Shooting_Star.jpg`,
-  "Arakni, 5L!p3d 7hRu 7h3 cR4X": `${PORTRAIT_CDN}/Arakni_Slipped_thru_the_Cracks.jpg`,
+  "Bolfar, Bear Hands": `${PORTRAIT_CDN}/Bolfar_Bear_Hands.jpg`,
+  "Bravo, Flattering Showman": `${PORTRAIT_CDN}/Bravo_Flattering_Showman.jpg`,
   "Dash I/O": `${PORTRAIT_CDN}/Dash%20I%3AO.jpg`,
   "Enigma, Ledger of Ancestry": `${PORTRAIT_CDN}/Enigma%2C%20Legend%20of%20Ancestry.jpg`,
+  "Fightmaster Kox": `${PORTRAIT_CDN}/Fightmaster_Kox.jpg`,
   "Florian, Rotwood Harbinger": `${PORTRAIT_CDN}/Florian%2C%20Rotwood%20Harbringer.jpg`,
   "Gravy Bones": `${PORTRAIT_CDN}/Gravy_Bones_Shipwrecked_Looter.jpg`,
   "Gravy Bones, Shipwrecked Looter": `${PORTRAIT_CDN}/Gravy_Bones_Shipwrecked_Looter.jpg`,
+  "Groundbreaker Crix": `${PORTRAIT_CDN}/Groundbreaker_Crix.jpg`,
   "Hala, Bladesaint of the Vow": `${PORTRAIT_CDN}/Hala_Bladesaint_of_the_Vow.jpg`,
   "Jarl Vetreiði": `${PORTRAIT_CDN}/Jarl%20Vetrei%C4%91i.jpg`,
   "Kassai of the Golden Sand": `${PORTRAIT_CDN}/Kassai%2C%20of%20the%20Golden%20Sand.jpg`,
@@ -67,6 +71,7 @@ const PORTRAIT_OVERRIDES: Record<string, string> = {
   "Kayo, Berserker Runt": `${PORTRAIT_CDN}/Kayo.jpg`,
   "Kayo, Strong-arm": `${PORTRAIT_CDN}/Kayo.jpg`,
   "Kayo, Underhanded Cheat": `${PORTRAIT_CDN}/Kayo_Underhanded_Cheat.jpg`,
+  "Killjoy, the Crooked Blade": `${PORTRAIT_CDN}/Killjoy_the_Crooked_Blade.jpg`,
   "Lyath Goldmane": `${PORTRAIT_CDN}/Lyath_Goldmane_Vile_Savant.jpg`,
   "Lyath Goldmane, Vile Savant": `${PORTRAIT_CDN}/Lyath_Goldmane_Vile_Savant.jpg`,
   "Marlynn, Treasure Hunter": `${PORTRAIT_CDN}/Marlynn_Treasure_Hunter.jpg`,
@@ -75,11 +80,14 @@ const PORTRAIT_OVERRIDES: Record<string, string> = {
   "Oscilio, Scion of the Third Age": `${PORTRAIT_CDN}/Oscilio_Scion_of_the_Third_Age.jpg`,
   "Pleiades, Superstar": `${PORTRAIT_CDN}/Pleiades_Superstar.jpg`,
   "Puffin, Hightail": `${PORTRAIT_CDN}/Puffin_Hightail.jpg`,
+  "Reya, the Unyielding": `${PORTRAIT_CDN}/Reya_the_Unyielding.jpg`,
   "Scurv, Stowaway": `${PORTRAIT_CDN}/Scurv_Stowaway.jpg`,
   "Tuffnut, Bumbling Hulkster": `${PORTRAIT_CDN}/Tuffnut_Bumbling_Hulkster.jpg`,
   "Valda Brightaxe": `${PORTRAIT_CDN}/Valda_Seismic_Impact_cWNA1HW.jpg`,
   "Valda, Seismic Impact": `${PORTRAIT_CDN}/Valda_Seismic_Impact_cWNA1HW.jpg`,
   "Verdance, Thorn of the Rose": `${PORTRAIT_CDN}/Verdance%2C%20Thorn%20of%20Rose.jpg`,
+  "Victor Goldmane, Match Fixer": `${PORTRAIT_CDN}/Victor_Goldmane_Match_Fixer.jpg`,
+  "Zane, Broadly Beloved": `${PORTRAIT_CDN}/Zane_Broadly_Beloved.jpg`,
   "Zyggy Starlight": `${PORTRAIT_CDN}/Zyggy_Starlight.jpg`,
 };
 

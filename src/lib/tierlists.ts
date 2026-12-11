@@ -12,6 +12,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { searchCards, getCardById } from "./cards";
+import { isRetiredImageUrl } from "./card-images";
 import { searchHeroes, getHeroPortraitUrl } from "./heroes";
 
 export type TierItemKind = "card" | "hero" | "custom";
@@ -109,6 +110,8 @@ export function searchItems(q: string, max = 24): ItemSuggestion[] {
       kind: "hero",
       refId: `hero:${h.name}`,
       sub: "Hero",
+      // The newest heroes have no portrait yet; their card scan stands in.
+      imageUrlFallback: h.imageUrl || undefined,
     });
   }
   for (const c of searchCards(queryStr)) {
@@ -147,11 +150,10 @@ export function makeCustomItem(label: string, imageUrl: string): TierItem {
 
 /** Ordered, de-duplicated image URLs a tile should try, best first.
  *
- * For CARD items we re-derive the CDN + TCGplayer URLs from the live card DB (via
- * refId), not just the stored fields — so a card whose community-CDN render 404s
- * still falls back to its TCGplayer scan even when the item was saved before the
- * fallback field existed (or the field never got written). Heroes/custom items just
- * use whatever image they carry. Empty/duplicate entries are dropped. */
+ * For CARD items we re-derive the art from the live card DB (via refId), not just the
+ * stored fields — lists saved before late 2026 carry URLs on a CDN that no longer
+ * exists, and those are dropped here. Heroes/custom items just use whatever image
+ * they carry. Empty/duplicate entries are dropped. */
 export function itemImageSources(item: TierItem): string[] {
   const out: string[] = [];
   if (item.imageUrl) out.push(item.imageUrl);
@@ -161,7 +163,7 @@ export function itemImageSources(item: TierItem): string[] {
     if (card?.imageUrl) out.push(card.imageUrl);
     if (card?.imageUrlFallback) out.push(card.imageUrlFallback);
   }
-  return [...new Set(out.filter(Boolean))];
+  return [...new Set(out.filter((url) => url && !isRetiredImageUrl(url)))];
 }
 
 /** A readable label from an image URL's filename, or a provided alt text. */
@@ -306,7 +308,8 @@ export function tierListPreviewImages(list: TierListDoc, n = 6): PreviewImage[] 
   const out: PreviewImage[] = [];
   const push = (id: string) => {
     const it = list.items?.[id];
-    if (it?.imageUrl) out.push({ src: it.imageUrl, fallback: it.imageUrlFallback });
+    const [src, fallback] = it ? itemImageSources(it) : [];
+    if (src) out.push({ src, fallback });
   };
   for (const t of list.tiers || []) {
     for (const id of list.placement?.[t.id] || []) {

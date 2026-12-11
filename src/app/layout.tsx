@@ -138,7 +138,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
         <link rel="dns-prefetch" href="https://securetoken.googleapis.com" />
         <link rel="dns-prefetch" href="https://dgmi4fxzalveh.cloudfront.net" />
-        <link rel="dns-prefetch" href="https://d2wlb52bya4y8z.cloudfront.net" />
+        <link rel="dns-prefetch" href="https://tcgplayer-cdn.tcgplayer.com" />
         <link rel="dns-prefetch" href="https://lh3.googleusercontent.com" />
         <script
           dangerouslySetInnerHTML={{

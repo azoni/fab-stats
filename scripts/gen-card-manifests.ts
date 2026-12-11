@@ -18,8 +18,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { cards } from "@flesh-and-blood/cards";
 import { Type } from "@flesh-and-blood/types";
 import type { HeroInfo, CardInfo } from "../src/types";
-
-const CARD_IMAGE_CDN = "https://d2wlb52bya4y8z.cloudfront.net/media/cards/large";
+import { tcgplayerImage } from "../src/lib/card-images";
 
 const pkgVersion = (
   JSON.parse(readFileSync("node_modules/@flesh-and-blood/cards/package.json", "utf8")) as { version: string }
@@ -27,17 +26,17 @@ const pkgVersion = (
 
 // ── Heroes (mirrors the former src/lib/heroes.ts:7-46) ──
 
+/** TCGplayer scan of the hero's plain printing (the default one when it has a
+ *  product), falling back to any printing. A back-face hero (Viserai, Usurper)
+ *  shares its front's product, so it shows the front's scan. */
 function getHeroImageUrl(card: (typeof cards)[number]): string {
-  const printings = card.printings || [];
-  const candidates = printings
-    .map((p: { image?: string }) => p.image)
-    .filter(
-      (i): i is string =>
-        !!i && !i.includes("BACK") && !i.includes("_V2") && !i.includes("-MV") && !i.includes("-RF") && !i.includes("MARVEL"),
-    );
-  const best =
-    card.defaultImage && candidates.includes(card.defaultImage) ? card.defaultImage : candidates[0] || card.defaultImage || "";
-  return best ? `${CARD_IMAGE_CDN}/${best}.webp` : "";
+  const printings = (card.printings || []).filter((p) => p.tcgplayer?.productId);
+  const plain = printings.filter(
+    ({ image: i }) =>
+      !!i && !i.includes("BACK") && !i.includes("_V2") && !i.includes("-MV") && !i.includes("-RF") && !i.includes("MARVEL"),
+  );
+  const best = plain.find((p) => p.image === card.defaultImage) ?? plain[0] ?? printings[0];
+  return tcgplayerImage(best?.tcgplayer?.productId);
 }
 
 const heroMap = new Map<string, HeroInfo>();
@@ -74,8 +73,8 @@ const INCLUDED_TYPES = new Set<string>([
   Type.AttackReaction,
 ]);
 
-/** First printing's TCGplayer product id — cards.ts turns it into the
- *  `imageUrlFallback` scan URL at load (the former tcgplayerImage()). */
+/** First printing's TCGplayer product id — cards.ts turns it into the card's
+ *  `imageUrl` at load. */
 function tcgplayerProductId(card: { printings?: { tcgplayer?: { productId?: string } }[] }): string | undefined {
   for (const p of card.printings || []) {
     const id = p.tcgplayer?.productId;
@@ -93,12 +92,10 @@ function getDisplayType(types: string[]): string {
   return "Action";
 }
 
-/** CardInfo minus the two URL fields, which are rebuilt from ids at load so the
- *  manifest does not repeat two CDN prefixes 4,700 times. */
+/** CardInfo minus the URL fields, which are rebuilt from the id at load so the
+ *  manifest does not repeat the CDN prefix 5,000 times. */
 export type CardManifestEntry = Omit<CardInfo, "imageUrl" | "imageUrlFallback"> & {
-  /** `defaultImage` id; "" when the CDN has no render. */
-  img: string;
-  /** TCGplayer product id for the fallback scan, when any printing has one. */
+  /** TCGplayer product id for the card scan, when any printing has one. */
   tcg?: string;
 };
 
@@ -117,7 +114,6 @@ for (const card of cards.filter((c) => c.types.some((t) => INCLUDED_TYPES.has(t)
     power: card.power,
     defense: card.defense,
     legalFormats: (card.legalFormats || []).map(String),
-    img: card.defaultImage || "",
     tcg: tcgplayerProductId(card),
   });
 }
