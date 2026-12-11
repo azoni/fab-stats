@@ -38,7 +38,9 @@ const changelog: Entry[] = [
     changes: [
       { type: "new", text: "Mastery Pack: Assassin and Armory Deck: Dr. Mortimer cards are in card search and the Tier List Maker, along with the Outbreak cards and heroes revealed so far." },
       { type: "improved", text: "Arakni, Marionette; Cindra, Dracai of Retribution; Dash I/O; Fai, Rising Rebellion; Kassai of the Golden Sand; and Oscilio, Constella Intelligence now count as Living Legends." },
-      { type: "improved", text: "From December 21, the daily FaBdoku card puzzle accepts everything released since August, including Usurp the Shadow Throne and Mastery Pack: Assassin." },
+      { type: "new", text: "Block and Resource cards are in the Tier List Maker, including Soul of Existence, the first purple card." },
+      { type: "improved", text: "From December 21, the daily FaBdoku card puzzle accepts Block and Resource cards and everything released since August, including Usurp the Shadow Throne and Mastery Pack: Assassin." },
+      { type: "fixed", text: "The FaBdoku card picker only offers cards the day's puzzle can accept, so a newer card no longer costs you a guess." },
       { type: "fixed", text: "Card art is back in FaBdoku, the Tier List Maker, and everywhere else it had gone missing." },
     ],
   },

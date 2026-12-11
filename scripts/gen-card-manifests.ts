@@ -71,6 +71,8 @@ const INCLUDED_TYPES = new Set<string>([
   Type.Instant,
   Type.DefenseReaction,
   Type.AttackReaction,
+  Type.Block,
+  Type.Resource,
 ]);
 
 /** First printing's TCGplayer product id — cards.ts turns it into the card's
@@ -89,6 +91,8 @@ function getDisplayType(types: string[]): string {
   if (types.includes(Type.Equipment)) return "Equipment";
   if (types.includes(Type.Weapon)) return "Weapon";
   if (types.includes(Type.Instant)) return "Instant";
+  if (types.includes(Type.Block)) return "Block";
+  if (types.includes(Type.Resource)) return "Resource";
   return "Action";
 }
 

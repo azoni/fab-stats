@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { searchCards } from "@/lib/cards";
+import { frozenCardsFor } from "@/lib/games/frozen-pool";
 import { Search, X } from "lucide-react";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { motion, AnimatePresence } from "framer-motion";
@@ -11,15 +12,20 @@ const PITCH_DOT: Record<number, string> = {
   1: "bg-red-500",
   2: "bg-yellow-400",
   3: "bg-blue-500",
+  4: "bg-purple-500",
 };
 
 interface CardSearchModalProps {
+  /** Puzzle date. Only cards in that day's pool are offered: any other card would
+   *  be marked wrong even when it fits the cell. */
+  date: string;
   usedCards: Set<string>;
   onSelect: (cardIdentifier: string) => void;
   onClose: () => void;
 }
 
 export function CardSearchModal({
+  date,
   usedCards,
   onSelect,
   onClose,
@@ -29,8 +35,10 @@ export function CardSearchModal({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const poolIds = useMemo(() => new Set(frozenCardsFor(date).map((c) => c.cardIdentifier)), [date]);
   const trimmed = query.trim();
-  const results: CardInfo[] = trimmed.length >= 2 ? searchCards(trimmed) : [];
+  const results: CardInfo[] =
+    trimmed.length >= 2 ? searchCards(trimmed).filter((c) => poolIds.has(c.cardIdentifier)) : [];
 
   const available = results.filter((c) => !usedCards.has(c.cardIdentifier));
   const used = results.filter((c) => usedCards.has(c.cardIdentifier));
