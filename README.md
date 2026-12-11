@@ -24,10 +24,10 @@ This is a one-person project. I design, build and run it, and I write most of th
 Pages are static files, so there's no application server to run. Each player's browser works out that player's own stats. Netlify functions run the assistant and the scheduled jobs, which prepare shared data such as the rankings and the game store pages.
 
 ```mermaid
-flowchart LR
-  gem["GEM<br>official tournament site"] -->|browser extension| app["FaB Stats<br>in the player's browser"]
-  app <-->|matches, profiles| db[("Firestore<br>database")]
-  app <-->|questions, answers| ai["Assistant<br>Claude and five tools"]
+flowchart TB
+  gem["GEM"] -->|browser extension| app["FaB Stats"]
+  app <-->|questions, answers| ai["Claude assistant"]
+  app <-->|matches, profiles| db[("Firestore database")]
   ai <-->|stats, question log| db
   jobs["Scheduled jobs"] <-->|rankings, stores| db
   bot["Discord bot"] <-->|stats, linked accounts| db
