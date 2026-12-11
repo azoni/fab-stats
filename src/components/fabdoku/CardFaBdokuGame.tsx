@@ -391,6 +391,7 @@ export function CardFaBdokuGame() {
       {/* Card search modal */}
       {selectedCell && (
         <CardSearchModal
+          date={puzzle.date}
           usedCards={usedCards}
           onSelect={handleCardSelect}
           onClose={() => setSelectedCell(null)}

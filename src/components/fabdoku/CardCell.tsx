@@ -32,6 +32,7 @@ const PITCH_DOT: Record<number, string> = {
   1: "bg-red-500",
   2: "bg-yellow-400",
   3: "bg-blue-500",
+  4: "bg-purple-500",
 };
 
 function getPctColor(pct: number): string {

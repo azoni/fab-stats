@@ -50,7 +50,7 @@ writeFileSync(
 /** Heroes whose legal formats changed since v4 (mostly new Living Legends). */
 export const V5_HERO_FORMATS: Record<string, string[]> = ${JSON.stringify(formats, null, 2)};
 
-/** Cards released since v4, in allCards order. */
+/** Cards v4 lacks: everything released since, plus Block and Resource cards. allCards order. */
 export const V5_ADDED_CARD_IDS: string[] = ${JSON.stringify(added)};
 `,
 );
