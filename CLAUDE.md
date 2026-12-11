@@ -42,7 +42,7 @@ npm run format:check      # Check formatting without writing
 - **NEVER commit directly to main.** Always use feature/fix branches → PR → merge.
 - **NEVER change the FaBdoku seeded random hash** in `src/lib/fabdoku/seeded-random.ts`. It uses the original Java-style hash. Changing it breaks all historical puzzles. Newer games use Fibonacci hashing in `src/lib/games/seeded-random.ts`.
 - **NEVER commit `.env` or credentials files.**
-- **Don't add features nobody asked for.** Check user feedback before building. The AI chatbot was removed because zero users requested it.
+- **Don't add features nobody asked for.** Check user feedback before building. An earlier AI chatbot was removed because zero users requested it.
 - **Don't use `getFullYear()`, `getMonth()`, `getDate()`** for game dates — these return local timezone values and cause different puzzles for different timezones.
 
 ## Architecture
