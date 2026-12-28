@@ -3,7 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import type { HeroGuess } from "@/lib/heroguesser/types";
 import type { HeroInfo } from "@/types";
 import { getHeroByName, getHeroPortraitUrl } from "@/lib/heroes";
-import { heroThumbUrl, swapToOriginalOnce } from "@/lib/image-cdn";
+import { heroThumbUrl, nextHeroPicture } from "@/lib/image-cdn";
 import { getPoolHero } from "@/lib/heroguesser/puzzle-generator";
 import { useGameFx } from "@/components/games/fx";
 
@@ -153,7 +153,7 @@ export function HeroGuesserBoard({
                     src={heroThumbUrl(getHeroPortraitUrl(h.name) || h.imageUrl)}
                     alt=""
                     className="w-6 h-6 rounded object-cover"
-                    onError={(e) => { swapToOriginalOnce(e.currentTarget, getHeroPortraitUrl(h.name) || h.imageUrl); }}
+                    onError={(e) => { nextHeroPicture(e.currentTarget, getHeroPortraitUrl(h.name), h.imageUrl); }}
                   />
                   <span className="text-xs text-fab-text">{h.name}</span>
                   <span className="text-[9px] text-fab-dim ml-auto">{h.classes.join(", ")}</span>
@@ -203,7 +203,7 @@ export function HeroGuesserBoard({
                 src={heroThumbUrl(getHeroPortraitUrl(guess.heroName) || getHeroByName(guess.heroName)?.imageUrl)}
                 alt=""
                 className={`w-7 h-7 rounded-md object-cover object-top shrink-0 border border-fab-border/60 ${isLatest ? "game-pop" : ""}`}
-                onError={(e) => { swapToOriginalOnce(e.currentTarget, getHeroPortraitUrl(guess.heroName) || getHeroByName(guess.heroName)?.imageUrl); }}
+                onError={(e) => { nextHeroPicture(e.currentTarget, getHeroPortraitUrl(guess.heroName), getHeroByName(guess.heroName)?.imageUrl); }}
               />
               <span className="text-[10px] text-fab-text font-medium truncate">{guess.heroName}</span>
             </div>
