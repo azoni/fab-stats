@@ -107,15 +107,37 @@ function leaveTeamProfileUpdates(
   return updates;
 }
 
-/** What changes in a player's profile when others take them off a team. A private
- *  profile can't be read by others: without a primary team, the next one counts. */
-async function takeOffTeamUpdates(uid: string, teamId: string): Promise<Record<string, unknown>> {
+/** A profile as it is stored. The one a page holds may be from before a change elsewhere,
+ *  and writing a list of teams made from that would drop the newer ones. */
+async function readProfile(uid: string): Promise<UserProfile> {
+  const snap = await getDoc(doc(db, "users", uid, "profile", "main"));
+  return (snap.data() as UserProfile) ?? ({} as UserProfile);
+}
+
+/** What changes in a player's profile when others take them off a team, or null if it
+ *  doesn't name the team. A private profile can't be read by others: without a primary
+ *  team, the next one counts. */
+async function takeOffTeamUpdates(uid: string, teamId: string): Promise<Record<string, unknown> | null> {
   try {
-    const snap = await getDoc(doc(db, "users", uid, "profile", "main"));
-    return leaveTeamProfileUpdates((snap.data() as UserProfile) || ({} as UserProfile), teamId);
+    const profile = await readProfile(uid);
+    return getProfileTeamIds(profile).includes(teamId) ? leaveTeamProfileUpdates(profile, teamId) : null;
   } catch {
     return { teamIds: arrayRemove(teamId), primaryTeamId: "", teamId: "" };
   }
+}
+
+/** Commits a change to a member and their profile. The rules refuse the part about the
+ *  profile when it is private and doesn't name the team, or is gone: then without it. */
+async function commitWithProfile(build: (batch: WriteBatch, withProfile: boolean) => void): Promise<void> {
+  const commit = (withProfile: boolean) => {
+    const batch = writeBatch(db);
+    build(batch, withProfile);
+    return batch.commit();
+  };
+  await commit(true).catch((e: { code?: string }) => {
+    if (e.code !== "permission-denied") throw e;
+    return commit(false);
+  });
 }
 
 // ── CRUD ──
@@ -198,7 +220,7 @@ export async function createTeam(
   batch.set(doc(db, "teamnames", nameLower), { teamId, name: trimmedName });
   batch.update(
     doc(db, "users", profile.uid, "profile", "main"),
-    joinTeamProfileUpdates(profile, teamId),
+    joinTeamProfileUpdates(await readProfile(profile.uid), teamId),
   );
   await batch.commit();
 
@@ -298,21 +320,28 @@ export async function disbandTeam(teamId: string, ownerUid: string): Promise<voi
   ]);
   const others = members.docs.filter((m) => m.id !== ownerUid);
   const profiles = await Promise.all(others.map((m) => takeOffTeamUpdates(m.id, teamId)));
-  const removals = [
-    ...invites.docs.map((d) => (batch: WriteBatch) => batch.delete(d.ref)),
-    ...others.map((m, i) => (batch: WriteBatch) =>
-      batch.delete(m.ref).update(doc(db, "users", m.id, "profile", "main"), profiles[i]),
-    ),
+  const removals: ((batch: WriteBatch, withProfile: boolean) => void)[] = [
+    ...invites.docs.map((d) => (batch: WriteBatch) => void batch.delete(d.ref)),
+    ...others.map((m, i) => (batch: WriteBatch, withProfile: boolean) => {
+      batch.delete(m.ref);
+      if (withProfile && profiles[i]) batch.update(doc(db, "users", m.id, "profile", "main"), profiles[i]);
+    }),
   ];
   for (let i = 0; i < removals.length; i += 200) {
+    const group = removals.slice(i, i + 200);
     const batch = writeBatch(db);
-    removals.slice(i, i + 200).forEach((remove) => remove(batch));
-    await batch.commit();
+    group.forEach((remove) => remove(batch, true));
+    await batch.commit().catch(async (e: { code?: string }) => {
+      if (e.code !== "permission-denied") throw e;
+      // One of them stops the others: one at a time, then
+      for (const remove of group) await commitWithProfile(remove);
+    });
   }
 
   const batch = writeBatch(db);
   batch.delete(doc(membersCollection(teamId), ownerUid));
-  batch.update(doc(db, "users", ownerUid, "profile", "main"), await takeOffTeamUpdates(ownerUid, teamId));
+  const ownProfile = await takeOffTeamUpdates(ownerUid, teamId);
+  if (ownProfile) batch.update(doc(db, "users", ownerUid, "profile", "main"), ownProfile);
   batch.delete(doc(db, "teamnames", team.nameLower));
   batch.delete(doc(db, "teams", teamId));
   await batch.commit();
@@ -321,7 +350,8 @@ export async function disbandTeam(teamId: string, ownerUid: string): Promise<voi
 // ── Members ──
 
 export async function joinTeam(teamId: string, profile: UserProfile): Promise<void> {
-  if (getProfileTeamIds(profile).includes(teamId)) {
+  const stored = await readProfile(profile.uid);
+  if (getProfileTeamIds(stored).includes(teamId)) {
     throw new Error("You are already on this team.");
   }
   const teamSnap = await getDoc(doc(db, "teams", teamId));
@@ -344,7 +374,7 @@ export async function joinTeam(teamId: string, profile: UserProfile): Promise<vo
   batch.update(doc(db, "teams", teamId), { memberCount: increment(1), updatedAt: now });
   batch.update(
     doc(db, "users", profile.uid, "profile", "main"),
-    joinTeamProfileUpdates(profile, teamId),
+    joinTeamProfileUpdates(stored, teamId),
   );
   await batch.commit();
 }
@@ -357,14 +387,11 @@ export async function leaveTeam(teamId: string, uid: string): Promise<void> {
     throw new Error("The team owner cannot leave. Transfer ownership or disband the team.");
   }
 
-  const profileSnap = await getDoc(doc(db, "users", uid, "profile", "main"));
-  const profile = (profileSnap.data() as UserProfile) || ({} as UserProfile);
-
   const now = new Date().toISOString();
   const batch = writeBatch(db);
   batch.delete(doc(membersCollection(teamId), uid));
   batch.update(doc(db, "teams", teamId), { memberCount: increment(-1), updatedAt: now });
-  batch.update(doc(db, "users", uid, "profile", "main"), leaveTeamProfileUpdates(profile, teamId));
+  batch.update(doc(db, "users", uid, "profile", "main"), leaveTeamProfileUpdates(await readProfile(uid), teamId));
   await batch.commit();
 }
 
@@ -386,11 +413,11 @@ export async function kickMember(teamId: string, kickerUid: string, targetUid: s
   const profileUpdates = await takeOffTeamUpdates(targetUid, teamId);
 
   const now = new Date().toISOString();
-  const batch = writeBatch(db);
-  batch.delete(doc(membersCollection(teamId), targetUid));
-  batch.update(doc(db, "teams", teamId), { memberCount: increment(-1), updatedAt: now });
-  batch.update(doc(db, "users", targetUid, "profile", "main"), profileUpdates);
-  await batch.commit();
+  await commitWithProfile((batch, withProfile) => {
+    batch.delete(doc(membersCollection(teamId), targetUid));
+    batch.update(doc(db, "teams", teamId), { memberCount: increment(-1), updatedAt: now });
+    if (withProfile && profileUpdates) batch.update(doc(db, "users", targetUid, "profile", "main"), profileUpdates);
+  });
 }
 
 export async function updateMemberRole(
@@ -506,9 +533,7 @@ export async function forceAddMember(teamId: string, targetUid: string): Promise
  *  Updates `primaryTeamId` and the legacy `teamId` mirror. Throws if the
  *  target team isn't in the user's `teamIds`. */
 export async function setPrimaryTeam(uid: string, teamId: string): Promise<void> {
-  const profileSnap = await getDoc(doc(db, "users", uid, "profile", "main"));
-  const profile = (profileSnap.data() as UserProfile) || ({} as UserProfile);
-  if (!getProfileTeamIds(profile).includes(teamId)) {
+  if (!getProfileTeamIds(await readProfile(uid)).includes(teamId)) {
     throw new Error("You are not a member of that team.");
   }
   await updateDoc(doc(db, "users", uid, "profile", "main"), {
@@ -583,7 +608,8 @@ export async function acceptTeamInvite(inviteId: string, profile: UserProfile): 
   if (invite.status !== "pending") throw new Error("This invite is no longer pending.");
   if (invite.targetUid !== profile.uid) throw new Error("This invite is not for you.");
 
-  if (getProfileTeamIds(profile).includes(invite.teamId)) {
+  const stored = await readProfile(profile.uid);
+  if (getProfileTeamIds(stored).includes(invite.teamId)) {
     throw new Error("You are already on this team.");
   }
 
@@ -606,7 +632,7 @@ export async function acceptTeamInvite(inviteId: string, profile: UserProfile): 
   batch.update(doc(db, "teams", invite.teamId), { memberCount: increment(1), updatedAt: now });
   batch.update(
     doc(db, "users", profile.uid, "profile", "main"),
-    joinTeamProfileUpdates(profile, invite.teamId),
+    joinTeamProfileUpdates(stored, invite.teamId),
   );
   await batch.commit();
 }

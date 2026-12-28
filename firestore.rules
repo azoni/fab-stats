@@ -98,6 +98,12 @@ service cloud.firestore {
         && request.resource.data.memberCount
           == resource.data.memberCount + (existsAfter(me) ? 1 : 0) - (exists(me) ? 1 : 0);
     }
+    // The other half: no coming or going without the number, unless the whole club goes
+    function isCounted(club, clubId, step) {
+      let path = /databases/$(database)/documents/$(club)/$(clubId);
+      return !existsAfter(path)
+        || getAfter(path).data.memberCount == get(path).data.memberCount + step;
+    }
 
     // A profile's teams. Profiles from before 2026 have one teamId and no list.
     function teamsOf(data) {
@@ -107,12 +113,19 @@ service cloud.firestore {
     function onlyTeamFields() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamId', 'teamIds', 'primaryTeamId']);
     }
+    // The main team: none, one that is left, or no change
+    function mainTeamFits(field, left) {
+      let main = request.resource.data.get(field, '');
+      return main == '' || main in left || main == resource.data.get(field, '');
+    }
     function takesOffTheirTeam() {
       let left = request.resource.data.get('teamIds', []);
       let gone = teamsOf(resource.data).removeAll(left);
       return onlyTeamFields()
         && gone.size() == 1
         && teamsOf(resource.data).hasAll(left)
+        && mainTeamFits('teamId', left)
+        && mainTeamFits('primaryTeamId', left)
         && runsClub('teams', gone[0]);
     }
 
@@ -129,6 +142,17 @@ service cloud.firestore {
         && now.total == before.get('total', 0) + step
         && now[kudos.kudosType] == before.get(kudos.kudosType, 0) + step
         && now.diff(before).affectedKeys().hasOnly(['last', 'total', kudos.kudosType]);
+    }
+    // The other half: no kudos without its counters. Some from before there were any can still go.
+    function movesCounter(counters, uid, kudosId, step) {
+      let path = /databases/$(database)/documents/$(counters)/$(uid);
+      return exists(path)
+        ? getAfter(path).data.last == kudosId && getAfter(path).data.total == get(path).data.get('total', 0) + step
+        : step < 0 || getAfter(path).data.last == kudosId;
+    }
+    function movesBothCounters(kudos, kudosId, step) {
+      return movesCounter('kudosCounts', kudos.recipientId, kudosId, step)
+        && movesCounter('kudosGivenCounts', kudos.giverId, kudosId, step);
     }
 
     // One player's matches of one month and hero pair: never more than 200
@@ -857,10 +881,12 @@ service cloud.firestore {
         && request.resource.data.giverId == request.auth.uid
         && request.resource.data.recipientId != request.auth.uid
         && kudosId == request.resource.data.recipientId + '_' + request.auth.uid + '_' + request.resource.data.kudosType
-        && request.resource.data.kudosType in ["props", "good_sport", "skilled", "helpful"];
+        && request.resource.data.kudosType in ["props", "good_sport", "skilled", "helpful"]
+        && movesBothCounters(request.resource.data, kudosId, 1);
       // Delete: only the giver can revoke
       allow delete: if request.auth != null
-        && resource.data.giverId == request.auth.uid;
+        && resource.data.giverId == request.auth.uid
+        && movesBothCounters(resource.data, kudosId, -1);
     }
     // Aggregated kudos counts per recipient
     match /kudosCounts/{recipientId} {
@@ -1302,7 +1328,8 @@ service cloud.firestore {
           && request.auth.uid == memberId
           && request.resource.data.role == "member"
           && (get(/databases/$(database)/documents/teams/$(teamId)).data.joinMode == "open"
-              || isInvitedTo('teamInvites', teamId));
+              || isInvitedTo('teamInvites', teamId))
+          && isCounted('teams', teamId, 1);
         // Site admins add players by hand
         allow create: if isAdmin() && request.resource.data.role == "member";
         // Roles and titles. The owner's own entry changes only when they hand over.
@@ -1314,7 +1341,7 @@ service cloud.firestore {
           );
         // Leave, or be removed by whoever runs it
         allow delete: if request.auth != null
-          && (request.auth.uid == memberId
+          && ((request.auth.uid == memberId && isCounted('teams', teamId, -1))
               || (runsClub('teams', teamId) && resource.data.role != "owner"));
       }
     }
@@ -1367,7 +1394,8 @@ service cloud.firestore {
           && request.auth.uid == memberId
           && request.resource.data.role == "member"
           && (get(/databases/$(database)/documents/groups/$(groupId)).data.joinMode == "open"
-              || isInvitedTo('groupInvites', groupId));
+              || isInvitedTo('groupInvites', groupId))
+          && isCounted('groups', groupId, 1);
         // Roles and titles. The owner's own entry changes only when they hand over.
         allow update: if runsClub('groups', groupId)
           && (
@@ -1377,7 +1405,7 @@ service cloud.firestore {
           );
         // Leave, or be removed by whoever runs it
         allow delete: if request.auth != null
-          && (request.auth.uid == memberId
+          && ((request.auth.uid == memberId && isCounted('groups', groupId, -1))
               || (runsClub('groups', groupId) && resource.data.role != "owner"));
       }
     }
@@ -1436,7 +1464,8 @@ service cloud.firestore {
         allow create: if request.auth != null
           && request.auth.uid == memberId
           && request.resource.data.role == "player"
-          && get(/databases/$(database)/documents/leagues/$(leagueId)).data.joinPolicy == "open";
+          && get(/databases/$(database)/documents/leagues/$(leagueId)).data.joinPolicy == "open"
+          && isCounted('leagues', leagueId, 1);
         // Manager (owner / co-admin) or site admin adds a player (approving a request).
         allow create: if request.auth != null
           && request.resource.data.role == "player"
@@ -1448,11 +1477,13 @@ service cloud.firestore {
           && request.auth.uid == memberId
           && request.resource.data.role == "player"
           && get(/databases/$(database)/documents/leagueInvites/$(leagueId + '_' + memberId)).data.targetUid == request.auth.uid
-          && get(/databases/$(database)/documents/leagueInvites/$(leagueId + '_' + memberId)).data.status in ["pending", "accepted"];
+          && get(/databases/$(database)/documents/leagueInvites/$(leagueId + '_' + memberId)).data.status in ["pending", "accepted"]
+          && isCounted('leagues', leagueId, 1);
         // Self-leave — but a co-admin must be demoted by the owner first, otherwise
         // they'd remain in adminUids as a non-member with lingering manager rights.
         allow delete: if request.auth != null && request.auth.uid == memberId
-          && !(request.auth.uid in get(/databases/$(database)/documents/leagues/$(leagueId)).data.get('adminUids', []));
+          && !(request.auth.uid in get(/databases/$(database)/documents/leagues/$(leagueId)).data.get('adminUids', []))
+          && isCounted('leagues', leagueId, -1);
         // Owner (or site admin) kicks anyone.
         allow delete: if request.auth != null
           && (get(/databases/$(database)/documents/leagues/$(leagueId)).data.organizerUid == request.auth.uid
