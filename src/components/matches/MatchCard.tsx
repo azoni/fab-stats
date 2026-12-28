@@ -12,6 +12,7 @@ import { lookupGemId, sendHeroCorrectionNotification } from "@/lib/firestore-sto
 import { findLinkedMatch } from "@/lib/match-linking";
 import { toast } from "sonner";
 import { splitNotes } from "@/lib/match-notes";
+import { getMatchVenue } from "@/lib/stats";
 
 interface MatchCardProps {
   match: MatchRecord;
@@ -328,8 +329,8 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
         <div className="flex items-center gap-2 mt-1.5 text-xs flex-wrap">
           <div className="flex items-center gap-2 flex-1 min-w-0 text-fab-muted">
             {eventName && <span className="truncate">{eventName}</span>}
-            {match.venue && match.venue !== "Unknown" && (
-              <span className="text-fab-dim truncate">{match.venue}</span>
+            {getMatchVenue(match) !== "Unknown" && (
+              <span className="text-fab-dim truncate">{getMatchVenue(match)}</span>
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">

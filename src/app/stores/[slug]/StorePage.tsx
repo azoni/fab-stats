@@ -11,13 +11,6 @@ import { Badge } from "@/components/ui/Badge";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { ArrowLeft, Crown, Flame, Layers, Search, Store as StoreIcon, Swords, Trophy, Users } from "lucide-react";
 
-/** Best-effort: turn "mishrasworkshop" into something display-worthy.
- *  Used only as a placeholder while real data loads. */
-function humanizeSlug(slug: string): string {
-  if (!slug) return "Store";
-  return slug.charAt(0).toUpperCase() + slug.slice(1);
-}
-
 function SkeletonTable({ rows }: { rows: number }) {
   return (
     <Card padding="none" className="overflow-hidden">
@@ -58,38 +51,39 @@ export default function StorePage() {
 
   const [stats, setStats] = useState<StoreStats | null>(null);
   const [leagues, setLeagues] = useState<League[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+  const [missing, setMissing] = useState<"not found" | "not loaded" | null>(null);
 
   useEffect(() => {
     if (!slug || slug === "_") return;
     let cancelled = false;
-    (async () => {
-      const [s, ls] = await Promise.all([
-        getStoreStats(slug).catch(() => null),
-        getLeaguesForStore(slug).catch(() => [] as League[]),
-      ]);
-      if (cancelled) return;
-      if (!s) {
-        setNotFound(true);
-      } else {
+    Promise.all([getStoreStats(slug), getLeaguesForStore(slug).catch(() => [] as League[])])
+      .then(([s, ls]) => {
+        if (cancelled) return;
+        if (!s) setMissing("not found");
         setStats(s);
         setLeagues(ls);
-      }
-      setLoading(false);
-    })();
+      })
+      .catch(() => {
+        if (!cancelled) setMissing("not loaded");
+      });
     return () => {
       cancelled = true;
     };
   }, [slug]);
 
-  if (notFound) {
+  if (missing) {
     return (
       <div className="mx-auto max-w-5xl px-3 py-10 sm:px-4">
         <Card padding="md">
           <p className="text-sm text-fab-text">
-            No store found for &ldquo;{slug}&rdquo;. Stores appear in the directory once at
-            least one match has been imported from that venue.
+            {missing === "not found" ? (
+              <>
+                No store found for &ldquo;{slug}&rdquo;. Stores appear in the directory once at
+                least one match has been imported from that venue.
+              </>
+            ) : (
+              "This store couldn't be loaded. Check your connection and reload the page."
+            )}
           </p>
           <Link href="/stores" className="mt-3 inline-block text-sm text-fab-gold underline">
             ← Back to stores
@@ -99,10 +93,6 @@ export default function StorePage() {
     );
   }
 
-  // Render the page chrome immediately. Show real data when it arrives;
-  // until then, derive a friendly placeholder name from the slug so the page
-  // never looks completely blank.
-  const displayName = stats?.name || humanizeSlug(slug);
   const mostActive = stats?.topByActivity[0];
   const bestWinRate = stats?.topByWinRate[0];
 
@@ -117,7 +107,7 @@ export default function StorePage() {
 
       <PageHero
         eyebrow={<><Badge variant="gold" size="xs">Store</Badge></>}
-        title={displayName}
+        title={stats?.name || "Store"}
         description="Stats are aggregated from imported match data. Refreshes whenever players sync new matches."
         icon={<StoreIcon className="h-4 w-4" />}
         metrics={[
@@ -127,7 +117,7 @@ export default function StorePage() {
         ]}
       />
 
-      {loading && !stats && (
+      {!stats && (
         <Card padding="sm" className="text-center">
           <p className="text-xs text-fab-muted">Crunching the numbers from imported matches…</p>
         </Card>

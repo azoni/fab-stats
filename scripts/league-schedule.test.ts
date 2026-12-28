@@ -5,10 +5,10 @@
  * alias expansion (no admin store merges). Legacy path = store-in-list + global
  * window; scheduled path = exact (store, date) pairings only.
  */
+import { slugifyStoreName } from "../src/lib/venue-normalize";
+
 type Session = { storeSlug: string; date: string };
 
-// mirror: slugifyStoreName (store-directory.ts)
-const slugify = (raw: string) => raw.toLowerCase().replace(/[^a-z0-9]/g, "");
 // mirror: buildSessionKeys (identity alias expansion)
 const buildSessionKeys = (sessions: Session[]) => new Set(sessions.map((s) => `${s.storeSlug}|${s.date}`));
 // mirror: the venue/date/session branch of matchQualifiesForLeague
@@ -17,7 +17,7 @@ function qualifies(
   date: string,
   opts: { storeSet: Set<string>; startDate: string; endDate: string; sessionKeys?: Set<string> | null },
 ): boolean {
-  const slug = slugify(venue);
+  const slug = slugifyStoreName(venue);
   const matchDate = (date || "").slice(0, 10);
   if (!matchDate) return false;
   if (opts.sessionKeys) return opts.sessionKeys.has(`${slug}|${matchDate}`);

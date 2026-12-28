@@ -30,7 +30,7 @@ import {
 } from "./showcase/CardPicker";
 import type { ShowcaseCard, UserProfile, MatchRecord, HeroStats, EventStats, OpponentStats, OverallStats, Achievement } from "@/types";
 import { MatchResult } from "@/types";
-import { getEventType } from "@/lib/stats";
+import { getEventType, getMatchVenue } from "@/lib/stats";
 import type { HeroMastery } from "@/types";
 
 interface PlayoffFinishData {
@@ -436,7 +436,7 @@ function MasteryEditor({ card, matches, onSave }: {
       if (m.result === MatchResult.Bye) continue;
       let key: string | null;
       if (card.type === "formatMastery") key = m.format;
-      else if (card.type === "venueMastery") { const v = (m.venue || "").trim(); key = v && v !== "Unknown" ? v : null; }
+      else if (card.type === "venueMastery") key = getMatchVenue(m) === "Unknown" ? null : getMatchVenue(m);
       else key = getEventType(m);
       if (!key) continue;
       const cur = map.get(key) || { matches: 0, wins: 0 };

@@ -16,7 +16,7 @@ import { getAdminDb } from "../firebase-admin.ts";
 import { expandEventName } from "../../../src/lib/event-name.ts";
 import { isNoticeable, planImport } from "../../../src/lib/match-dedup.ts";
 import { roundFromEntry } from "../../../src/lib/match-notes.ts";
-import { sanitizeVenueForWrite } from "./venue-normalize.ts";
+import { sanitizeVenueForWrite } from "../../../src/lib/venue-normalize.ts";
 import type { AutoSyncMatch } from "./gem-scraper.ts";
 import type { MatchRecord } from "../../../src/types/index.ts";
 import { reconcileWallet } from "./cosmetics-economy.ts";

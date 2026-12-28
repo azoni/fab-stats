@@ -15,7 +15,7 @@ import { getAllowedEventTypes, getOriginalEventType } from "@/lib/event-types";
 import { getRoundNumber, computeDay2Boundary, suggestedManualDay2Round, isDay2Match, eventFinish } from "@/lib/stats";
 import { cutStages } from "@/lib/placements";
 import { FinishBadge } from "@/components/events/FinishBadge";
-import { slugifyStoreName } from "@/lib/store-directory";
+import { slugifyStoreName, storeName } from "@/lib/venue-normalize";
 import { normalizeDecklistUrl, decklistLabel } from "@/lib/decklist";
 import { toast } from "sonner";
 import { splitNotes } from "@/lib/match-notes";
@@ -293,7 +293,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
             </div>
             <div className="flex items-center gap-2 mt-1 text-xs text-fab-dim">
               <span>{localDate(event.eventDate).toLocaleDateString()}</span>
-              {event.venue && event.venue !== "Unknown" && (
+              {event.venue && event.venue !== "Unknown" && (storeName(event.venue) ? (
                 <Link
                   href={`/stores/${slugifyStoreName(event.venue)}`}
                   onClick={(e) => e.stopPropagation()}
@@ -305,7 +305,9 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                     <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                   </svg>
                 </Link>
-              )}
+              ) : (
+                <span>at {event.venue}</span>
+              ))}
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">

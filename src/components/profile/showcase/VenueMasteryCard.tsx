@@ -1,6 +1,8 @@
 "use client";
 import type { MatchRecord } from "@/types";
 import { MatchResult } from "@/types";
+import { getMatchVenue } from "@/lib/stats";
+import { normalizeVenueName } from "@/lib/venue-normalize";
 
 interface VenueMasteryCardProps {
   matches: MatchRecord[];
@@ -15,18 +17,12 @@ interface VenueData {
   winRate: number;
 }
 
-function getVenue(match: MatchRecord): string {
-  const v = (match.venue || "").trim();
-  if (!v || v === "Unknown") return "";
-  return v;
-}
-
 export function VenueMasteryCard({ matches, sortBy = "mostPlayed", selectedItems }: VenueMasteryCardProps) {
   const venueMap = new Map<string, { matches: number; wins: number }>();
   for (const m of matches) {
     if (m.result === MatchResult.Bye) continue;
-    const venue = getVenue(m);
-    if (!venue) continue;
+    const venue = getMatchVenue(m);
+    if (venue === "Unknown") continue;
     const cur = venueMap.get(venue) || { matches: 0, wins: 0 };
     cur.matches++;
     if (m.result === MatchResult.Win) cur.wins++;
@@ -42,9 +38,10 @@ export function VenueMasteryCard({ matches, sortBy = "mostPlayed", selectedItems
     }))
     .sort((a, b) => sortBy === "bestWinRate" ? b.winRate - a.winRate || b.matches - a.matches : b.matches - a.matches);
 
-  const venues = selectedItems && selectedItems.length > 0
-    ? allVenues.filter((v) => selectedItems.includes(v.venue))
-    : allVenues.slice(0, 8);
+  // Picked before the names were cleaned up: a pick can be an older spelling, or no venue at all.
+  const picked = new Set((selectedItems ?? []).map(normalizeVenueName));
+  const chosen = allVenues.filter((v) => picked.has(v.venue));
+  const venues = chosen.length > 0 ? chosen : allVenues.slice(0, 8);
 
   if (venues.length === 0) return null;
   const maxMatches = Math.max(...venues.map((v) => v.matches));

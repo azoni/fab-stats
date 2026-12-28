@@ -8,7 +8,7 @@
 //
 // Schedule:
 //   Runs every 30 minutes. The handler is "smart":
-//     - If lastFullSyncAt is missing or older than 24h, runs a FULL re-aggregate.
+//     - Once a day, and after a change of the rules (RULES), runs a FULL re-aggregate.
 //     - Otherwise runs INCREMENTAL: pulls leaderboard entries updated since the
 //       last incremental run and re-aggregates only the stores those entries
 //       touched.
@@ -19,13 +19,14 @@
 //
 // Writes:
 //   storeAggregates/_directory  — { stores: [...], updatedAt, count }
-//   storeAggregates/_meta       — { lastFullSyncAt, lastIncrementalAt }
+//   storeAggregates/_meta       — { lastFullSyncAt, lastIncrementalAt, rules }
 //   storeAggregates/{slug}      — { slug, name, totalMatches, uniquePlayers,
 //                                   players: [...], updatedAt }
 
 import type { Config } from "@netlify/functions";
+import type { WriteBatch } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebase-admin.ts";
-import { normalizeVenueName } from "./lib/venue-normalize.ts";
+import { slugifyStoreName, storeName, storeSlugs } from "../../src/lib/venue-normalize.ts";
 
 interface VenueBreakdownEntry {
   venue: string;
@@ -48,6 +49,8 @@ interface FormatStat {
 }
 
 interface LeaderboardDoc {
+  /** Name of the document; the same as userId. */
+  id: string;
   userId: string;
   username: string;
   displayName: string;
@@ -96,6 +99,9 @@ const BLOCKED_USER_IDS = new Set<string>([
 ]);
 
 const FULL_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
+/** Count up after a change to what a store is called or where its page is
+ *  (src/lib/venue-normalize.ts), so that the next run makes all pages again. */
+const RULES = 2;
 const MAX_PLAYERS_PER_STORE = 100;
 // Single-match "stores" are usually one-off venues or typos. Skip them
 // from the directory listing only — per-store docs are still written for
@@ -105,17 +111,6 @@ const DIRECTORY_MIN_MATCHES = 2;
 // in worst-case future growth. With compact field names below, each
 // directory entry is ~70 bytes, so 8000 entries = ~600KB. Plenty of headroom.
 const DIRECTORY_MAX_STORES = 8000;
-
-function slugifyStoreName(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-// Drops mis-parsed player names, dates, URLs, and leaked GEM event/prize blurbs
-// that would otherwise surface as fake stores; strips trailing GEM ids so
-// id-suffixed real stores merge onto their clean slug. See ./lib/venue-normalize.ts.
-function normalizeForDisplay(raw: string): string {
-  return normalizeVenueName(raw);
-}
 
 function pickCanonical(variants: Map<string, number>): string {
   let best = "";
@@ -210,7 +205,7 @@ function aggregate(docs: LeaderboardDoc[], aliasGroups: StoreAliasGroup[] = []):
     if (BLOCKED_USER_IDS.has(entry.userId)) continue;
     if (!entry.venueBreakdown || entry.venueBreakdown.length === 0) continue;
     for (const v of entry.venueBreakdown) {
-      const displayName = normalizeForDisplay(v.venue);
+      const displayName = storeName(v.venue);
       if (!displayName) continue;
       const slug = slugifyStoreName(displayName);
       if (!slug || slug.length < 2) continue;
@@ -317,7 +312,7 @@ const LEADERBOARD_FIELDS = [
 async function fetchAllLeaderboard(): Promise<LeaderboardDoc[]> {
   const db = getAdminDb();
   const snap = await db.collection("leaderboard").select(...LEADERBOARD_FIELDS).get();
-  return snap.docs.map((d) => d.data() as LeaderboardDoc);
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as LeaderboardDoc);
 }
 
 async function fetchStoreAliases(): Promise<StoreAliasGroup[]> {
@@ -334,7 +329,7 @@ async function fetchChangedLeaderboard(sinceIso: string): Promise<LeaderboardDoc
     .where("updatedAt", ">", sinceIso)
     .select(...LEADERBOARD_FIELDS)
     .get();
-  return snap.docs.map((d) => d.data() as LeaderboardDoc);
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as LeaderboardDoc);
 }
 
 async function fetchLeaderboardByVenueSlug(slug: string): Promise<LeaderboardDoc[]> {
@@ -344,7 +339,20 @@ async function fetchLeaderboardByVenueSlug(slug: string): Promise<LeaderboardDoc
     .where("venueSlugs", "array-contains", slug)
     .select(...LEADERBOARD_FIELDS)
     .get();
-  return snap.docs.map((d) => d.data() as LeaderboardDoc);
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as LeaderboardDoc);
+}
+
+/** Firestore takes up to 500 writes in one go. A scheduled function has little time, so
+ *  the parts are sent side by side. */
+async function inBatches<T>(items: T[], add: (batch: WriteBatch, item: T) => void): Promise<void> {
+  const db = getAdminDb();
+  const commits: Promise<unknown>[] = [];
+  for (let i = 0; i < items.length; i += 400) {
+    const batch = db.batch();
+    for (const item of items.slice(i, i + 400)) add(batch, item);
+    commits.push(batch.commit());
+  }
+  await Promise.all(commits);
 }
 
 async function writeAggregates(
@@ -353,155 +361,93 @@ async function writeAggregates(
   affectedSlugsForIncremental?: Set<string>,
 ): Promise<{ written: number; deleted: number }> {
   const db = getAdminDb();
-  let written = 0;
-  let deleted = 0;
+  const pages = db.collection("storeAggregates");
+  const updatedAt = new Date().toISOString();
+  await inBatches([...aggregates.values()], (batch, agg) => batch.set(pages.doc(agg.slug), { ...agg, updatedAt }));
 
-  // Write each store doc in batches.
-  const slugs = [...aggregates.keys()];
-  for (let i = 0; i < slugs.length; i += 400) {
-    const batch = db.batch();
-    const chunk = slugs.slice(i, i + 400);
-    const now = new Date().toISOString();
-    for (const slug of chunk) {
-      const agg = aggregates.get(slug)!;
-      batch.set(db.collection("storeAggregates").doc(slug), {
-        ...agg,
-        updatedAt: now,
-      });
-      written++;
-    }
-    await batch.commit();
-  }
-
+  // Stores that are gone: renamed venues, removed users, texts that are no store name.
+  let gone: string[];
   if (mode === "full") {
-    // Drop any stores that no longer appear in the aggregate (orphans from
-    // renamed venues, removed users, etc.).
-    const existing = await db.collection("storeAggregates").select().get();
-    const reserved = new Set(["_directory", "_meta"]);
-    const orphans = existing.docs
-      .map((d) => d.id)
-      .filter((id) => !reserved.has(id) && !aggregates.has(id));
-    for (let i = 0; i < orphans.length; i += 400) {
-      const batch = db.batch();
-      for (const id of orphans.slice(i, i + 400)) {
-        batch.delete(db.collection("storeAggregates").doc(id));
-        deleted++;
-      }
-      await batch.commit();
-    }
-  } else if (affectedSlugsForIncremental) {
-    // Incremental: a slug that was previously aggregated but no longer has
-    // any matching leaderboard entries (e.g. its only player dropped it
-    // from their top-10 venues) should be deleted. We can only safely do
-    // this for slugs we just looked at.
-    const toDelete: string[] = [];
-    for (const slug of affectedSlugsForIncremental) {
-      if (!aggregates.has(slug)) toDelete.push(slug);
-    }
-    for (let i = 0; i < toDelete.length; i += 400) {
-      const batch = db.batch();
-      for (const id of toDelete.slice(i, i + 400)) {
-        batch.delete(db.collection("storeAggregates").doc(id));
-        deleted++;
-      }
-      await batch.commit();
-    }
+    const existing = (await pages.select().get()).docs.map((d) => d.id);
+    gone = existing.filter((id) => !id.startsWith("_") && !aggregates.has(id));
+  } else {
+    // Only the ones this run looked at.
+    gone = [...(affectedSlugsForIncremental ?? [])].filter((slug) => !aggregates.has(slug));
   }
+  await inBatches(gone, (batch, slug) => batch.delete(pages.doc(slug)));
 
-  return { written, deleted };
+  return { written: aggregates.size, deleted: gone.length };
 }
 
-async function rebuildDirectoryFromAggregates(): Promise<number> {
-  const db = getAdminDb();
-  const snap = await db.collection("storeAggregates").get();
-  const entries: CompactDirectoryEntry[] = [];
-  let totalAggregated = 0;
-  for (const doc of snap.docs) {
-    if (doc.id.startsWith("_")) continue;
-    totalAggregated++;
-    const data = doc.data() as StoreAggregate;
-    if (data.totalMatches < DIRECTORY_MIN_MATCHES) continue;
-    entries.push({
-      s: data.slug,
-      n: data.name,
-      m: data.totalMatches,
-      p: data.uniquePlayers,
-    });
-  }
-  entries.sort((a, b) => b.m - a.m);
-  // Cap to keep the directory doc well under Firestore's 1MB limit.
-  const capped = entries.slice(0, DIRECTORY_MAX_STORES);
-  await db.collection("storeAggregates").doc("_directory").set({
+/** Writes the list of stores, busiest first. `totalAggregated` counts all stores, also
+ *  those too small for the list. */
+async function writeDirectory(entries: CompactDirectoryEntry[], totalAggregated: number): Promise<number> {
+  const stores = entries.sort((a, b) => b.m - a.m).slice(0, DIRECTORY_MAX_STORES);
+  await getAdminDb().collection("storeAggregates").doc("_directory").set({
     // Tagged with v2 so the client knows to decode compact field names.
     v: 2,
-    stores: capped,
-    count: capped.length,
+    stores,
+    count: stores.length,
     totalAggregated,
     minMatches: DIRECTORY_MIN_MATCHES,
     updatedAt: new Date().toISOString(),
   });
-  return capped.length;
+  return stores.length;
 }
 
-/**
- * Incremental runs used to call rebuildDirectoryFromAggregates() — a full
- * read of every storeAggregates doc (~4k) — 48 times a day, although at most
- * a handful of stores change per run. Patch the directory doc in place
- * instead: replace/remove only the affected slugs, keep everything else.
- * Falls back to the full rebuild when the doc is missing or pre-v2.
- * `totalAggregated` (count of ALL store docs incl. sub-threshold ones) is
- * refreshed by the daily full run; the patch carries the previous value.
- */
+function directoryEntry(agg: StoreAggregate): CompactDirectoryEntry {
+  return { s: agg.slug, n: agg.name, m: agg.totalMatches, p: agg.uniquePlayers };
+}
+
+/** Replaces or removes only the affected stores in the list; the daily full run makes
+ *  all of it, and the count of all stores, again. */
 async function patchDirectory(
   aggregates: Map<string, StoreAggregate>,
   affectedSlugs: Set<string>,
 ): Promise<number> {
-  const db = getAdminDb();
-  const ref = db.collection("storeAggregates").doc("_directory");
-  const snap = await ref.get();
-  const data = snap.data() as
-    | { v?: number; stores?: CompactDirectoryEntry[]; totalAggregated?: number }
-    | undefined;
-  if (!data || data.v !== 2 || !Array.isArray(data.stores)) {
-    return rebuildDirectoryFromAggregates();
-  }
-  const bySlug = new Map<string, CompactDirectoryEntry>();
-  for (const e of data.stores) if (e && typeof e.s === "string") bySlug.set(e.s, e);
+  const data = (await getAdminDb().collection("storeAggregates").doc("_directory").get()).data();
+  const bySlug = new Map(((data?.stores ?? []) as CompactDirectoryEntry[]).map((e) => [e.s, e]));
   for (const slug of affectedSlugs) {
     const agg = aggregates.get(slug);
-    if (agg && agg.totalMatches >= DIRECTORY_MIN_MATCHES) {
-      bySlug.set(slug, { s: agg.slug, n: agg.name, m: agg.totalMatches, p: agg.uniquePlayers });
-    } else {
-      bySlug.delete(slug);
-    }
+    if (agg && agg.totalMatches >= DIRECTORY_MIN_MATCHES) bySlug.set(slug, directoryEntry(agg));
+    else bySlug.delete(slug);
   }
-  const entries = [...bySlug.values()].sort((a, b) => b.m - a.m).slice(0, DIRECTORY_MAX_STORES);
-  await ref.set({
-    v: 2,
-    stores: entries,
-    count: entries.length,
-    totalAggregated: data.totalAggregated ?? entries.length,
-    minMatches: DIRECTORY_MIN_MATCHES,
-    updatedAt: new Date().toISOString(),
-  });
-  return entries.length;
+  return writeDirectory([...bySlug.values()], data?.totalAggregated ?? bySlug.size);
 }
 
-async function runFull(): Promise<{ stores: number; written: number; deleted: number; ms: number }> {
+function storesOf(entry: LeaderboardDoc): string[] {
+  return storeSlugs((entry.venueBreakdown || []).map((v) => v.venue));
+}
+
+/** Entries written under older rules, or by a tab that is still open with them, list
+ *  other addresses. The incremental run finds a store's players only through this list. */
+async function correctStoreLists(entries: LeaderboardDoc[]): Promise<number> {
+  const db = getAdminDb();
+  const same = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
+  const wrong = entries.filter((e) => !same(e.venueSlugs || [], storesOf(e)));
+  await inBatches(wrong, (batch, e) => batch.update(db.collection("leaderboard").doc(e.id), { venueSlugs: storesOf(e) }));
+  return wrong.length;
+}
+
+async function runFull() {
   const t0 = Date.now();
   const [docs, aliasGroups] = await Promise.all([fetchAllLeaderboard(), fetchStoreAliases()]);
   const aggregates = aggregate(docs, aliasGroups);
-  const { written, deleted } = await writeAggregates(aggregates, "full");
-  const stores = await rebuildDirectoryFromAggregates();
+  const all = [...aggregates.values()];
+  const [{ written, deleted }, stores, corrected] = await Promise.all([
+    writeAggregates(aggregates, "full"),
+    writeDirectory(all.filter((a) => a.totalMatches >= DIRECTORY_MIN_MATCHES).map(directoryEntry), all.length),
+    correctStoreLists(docs),
+  ]);
   const now = new Date().toISOString();
   await getAdminDb()
     .collection("storeAggregates")
     .doc("_meta")
     .set(
-      { lastFullSyncAt: now, lastIncrementalAt: now, leaderboardDocsRead: docs.length },
+      { lastFullSyncAt: now, lastIncrementalAt: now, leaderboardDocsRead: docs.length, rules: RULES },
       { merge: true },
     );
-  return { stores, written, deleted, ms: Date.now() - t0 };
+  return { stores, written, deleted, corrected, ms: Date.now() - t0 };
 }
 
 async function runIncremental(sinceIso: string): Promise<{
@@ -528,17 +474,9 @@ async function runIncremental(sinceIso: string): Promise<{
 
   // Collect every slug any changed entry currently touches. We also need to
   // re-check stores those users previously belonged to — but since we don't
-  // track prior state, the nightly full sync catches that drift.
-  const affectedSlugs = new Set<string>();
-  for (const entry of changed) {
-    for (const slug of entry.venueSlugs || []) affectedSlugs.add(slug);
-    // Defensive: derive from venueBreakdown too in case venueSlugs is missing
-    // on entries written before that field existed.
-    for (const v of entry.venueBreakdown || []) {
-      const slug = slugifyStoreName(v.venue);
-      if (slug.length >= 2) affectedSlugs.add(slug);
-    }
-  }
+  // track prior state, the daily full run catches that drift.
+  await correctStoreLists(changed);
+  const affectedSlugs = new Set(changed.flatMap(storesOf));
 
   // Expand affected slugs to full merge groups so the canonical doc recomputes
   // and stale member docs get deleted (they're absent from the folded aggregate).
@@ -595,48 +533,9 @@ async function runIncremental(sinceIso: string): Promise<{
   };
 }
 
-async function getMeta(): Promise<{ lastFullSyncAt?: string; lastIncrementalAt?: string }> {
+async function getMeta(): Promise<{ lastFullSyncAt?: string; lastIncrementalAt?: string; rules?: number }> {
   const snap = await getAdminDb().collection("storeAggregates").doc("_meta").get();
-  return (snap.data() as { lastFullSyncAt?: string; lastIncrementalAt?: string }) || {};
-}
-
-/** One-time corrective: re-derive venueSlugs from venueBreakdown on every
- *  leaderboard doc. Older docs were written before venueSlugs existed (or with an
- *  empty array), so the incremental aggregator — which finds a store's players via
- *  `venueSlugs array-contains` — silently dropped them even though venueBreakdown
- *  listed the venue. (The full sync, which reads venueBreakdown, included them, so
- *  such players flickered in after each full sync and back out on the next
- *  incremental.) Pure doc transform — reads no match data. */
-async function backfillVenueSlugs(): Promise<{ scanned: number; fixed: number; ms: number }> {
-  const t0 = Date.now();
-  const db = getAdminDb();
-  const snap = await db.collection("leaderboard").get();
-  let scanned = 0;
-  let fixed = 0;
-  const toFix: { id: string; venueSlugs: string[] }[] = [];
-  for (const ds of snap.docs) {
-    scanned++;
-    const data = ds.data() as LeaderboardDoc;
-    const derived = [
-      ...new Set(
-        (data.venueBreakdown || [])
-          .map((v) => slugifyStoreName(v.venue))
-          .filter((s) => s.length >= 2),
-      ),
-    ];
-    const current = data.venueSlugs || [];
-    const same = current.length === derived.length && derived.every((s) => current.includes(s));
-    if (!same) toFix.push({ id: ds.id, venueSlugs: derived });
-  }
-  for (let i = 0; i < toFix.length; i += 400) {
-    const batch = db.batch();
-    for (const d of toFix.slice(i, i + 400)) {
-      batch.update(db.collection("leaderboard").doc(d.id), { venueSlugs: d.venueSlugs });
-      fixed++;
-    }
-    await batch.commit();
-  }
-  return { scanned, fixed, ms: Date.now() - t0 };
+  return snap.data() || {};
 }
 
 export default async function handler(req: Request) {
@@ -658,20 +557,13 @@ export default async function handler(req: Request) {
     const meta = await getMeta();
     const now = Date.now();
     const lastFullAt = meta.lastFullSyncAt ? new Date(meta.lastFullSyncAt).getTime() : 0;
-    const staleFull = now - lastFullAt > FULL_SYNC_INTERVAL_MS;
+    const staleFull = now - lastFullAt > FULL_SYNC_INTERVAL_MS || meta.rules !== RULES;
 
     const forceFull = requestedMode === "full";
     const forceIncremental = requestedMode === "incremental";
 
     let result: unknown;
-    if (requestedMode === "backfill-slugs") {
-      // Re-sync the venueSlugs index from venueBreakdown on every leaderboard doc,
-      // then full-aggregate so the now-discoverable players land in store docs.
-      console.log("[store-aggregator] Running venueSlugs BACKFILL + full sync");
-      const backfill = await backfillVenueSlugs();
-      const full = await runFull();
-      result = { backfill, full };
-    } else if (forceFull || (!forceIncremental && (staleFull || !meta.lastIncrementalAt))) {
+    if (forceFull || (!forceIncremental && (staleFull || !meta.lastIncrementalAt))) {
       console.log("[store-aggregator] Running FULL sync");
       result = await runFull();
     } else {

@@ -128,7 +128,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TB
-    CRON["cron tick (every 30m)"] --> META{"last full sync &gt; 24h<br/>or no incremental marker?"}
+    CRON["cron tick (every 30m)"] --> META{"last full sync &gt; 24h,<br/>store rules changed<br/>or no incremental marker?"}
     META -->|yes| FULL["FULL sync<br/>read all leaderboard docs<br/>rebuild every store + directory<br/>(catches removals & drift)"]
     META -->|no| INC["INCREMENTAL sync<br/>fetch docs changed since last run<br/>collect affected venueSlugs<br/>re-query only those stores"]
     FULL --> WRITE["write storeAggregates + _directory"]

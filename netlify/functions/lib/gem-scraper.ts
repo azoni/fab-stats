@@ -5,6 +5,7 @@
 import * as cheerio from "cheerio";
 import type { Element } from "domhandler";
 import heroData from "../../../src/lib/generated/hero-data.json";
+import { normalizeVenueName } from "../../../src/lib/venue-normalize";
 
 const GEM_BASE = "https://gem.fabtcg.com";
 const USER_AGENT =
@@ -286,13 +287,8 @@ function classifyMetaItems(items: string[], fallbackDate: string): EventMeta {
     unmatched.push(text);
   }
 
-  for (const text of unmatched) {
-    const t = text.trim();
-    if (t.length >= 2 && t.length < 150 && !/^\d+$/.test(t)) {
-      meta.venue = t;
-      break;
-    }
-  }
+  // The first line that can be a place; organisers put prizes and times there too.
+  meta.venue = unmatched.map((t) => t.trim()).find((t) => t.length < 150 && normalizeVenueName(t)) ?? "";
 
   if (!meta.date && fallbackDate) {
     meta.date = parseDate(fallbackDate);

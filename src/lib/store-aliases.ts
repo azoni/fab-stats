@@ -1,12 +1,6 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "./firebase";
-
-// Local copy of the store slug rule (kept in sync with store-directory.ts:7-9 and
-// the aggregator). Duplicated here rather than imported to avoid a circular
-// dependency (store-directory imports this module's index/expand helpers).
-function slugify(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
+import { slugifyStoreName } from "./venue-normalize";
 
 /** An admin-defined grouping of store slugs that are really ONE store. */
 export interface StoreAliasGroup {
@@ -65,12 +59,12 @@ export async function saveStoreAliases(groups: StoreAliasGroup[], adminUid: stri
 
   for (const g of groups) {
     const members = Array.from(
-      new Set(g.memberSlugs.map(slugify).filter((s) => s.length >= 2)),
+      new Set(g.memberSlugs.map(slugifyStoreName).filter((s) => s.length >= 2)),
     );
     if (members.length < 2) {
       throw new Error("Each merge needs at least two stores.");
     }
-    const canonical = slugify(g.canonicalSlug);
+    const canonical = slugifyStoreName(g.canonicalSlug);
     if (!members.includes(canonical)) {
       throw new Error("The canonical store must be one of the merged stores.");
     }

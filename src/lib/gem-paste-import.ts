@@ -4,6 +4,7 @@ import { findHeroByText, resolveHeroName } from "@/lib/heroes";
 import { expandEventName } from "@/lib/event-name";
 import { roundFromEntry } from "@/lib/match-notes";
 import { localDateStr } from "@/lib/rolling-windows";
+import { normalizeVenueName } from "@/lib/venue-normalize";
 
 export interface PasteImportEvent {
   eventName: string;
@@ -54,7 +55,7 @@ export function guessFormat(text: string): GameFormat {
   const lower = text.toLowerCase();
   if (lower.includes("classic constructed")) return GameFormat.ClassicConstructed;
   if (lower.includes("silver age")) return GameFormat.SilverAge;
-  if (lower.includes("blitz")) return GameFormat.Blitz;
+  if (/blitz(?!krieg)/.test(lower)) return GameFormat.Blitz;
   if (lower.includes("draft")) return GameFormat.Draft;
   if (lower.includes("sealed")) return GameFormat.Sealed;
   if (lower.includes("clash")) return GameFormat.Clash;
@@ -104,16 +105,16 @@ export function guessEventType(lines: string[]): string {
 
 /** Check if a line looks like an event title (contains event-type keywords) */
 function isEventNameLike(line: string): boolean {
-  return /armory|proquest|pro quest|pre.?release|skirmish|calling|battle hardened|battleground|nationals?|road to|clash|showdown|tournament|championship|qualifier|league|on demand|sealed|draft|constructed|weekly|ira|welcome to rathe|round robin/i.test(line);
+  return /armory|proquest|pro quest|pre.?release|skirmish|calling|battle hardened|battleground|nationals?|road to|clash|showdown|tournament|championship|qualifier|league|on demand|sealed|draft|constructed|weekly|\bira\b|welcome to rathe|round robin/i.test(line);
 }
 
-/** Check if a line looks like event metadata rather than a venue name */
+/** Lines of the event box that hold a detail, neither the event's name nor its venue. */
 export function isMetadataLine(line: string): boolean {
-  return /^(Classic Constructed|Blitz|Sealed|Draft|Clash|Ultimate Pit Fight|Silver Age|Golden Age|Living Legend|Rated|Not Rated|Unrated|XP Modifier|Competitive|Casual|Record|Rating)/i.test(line);
+  return /^((Classic Constructed|Blitz|Commoner|Sealed( Deck)?|(Booster )?Draft|Clash|Ultimate Pit Fight|Silver Age|Golden Age|Living Legend|Rated|Not Rated|Unrated|Competitive|Casual)$|(XP Modifier|Record|Rating)\b)/i.test(line);
 }
 
-/** Check if a line is definitely not a venue (days of the week, prize descriptions, etc.) */
-function isNotVenue(line: string): boolean {
+/** Lines that name neither an event nor a place (days of the week, prizes, player counts) */
+function isNoName(line: string): boolean {
   const lower = line.toLowerCase().trim();
   // Days of the week
   if (/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.test(lower)) return true;
@@ -124,23 +125,6 @@ function isNotVenue(line: string): boolean {
   // Player count lines
   if (/^\d+\s*(players?|participants?)$/i.test(lower)) return true;
   return false;
-}
-
-/** Conservative cleanup for the FINAL venue value (not the event-name candidate
- *  filter, so event names are unaffected). Returns "" for obvious non-venues —
- *  prizes, legality/website notes, event-hype titles — so they don't pollute the
- *  store directory. Never rejects a normal store name. Applied to every import
- *  path (paste result + extension/bookmarklet entries). */
-export function cleanParsedVenue(raw: string | undefined): string {
-  const v = (raw || "").trim();
-  if (v.length < 2) return "";
-  if (isMetadataLine(v) || isNotVenue(v)) return "";
-  // Format-legality / website notes mistaken for a venue (e.g. "Living Legend!
-  // Please check the fabtcg.com website for card legality").
-  if (/please (check|look|visit|see)|fabtcg\.com|card legality|legal(ity)? (in|for) the/i.test(v)) return "";
-  // Event-hype titles — real store names don't have repeated bangs ("...CALLING!!!").
-  if (/!\s*!/.test(v)) return "";
-  return v;
 }
 
 export function parseDate(dateStr: string): string {
@@ -192,7 +176,7 @@ function extractEventNameAndVenue(
   shortDatePattern: RegExp
 ): { eventName: string; venue: string } {
   const qualifying = contextLines.filter(
-    (cl) => cl.length > 3 && !datePattern.test(cl) && !shortDatePattern.test(cl) && !isMetadataLine(cl) && !isNotVenue(cl)
+    (cl) => cl.length > 3 && !datePattern.test(cl) && !shortDatePattern.test(cl) && !isMetadataLine(cl) && !isNoName(cl)
   );
 
   if (qualifying.length === 0) {
@@ -208,14 +192,14 @@ function extractEventNameAndVenue(
   const eventLine = qualifying.find((l) => isEventNameLike(l));
 
   if (eventLine) {
-    // The event-keyword line is the event name; the other is likely the venue
-    const venueLine = qualifying.find((l) => l !== eventLine && !isEventNameLike(l));
-    return { eventName: eventLine, venue: cleanParsedVenue(venueLine) };
+    // The event-keyword line is the event name; the first other one that can be a place is the venue
+    const venueLine = qualifying.find((l) => l !== eventLine && !isEventNameLike(l) && normalizeVenueName(l));
+    return { eventName: eventLine, venue: normalizeVenueName(venueLine) };
   }
 
-  // No event keywords found — use the longest line as event name, other as venue
-  const sorted = [...qualifying].sort((a, b) => b.length - a.length);
-  return { eventName: sorted[0], venue: cleanParsedVenue(sorted.length > 1 ? sorted[1] : "") };
+  // No event keywords found — use the longest line as event name, the next as venue
+  const [eventName, ...others] = [...qualifying].sort((a, b) => b.length - a.length);
+  return { eventName, venue: normalizeVenueName(others.find(normalizeVenueName)) };
 }
 
 export function parseGemPaste(text: string): PasteImportResult {
@@ -467,8 +451,8 @@ export function parseGemPaste(text: string): PasteImportResult {
 
       // Detect venue from post-date context if not already found from pre-date
       if (!currentEvent.venue && currentEvent.contextLines.length <= 5 && line.length > 3) {
-        if (!isMetadataLine(line) && !isEventNameLike(line) && !isNotVenue(line) && guessFormat(line) === GameFormat.Other) {
-          currentEvent.venue = line;
+        if (!isMetadataLine(line) && !isEventNameLike(line) && guessFormat(line) === GameFormat.Other) {
+          currentEvent.venue = normalizeVenueName(line);
         }
       }
 
@@ -554,9 +538,9 @@ export function parseExtensionJson(json: string): PasteImportResult {
     if (format === GameFormat.Other) {
       format = guessFormat(eventName);
     }
-    // Drop obvious non-venues (event hype, legality notes, prizes) that the
-    // extension/bookmarklet sometimes capture, so they don't pollute stores.
-    const cleanedVenue = cleanParsedVenue(entry.venue);
+    // The extension and the bookmarklet take the first line they don't know, which can
+    // be a prize or a note.
+    const cleanedVenue = normalizeVenueName(entry.venue);
 
     if (!eventMap.has(groupKey)) {
       eventMap.set(groupKey, {

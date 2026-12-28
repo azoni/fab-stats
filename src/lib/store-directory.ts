@@ -1,9 +1,8 @@
 import { collection, doc, getDoc, getDocs, query, where, limit as fLimit } from "firebase/firestore";
 import { db, auth } from "./firebase";
 import type { LeaderboardEntry } from "@/types";
-import { getLeaderboardEntries } from "./leaderboard";
 import { isBlockedUser } from "./blocked-users";
-import { normalizeVenueName } from "./venue-normalize";
+import { slugifyStoreName, storeName } from "./venue-normalize";
 import {
   getStoreAliases,
   buildAliasIndex,
@@ -11,17 +10,7 @@ import {
   type StoreAliasIndex,
 } from "./store-aliases";
 
-export function slugifyStoreName(raw: string): string {
-  return raw.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-/** Display-friendly normalization: trims/collapses whitespace, strips GEM id
- *  suffixes, and returns "" for junk venues (mis-parsed player names, dates,
- *  URLs, leaked event blurbs) so both directory builders drop them. See
- *  `venue-normalize.ts` for the rules. */
-function normalizeForDisplay(raw: string): string {
-  return normalizeVenueName(raw);
-}
+export { slugifyStoreName };
 
 export interface StoreDirectoryEntry {
   slug: string;
@@ -30,16 +19,16 @@ export interface StoreDirectoryEntry {
   uniquePlayers: number;
 }
 
-/** Match a store name against a search query, tolerant of spacing and
+/** Match a store name against a search query, tolerant of accents, spacing and
  *  punctuation: "On Play Games" finds "OnPlay Games" (both slugify to
- *  onplaygames), and "duende verde" finds a longer venue that contains it.
- *  Falls back to a plain case-insensitive substring for short queries. */
+ *  onplaygames), and "duende verde" finds a longer venue that contains it. */
 export function storeNameMatchesQuery(name: string, query: string): boolean {
-  const q = query.trim().toLowerCase();
+  const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const [n, q] = [plain(name), plain(query)];
   if (!q) return false;
-  if (name.toLowerCase().includes(q)) return true;
-  const qSlug = slugifyStoreName(query);
-  return qSlug.length >= 2 && slugifyStoreName(name).includes(qSlug);
+  if (n.includes(q)) return true;
+  const qSlug = slugifyStoreName(q);
+  return qSlug.length >= 2 && slugifyStoreName(n).includes(qSlug);
 }
 
 /** Bounded Levenshtein — returns max+1 as soon as the distance exceeds `max`. */
@@ -120,247 +109,6 @@ export interface StoreStats {
   formats: StoreFormatStat[];
 }
 
-type DirectoryAcc = {
-  slug: string;
-  nameVariants: Map<string, number>;
-  totalMatches: number;
-  // Every player who logged here — the honest unique count.
-  playerIds: Set<string>;
-  // The named roster shown on the store page.
-  players: Map<string, StorePlayerStat>;
-};
-
-// ── Cache layer ─────────────────────────────────────────────────────────────
-// Two tiers:
-//   1. In-memory cache — fast within a single page lifecycle.
-//   2. localStorage cache — persists across hard refresh, tab close, and
-//      browser restart, so the user only pays the cold leaderboard fetch
-//      once until the TTL is up.
-//
-// Stale-while-revalidate (SWR) semantics:
-//   - If a cache entry exists at all, return it immediately (even stale).
-//   - If past TTL, kick off a background refresh so the next page load has
-//      fresh data.
-// Schema-versioned so a code change can bust any stale cached payloads.
-let cachedMap: Map<string, DirectoryAcc> | null = null;
-let cachedMapAt = 0;
-let refreshInFlight = false;
-const CACHE_TTL_MS = 15 * 60_000;
-const STORAGE_KEY = "fabstats.store-directory.v4";
-
-interface SerializedAcc {
-  slug: string;
-  // [name, count] pairs (Map serialization-friendly)
-  nv: Array<[string, number]>;
-  tm: number;
-  // [userId, StorePlayerStat] pairs
-  pl: Array<[string, StorePlayerStat]>;
-  // all player ids for the honest unique count
-  pi: string[];
-}
-interface SerializedCache {
-  at: number;
-  buckets: SerializedAcc[];
-}
-
-function readStorage(): SerializedCache | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as SerializedCache;
-  } catch {
-    return null;
-  }
-}
-
-function hydrateFromStorage(): Map<string, DirectoryAcc> | null {
-  const parsed = readStorage();
-  if (!parsed?.buckets) return null;
-  const map = new Map<string, DirectoryAcc>();
-  for (const b of parsed.buckets) {
-    map.set(b.slug, {
-      slug: b.slug,
-      nameVariants: new Map(b.nv),
-      totalMatches: b.tm,
-      // Older payloads (pre-v4) have no `pi` — default to the named players.
-      playerIds: new Set(b.pi ?? b.pl.map(([id]) => id)),
-      players: new Map(b.pl),
-    });
-  }
-  cachedMapAt = parsed.at || 0;
-  return map;
-}
-
-function writeStorage(map: Map<string, DirectoryAcc>, at: number) {
-  if (typeof window === "undefined") return;
-  try {
-    const buckets: SerializedAcc[] = [];
-    for (const acc of map.values()) {
-      buckets.push({
-        slug: acc.slug,
-        nv: [...acc.nameVariants.entries()],
-        tm: acc.totalMatches,
-        pl: [...acc.players.entries()],
-        pi: [...acc.playerIds],
-      });
-    }
-    const payload: SerializedCache = { at, buckets };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    // Quota exceeded or storage disabled — fall back to in-memory only.
-  }
-}
-
-export function invalidateStoreDirectoryCache() {
-  cachedMap = null;
-  cachedMapAt = 0;
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      /* noop */
-    }
-  }
-}
-
-function buildDirectoryFromEntries(entries: LeaderboardEntry[]): Map<string, DirectoryAcc> {
-  const map = new Map<string, DirectoryAcc>();
-  for (const entry of entries) {
-    if (isBlockedUser(entry.userId)) continue;
-    if (!entry.venueBreakdown || entry.venueBreakdown.length === 0) continue;
-    for (const v of entry.venueBreakdown) {
-      const displayName = normalizeForDisplay(v.venue);
-      if (!displayName) continue;
-      const slug = slugifyStoreName(displayName);
-      if (!slug || slug.length < 2) continue;
-
-      let acc = map.get(slug);
-      if (!acc) {
-        acc = {
-          slug,
-          nameVariants: new Map(),
-          totalMatches: 0,
-          playerIds: new Set(),
-          players: new Map(),
-        };
-        map.set(slug, acc);
-      }
-      acc.nameVariants.set(displayName, (acc.nameVariants.get(displayName) || 0) + 1);
-      acc.totalMatches += v.matches;
-      acc.playerIds.add(entry.userId);
-
-      // Counted but not named, as in the server aggregator.
-      if (entry.isPublic !== true || entry.hideFromGuests) continue;
-
-      const existing = acc.players.get(entry.userId);
-      if (existing) {
-        existing.matches += v.matches;
-        existing.wins += v.wins;
-        existing.winRate =
-          existing.matches > 0 ? Math.round((existing.wins / existing.matches) * 1000) / 10 : 0;
-      } else {
-        acc.players.set(entry.userId, {
-          userId: entry.userId,
-          username: entry.username,
-          displayName: entry.displayName,
-          photoUrl: entry.photoUrl,
-          matches: v.matches,
-          wins: v.wins,
-          winRate: v.winRate,
-        });
-      }
-    }
-  }
-  return map;
-}
-
-function pickCanonicalName(variants: Map<string, number>): string {
-  let best = "";
-  let bestCount = -1;
-  for (const [name, count] of variants.entries()) {
-    if (count > bestCount) {
-      best = name;
-      bestCount = count;
-    }
-  }
-  return best;
-}
-
-async function fetchAndCache(): Promise<Map<string, DirectoryAcc>> {
-  // Only the server aggregator can count private players. With the reader's own
-  // entry, their store shows up here even before its next run.
-  const entries = await getLeaderboardEntries("withMe", !!auth.currentUser).catch(() => [] as LeaderboardEntry[]);
-  const built = buildDirectoryFromEntries(entries);
-  const at = Date.now();
-  cachedMap = built;
-  cachedMapAt = at;
-  writeStorage(built, at);
-  return built;
-}
-
-function maybeBackgroundRefresh() {
-  if (refreshInFlight) return;
-  refreshInFlight = true;
-  fetchAndCache()
-    .catch(() => {})
-    .finally(() => {
-      refreshInFlight = false;
-    });
-}
-
-async function getDirectoryMap(): Promise<Map<string, DirectoryAcc>> {
-  const now = Date.now();
-
-  // 1. In-memory cache hit — instant.
-  if (cachedMap) {
-    if (now - cachedMapAt > CACHE_TTL_MS) maybeBackgroundRefresh();
-    return cachedMap;
-  }
-
-  // 2. localStorage hydration — also instant after first fetch ever.
-  const fromStorage = hydrateFromStorage();
-  if (fromStorage) {
-    cachedMap = fromStorage;
-    // Stale-while-revalidate: serve cached data NOW, refresh in background.
-    if (now - cachedMapAt > CACHE_TTL_MS) maybeBackgroundRefresh();
-    return cachedMap;
-  }
-
-  // 3. Cold start — pay the full cost.
-  return fetchAndCache();
-}
-
-/** Fast path: read the precomputed directory doc written by the
- *  store-aggregator Netlify function. Single doc read, instant. Returns
- *  null when the doc doesn't exist yet (e.g., on a fresh deploy before
- *  the aggregator has run). Supports both v1 (verbose field names) and
- *  v2 (compact short field names) payloads. */
-async function getStoreDirectoryFromAggregate(): Promise<StoreDirectoryEntry[] | null> {
-  try {
-    const snap = await getDoc(doc(db, "storeAggregates", "_directory"));
-    if (!snap.exists()) return null;
-    const data = snap.data() as {
-      v?: number;
-      stores?: unknown[];
-    };
-    if (!data.stores || !Array.isArray(data.stores)) return null;
-    // v2: compact { s, n, m, p } shape
-    if (data.v === 2) {
-      return (data.stores as Array<{ s: string; n: string; m: number; p: number }>).map((e) => ({
-        slug: e.s,
-        name: e.n,
-        totalMatches: e.m,
-        uniquePlayers: e.p,
-      }));
-    }
-    // v1 fallback: verbose field names
-    return data.stores as StoreDirectoryEntry[];
-  } catch {
-    return null;
-  }
-}
-
 /** Fold member-store rows into their canonical store (admin merge groups), then
  *  sort by matches. When the server aggregator has already baked the merge, most
  *  member rows won't exist and this is a near no-op. uniquePlayers is summed and
@@ -397,183 +145,110 @@ function mergeDirectoryByAlias(
   return out;
 }
 
-/** Drop junk rows (mis-parsed player names, dates, URLs, event blurbs) from the
- *  precomputed aggregate and re-merge id-suffixed stores onto their clean slug.
- *  The server aggregator applies the same rules, but this keeps the directory,
- *  the count, and the picker correct immediately on deploy — before the next
- *  aggregator run/backfill rewrites `_directory`. */
-function sanitizeAggregateRows(rows: StoreDirectoryEntry[]): StoreDirectoryEntry[] {
-  const bySlug = new Map<string, StoreDirectoryEntry>();
-  const out: StoreDirectoryEntry[] = [];
-  for (const r of rows) {
-    const clean = normalizeVenueName(r.name);
-    if (!clean) continue; // junk
-    const slug = slugifyStoreName(clean);
-    if (!slug || slug.length < 2) continue;
-    const existing = bySlug.get(slug);
-    if (existing) {
-      existing.totalMatches += r.totalMatches;
-      existing.uniquePlayers += r.uniquePlayers;
-    } else {
-      const entry: StoreDirectoryEntry = {
-        slug,
-        name: clean,
-        totalMatches: r.totalMatches,
-        uniquePlayers: r.uniquePlayers,
-      };
-      bySlug.set(slug, entry);
-      out.push(entry);
-    }
-  }
-  out.sort((a, b) => b.totalMatches - a.totalMatches);
-  return out;
+const CACHE_TTL_MS = 10 * 60_000;
+let cached: { at: number; stores: Promise<StoreDirectoryEntry[]> } | null = null;
+
+export function invalidateStoreDirectoryCache() {
+  cached = null;
 }
 
-/** Fetch the public auto-directory of stores derived from match venue data.
- *  Tries the precomputed aggregate first; falls back to live aggregation
- *  from the leaderboard collection (slow on cold cache, instant after).
- *  Admin store merges are folded in on either path. */
-export async function getStoreDirectory(): Promise<StoreDirectoryEntry[]> {
-  const aliasesPromise = getStoreAliases();
-  const fromAggregate = await getStoreDirectoryFromAggregate();
-  const index = buildAliasIndex(await aliasesPromise);
-  if (fromAggregate) return mergeDirectoryByAlias(sanitizeAggregateRows(fromAggregate), index);
+/** The public list of stores. The store-aggregator function makes it every half hour
+ *  from the venues of all players' matches. The rules for names and the admin's
+ *  merges are applied here once more, so that a change shows before its next run. */
+export function getStoreDirectory(): Promise<StoreDirectoryEntry[]> {
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.stores;
+  const stores = loadStoreDirectory();
+  cached = { at: Date.now(), stores };
+  stores.catch(invalidateStoreDirectoryCache);
+  return stores;
+}
 
-  // Fallback: live aggregation (cached via localStorage + SWR).
-  const map = await getDirectoryMap();
-  const directory: StoreDirectoryEntry[] = [];
-  for (const acc of map.values()) {
-    directory.push({
-      slug: acc.slug,
-      name: pickCanonicalName(acc.nameVariants),
-      totalMatches: acc.totalMatches,
-      uniquePlayers: acc.playerIds.size,
+async function loadStoreDirectory(): Promise<StoreDirectoryEntry[]> {
+  const [snap, aliases] = await Promise.all([getDoc(doc(db, "storeAggregates", "_directory")), getStoreAliases()]);
+  const rows = (snap.data()?.stores ?? []) as Array<{ s: string; n: string; m: number; p: number }>;
+  const index = buildAliasIndex(aliases);
+  return mergeDirectoryByAlias(
+    rows
+      .filter((r) => groupForSlug(r.s, index) || storeName(r.n))
+      .map((r) => ({ slug: r.s, name: r.n, totalMatches: r.m, uniquePlayers: r.p })),
+    index,
+  );
+}
+
+/** Search the store directory by name (for the global search box), busiest store first. */
+export async function searchStores(query: string, max = 5): Promise<StoreDirectoryEntry[]> {
+  if (query.trim().length < 2) return [];
+  const stores = await getStoreDirectory();
+  return stores.filter((s) => storeNameMatchesQuery(s.name, query)).slice(0, max);
+}
+
+function storeStats(data: Omit<StoreStats, "topByActivity" | "topByWinRate">): StoreStats {
+  const byWinRate = data.players.filter((p) => p.matches >= 5).sort((a, b) => b.winRate - a.winRate);
+  return { ...data, topByActivity: data.players.slice(0, 10), topByWinRate: byWinRate.slice(0, 10) };
+}
+
+/** A store as the store-aggregator function has prepared it. */
+async function getPreparedStore(slug: string): Promise<StoreStats | null> {
+  const data = (await getDoc(doc(db, "storeAggregates", slug))).data();
+  if (!data) return null;
+  return storeStats({
+    slug,
+    name: data.name,
+    totalMatches: data.totalMatches,
+    uniquePlayers: data.uniquePlayers,
+    // A prepared page can be older than a block.
+    players: ((data.players ?? []) as StorePlayerStat[]).filter((p) => !isBlockedUser(p.userId)),
+    heroes: data.heroes ?? [],
+    formats: data.formats ?? [],
+  });
+}
+
+/** A store that is too new for a prepared page: made from the players who list it. */
+async function getNewStore(slug: string): Promise<StoreStats | null> {
+  // The filters are the ones the rules ask for.
+  const snap = await getDocs(
+    query(
+      collection(db, "leaderboard"),
+      where("isPublic", "==", true),
+      ...(auth.currentUser ? [] : [where("hideFromGuests", "==", false)]),
+      where("venueSlugs", "array-contains", slug),
+      fLimit(500),
+    ),
+  );
+  let name = "";
+  const players: StorePlayerStat[] = [];
+  for (const entry of snap.docs.map((d) => d.data() as LeaderboardEntry)) {
+    const here = (entry.venueBreakdown ?? []).filter((v) => slugifyStoreName(storeName(v.venue)) === slug);
+    if (here.length === 0 || isBlockedUser(entry.userId)) continue;
+    name ||= storeName(here[0].venue);
+    // Two spellings of one store are two venues of the player.
+    const matches = here.reduce((n, v) => n + v.matches, 0);
+    const wins = here.reduce((n, v) => n + v.wins, 0);
+    players.push({
+      userId: entry.userId,
+      username: entry.username,
+      displayName: entry.displayName,
+      photoUrl: entry.photoUrl,
+      matches,
+      wins,
+      winRate: matches > 0 ? Math.round((wins / matches) * 1000) / 10 : 0,
     });
   }
-  return mergeDirectoryByAlias(directory, index);
-}
-
-/** Search the store directory by name (for the global search box). The directory
- *  is cached, so this is cheap after the first load. */
-export async function searchStores(query: string, max = 5): Promise<StoreDirectoryEntry[]> {
-  const q = query.trim().toLowerCase();
-  if (q.length < 2) return [];
-  const dir = await getStoreDirectory().catch(() => [] as StoreDirectoryEntry[]);
-  return dir
-    .filter((s) => s.name.toLowerCase().includes(q))
-    .sort((a, b) => b.totalMatches - a.totalMatches)
-    .slice(0, max);
-}
-
-/** Fast path: query just the players who logged at this venue via the
- *  top-level `venueSlugs` array on each leaderboard doc. Avoids reading
- *  the entire leaderboard collection for a single store page. Returns
- *  null when no entries are tagged with this slug (older entries written
- *  before the field existed will be picked up by the directory fallback). */
-async function getStoreStatsViaIndex(slug: string): Promise<StoreStats | null> {
-  try {
-    // The filters are the ones the rules ask for.
-    const snap = await getDocs(
-      query(
-        collection(db, "leaderboard"),
-        where("isPublic", "==", true),
-        ...(auth.currentUser ? [] : [where("hideFromGuests", "==", false)]),
-        where("venueSlugs", "array-contains", slug),
-        fLimit(500),
-      ),
-    );
-    if (snap.empty) return null;
-    const entries = snap.docs.map((d) => d.data() as LeaderboardEntry);
-    const map = buildDirectoryFromEntries(entries);
-    const acc = map.get(slug);
-    if (!acc) return null;
-
-    const allPlayers = [...acc.players.values()].sort((a, b) => b.matches - a.matches);
-    return {
-      slug,
-      name: pickCanonicalName(acc.nameVariants),
-      totalMatches: acc.totalMatches,
-      uniquePlayers: acc.playerIds.size,
-      players: allPlayers,
-      topByActivity: allPlayers.slice(0, 10),
-      topByWinRate: [...allPlayers]
-        .filter((p) => p.matches >= 5)
-        .sort((a, b) => b.winRate - a.winRate)
-        .slice(0, 10),
-      heroes: [],
-      formats: [],
-    };
-  } catch {
-    // Missing index, rule denial, or any other failure → let the caller
-    // fall back to the full-directory path.
-    return null;
-  }
-}
-
-/** Fastest path: read the precomputed per-store aggregate doc written by
- *  the store-aggregator Netlify function. Single doc read. */
-async function getStoreStatsFromAggregate(slug: string): Promise<StoreStats | null> {
-  try {
-    const snap = await getDoc(doc(db, "storeAggregates", slug));
-    if (!snap.exists()) return null;
-    const data = snap.data() as {
-      slug: string;
-      name: string;
-      totalMatches: number;
-      uniquePlayers: number;
-      players?: StorePlayerStat[];
-      heroes?: StoreHeroStat[];
-      formats?: StoreFormatStat[];
-    };
-    // Defensive: drop blocked users even if a stale aggregate doc still names them.
-    const players = (data.players || []).filter((p) => !isBlockedUser(p.userId));
-    return {
-      slug: data.slug,
-      name: data.name,
-      totalMatches: data.totalMatches,
-      uniquePlayers: data.uniquePlayers,
-      players,
-      topByActivity: players.slice(0, 10),
-      topByWinRate: [...players]
-        .filter((p) => p.matches >= 5)
-        .sort((a, b) => b.winRate - a.winRate)
-        .slice(0, 10),
-      heroes: data.heroes || [],
-      formats: data.formats || [],
-    };
-  } catch {
-    return null;
-  }
-}
-
-/** Detailed stats for a SINGLE store slug (no alias resolution). Three-tier
- *  fallback: aggregate doc → venueSlugs array-contains → full leaderboard scan. */
-async function getStoreStatsForSlug(normalizedSlug: string): Promise<StoreStats | null> {
-  const fromAggregate = await getStoreStatsFromAggregate(normalizedSlug);
-  if (fromAggregate) return fromAggregate;
-
-  const fromIndex = await getStoreStatsViaIndex(normalizedSlug);
-  if (fromIndex) return fromIndex;
-
-  const map = await getDirectoryMap();
-  const acc = map.get(normalizedSlug);
-  if (!acc) return null;
-
-  const allPlayers = [...acc.players.values()].sort((a, b) => b.matches - a.matches);
-  return {
-    slug: normalizedSlug,
-    name: pickCanonicalName(acc.nameVariants),
-    totalMatches: acc.totalMatches,
-    uniquePlayers: acc.playerIds.size,
-    players: allPlayers,
-    topByActivity: allPlayers.slice(0, 10),
-    topByWinRate: [...allPlayers]
-      .filter((p) => p.matches >= 5)
-      .sort((a, b) => b.winRate - a.winRate)
-      .slice(0, 10),
+  if (players.length === 0) return null;
+  players.sort((a, b) => b.matches - a.matches);
+  return storeStats({
+    slug,
+    name,
+    totalMatches: players.reduce((n, p) => n + p.matches, 0),
+    uniquePlayers: players.length,
+    players,
     heroes: [],
     formats: [],
-  };
+  });
+}
+
+async function getStoreStatsForSlug(slug: string): Promise<StoreStats | null> {
+  return (await getPreparedStore(slug)) ?? getNewStore(slug);
 }
 
 /** Combine several member-store stat blocks into one merged store. Named
@@ -609,27 +284,21 @@ function combineStoreStats(slug: string, name: string, parts: StoreStats[]): Sto
     }
     for (const f of p.formats) formats.set(f.format, (formats.get(f.format) || 0) + f.matches);
   }
-  const allPlayers = [...players.values()].sort((a, b) => b.matches - a.matches);
-  return {
+  return storeStats({
     slug,
     name,
     totalMatches,
     uniquePlayers: players.size + anonymous,
-    players: allPlayers,
-    topByActivity: allPlayers.slice(0, 10),
-    topByWinRate: [...allPlayers]
-      .filter((p) => p.matches >= 5)
-      .sort((a, b) => b.winRate - a.winRate)
-      .slice(0, 10),
+    players: [...players.values()].sort((a, b) => b.matches - a.matches),
     heroes: [...heroes.values()].sort((a, b) => b.matches - a.matches).slice(0, 12),
     formats: [...formats.entries()]
       .map(([format, matches]) => ({ format, matches }))
       .sort((a, b) => b.matches - a.matches),
-  };
+  });
 }
 
-/** Fetch detailed stats for a store. Resolves admin merge groups: a member slug
- *  URL loads the merged canonical store (combining every member's stats). */
+/** Everything a store page shows, or null when there is no such store. Resolves admin
+ *  merge groups: a member slug URL loads the merged canonical store. */
 export async function getStoreStats(slug: string): Promise<StoreStats | null> {
   const normalizedSlug = slugifyStoreName(slug);
   if (!normalizedSlug) return null;

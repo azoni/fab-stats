@@ -14,7 +14,7 @@ import { db, auth } from "./firebase";
 import { inOrderPlayed, computeOverallStats, computeEventStats, computePlayoffFinishes, computeMinorEventFinishes, getEventType, isRatedMatch } from "./stats";
 import { computeEloRating } from "./elo";
 import { isBlockedUser } from "./blocked-users";
-import { normalizeVenueName } from "./venue-normalize";
+import { storeName, storeSlugs } from "./venue-normalize";
 import { localDateStr, getWeekStart, getMonthStart, getWindowEnd } from "./rolling-windows";
 import { readCompactLeaderboard } from "./leaderboard-compact";
 import type { LeaderboardEntry, MatchRecord, UserProfile } from "@/types";
@@ -281,9 +281,9 @@ export async function updateLeaderboardEntry(
   type VenueAcc = { matches: number; wins: number; heroes: Map<string, { matches: number; wins: number }>; formats: Map<string, number> };
   const venueAgg = new Map<string, VenueAcc>();
   for (const m of matches) {
-    // Normalize + drop junk venues (mis-parsed player names, dates, event
-    // blurbs) so they never enter venueBreakdown / venueSlugs.
-    const v = normalizeVenueName(m.venue);
+    // Event titles and organisers' notes are no stores: they stay out of
+    // venueBreakdown and venueSlugs.
+    const v = storeName(m.venue);
     if (v && v.toLowerCase() !== "unknown") {
       venueNames.add(v.toLowerCase());
       if (m.result !== MatchResult.Bye) {
@@ -326,13 +326,7 @@ export async function updateLeaderboardEntry(
   // Flat slugified venue list for store-directory lookups. Lets us query
   // `where("venueSlugs", "array-contains", slug)` instead of scanning the
   // entire leaderboard collection to find one store's players.
-  const venueSlugs = [
-    ...new Set(
-      venueBreakdown
-        .map((v) => v.venue.toLowerCase().replace(/[^a-z0-9]/g, ""))
-        .filter((s) => s.length >= 2),
-    ),
-  ];
+  const venueSlugs = storeSlugs(venueBreakdown.map((v) => v.venue));
 
   const entry: Omit<LeaderboardEntry, never> = {
     userId: profile.uid,

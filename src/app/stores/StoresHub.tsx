@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { getStoreDirectory, slugifyStoreName, type StoreDirectoryEntry } from "@/lib/store-directory";
-import { getMatchVenue } from "@/lib/stats";
+import { getStoreDirectory, storeNameMatchesQuery, type StoreDirectoryEntry } from "@/lib/store-directory";
+import { buildAliasIndex, getStoreAliases, resolveCanonicalSlug } from "@/lib/store-aliases";
+import { storeSlugs } from "@/lib/venue-normalize";
 import { useMatches } from "@/hooks/useMatches";
 import { useAuth } from "@/contexts/AuthContext";
 import { PageHero } from "@/components/ui/PageHero";
@@ -19,21 +20,19 @@ export default function StoresHub() {
   const { user } = useAuth();
   const { matches } = useMatches();
   const [directory, setDirectory] = useState<StoreDirectoryEntry[]>([]);
+  const [aliases, setAliases] = useState(() => buildAliasIndex([]));
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [query, setQueryRaw] = useState("");
   const [sort, setSortRaw] = useState<SortMode>("matches");
   const [mineOnly, setMineOnlyRaw] = useState(false);
   const [page, setPage] = useState(0);
 
-  // Slugs of the stores the signed-in user has actually played at.
-  const myStoreSlugs = useMemo(() => {
-    const set = new Set<string>();
-    for (const m of matches) {
-      const slug = slugifyStoreName(getMatchVenue(m));
-      if (slug.length >= 2) set.add(slug);
-    }
-    return set;
-  }, [matches]);
+  // The stores the signed-in user has actually played at.
+  const myStores = useMemo(() => {
+    const mine = new Set(storeSlugs(matches.map((m) => m.venue || "")).map((s) => resolveCanonicalSlug(s, aliases)));
+    return directory.filter((d) => mine.has(d.slug));
+  }, [matches, directory, aliases]);
 
   // Wrappers reset pagination on filter/sort changes — avoids the lint warning
   // about setState-in-effect while keeping the UX intuitive.
@@ -52,11 +51,15 @@ export default function StoresHub() {
 
   useEffect(() => {
     let cancelled = false;
-    getStoreDirectory()
-      .then((d) => {
-        if (!cancelled) setDirectory(d);
+    Promise.all([getStoreDirectory(), getStoreAliases()])
+      .then(([stores, merged]) => {
+        if (cancelled) return;
+        setDirectory(stores);
+        setAliases(buildAliasIndex(merged));
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -66,15 +69,13 @@ export default function StoresHub() {
   }, []);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    let list = q ? directory.filter((d) => d.name.toLowerCase().includes(q)) : directory;
-    if (mineOnly) list = list.filter((d) => myStoreSlugs.has(d.slug));
-    list = [...list];
+    const from = mineOnly ? myStores : directory;
+    const list = query.trim() ? from.filter((d) => storeNameMatchesQuery(d.name, query)) : [...from];
     if (sort === "matches") list.sort((a, b) => b.totalMatches - a.totalMatches);
     else if (sort === "players") list.sort((a, b) => b.uniquePlayers - a.uniquePlayers);
     else list.sort((a, b) => a.name.localeCompare(b.name));
     return list;
-  }, [directory, query, sort, mineOnly, myStoreSlugs]);
+  }, [directory, query, sort, mineOnly, myStores]);
 
   const totalMatches = directory.reduce((acc, d) => acc + d.totalMatches, 0);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -89,8 +90,8 @@ export default function StoresHub() {
         description="Every Flesh and Blood store any FaB Stats player has logged a match at. Stores appear here automatically from imported match data — no registration needed."
         icon={<StoreIcon className="h-4 w-4" />}
         metrics={[
-          { label: "Stores tracked", value: directory.length.toLocaleString() },
-          { label: "Total matches", value: totalMatches.toLocaleString() },
+          { label: "Stores tracked", value: loading || failed ? "…" : directory.length.toLocaleString() },
+          { label: "Total matches", value: loading || failed ? "…" : totalMatches.toLocaleString() },
         ]}
         actions={
           <Link
@@ -104,7 +105,7 @@ export default function StoresHub() {
 
       <Card padding="sm">
         <div className="flex flex-wrap items-center gap-2">
-          {user && myStoreSlugs.size > 0 && (
+          {user && myStores.length > 0 && (
             <button
               type="button"
               onClick={() => setMineOnly(!mineOnly)}
@@ -118,7 +119,7 @@ export default function StoresHub() {
               <MapPin className="h-3.5 w-3.5" />
               My stores
               <span className={`rounded px-1 text-[10px] tabular-nums ${mineOnly ? "bg-fab-gold/20" : "bg-fab-border/40 text-fab-dim"}`}>
-                {myStoreSlugs.size}
+                {myStores.length}
               </span>
             </button>
           )}
@@ -158,11 +159,13 @@ export default function StoresHub() {
       ) : filtered.length === 0 ? (
         <Card padding="md">
           <p className="text-sm text-fab-muted">
-            {mineOnly
-              ? "None of your stores match. Clear filters to browse every store."
-              : query
-                ? "No stores match that search."
-                : "No stores yet — once players import matches, their venues will show up here."}
+            {failed
+              ? "The store list couldn't be loaded. Check your connection and reload the page."
+              : mineOnly
+                ? "None of your stores match. Clear filters to browse every store."
+                : query
+                  ? "No stores match that search."
+                  : "No stores yet — once players import matches, their venues will show up here."}
           </p>
         </Card>
       ) : (

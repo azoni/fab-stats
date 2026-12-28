@@ -21,6 +21,7 @@ import {
 import { groupByOpponent, normalizeOpponentName } from "@/lib/opponent-groups";
 import { splitNotes } from "@/lib/match-notes";
 import { cutFinish, FINISH_LABEL, type Finish } from "@/lib/placements";
+import { normalizeVenueName } from "@/lib/venue-normalize";
 
 export { normalizeOpponentName, MAJOR_EVENT_TYPES, guessEventTypeFromNotes, refineEventType };
 
@@ -66,7 +67,7 @@ const CACHE_LIMIT = 50_000;
 const dateMsCache = new Map<string, number>();
 const roundCache = new Map<string, number>();
 const eventTypeCache = new Map<string, string>();
-const venueCache = new Map<string, string | null>();
+const venueCache = new Map<string, string>();
 
 function cacheSet<K, V>(cache: Map<K, V>, key: K, value: V): V {
   if (cache.size >= CACHE_LIMIT) cache.clear();
@@ -371,33 +372,12 @@ export function isRatedMatch(match: MatchRecord): boolean {
   return RATED_EVENT_TYPES.has(getEventType(match));
 }
 
-function sanitizeVenue(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length <= 2) return null;
-  const lower = trimmed.toLowerCase();
-  // Days of the week
-  if (/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i.test(lower)) return null;
-  // Prize / reward descriptions (e.g. "4x Cold Foil ...")
-  if (/^\d+x\s/i.test(trimmed)) return null;
-  // Prize / award language
-  if (/awarded to|promo cards?|cold foil|rainbow foil|extended art/i.test(lower)) return null;
-  // Pure numbers, rating changes, XP
-  if (/^\d+$/.test(trimmed) || /^[+-]\d+$/.test(trimmed)) return null;
-  // Score lines
-  if (/^\d+\s*-\s*\d+(\s*-\s*\d+)?$/.test(trimmed)) return null;
-  // Metadata lines mistakenly stored as venue
-  if (/^(Classic Constructed|Blitz|Sealed|Draft|Clash|Silver Age|Golden Age|Living Legend|Rated|Not Rated|Unrated|Competitive|Casual)$/i.test(lower)) return null;
-  // Player count lines
-  if (/^\d+\s*(players?|participants?)$/i.test(lower)) return null;
-  return trimmed;
-}
-
-/** A match's display venue: the sanitized venue string, or "Unknown". Shared by
- *  venue stats and the venue filters so they all bucket venues identically. */
+/** A match's display venue, or "Unknown" when none is stored or the text can't be a place.
+ *  Shared by everything that shows, counts or filters venues. */
 export function getMatchVenue(match: MatchRecord): string {
   if (!match.venue) return "Unknown";
   let cleaned = venueCache.get(match.venue);
-  if (cleaned === undefined) cleaned = cacheSet(venueCache, match.venue, sanitizeVenue(match.venue));
+  if (cleaned === undefined) cleaned = cacheSet(venueCache, match.venue, normalizeVenueName(match.venue));
   return cleaned || "Unknown";
 }
 
@@ -763,7 +743,7 @@ export function computeEventStats(matches: MatchRecord[]): EventStats[] {
         eventDate: first.date,
         format: formats[0],
         formats,
-        venue: first.venue,
+        venue: getMatchVenue(first),
         eventType: getEventType(first),
         rated: isRatedMatch(first),
         totalMatches: played,
