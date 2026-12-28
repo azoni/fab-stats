@@ -1,5 +1,5 @@
 /**
- * KG overview stats for the /lab console landing page.
+ * KG overview stats for the /lab console landing page (admins only).
  *   GET /api/kg-stats
  *
  * One round-trip-ish summary of what's in the graph: node/edge counts by
@@ -7,16 +7,16 @@
  */
 import type { Context } from "@netlify/functions";
 import { runCypher, closeDriver } from "../../src/lib/kg/neo4j-client.ts";
+import { isAdminRequest } from "./lib/admin-check.ts";
 
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
-  "Cache-Control": "public, max-age=120, s-maxage=300",
-  "Access-Control-Allow-Origin": "*",
+  "Cache-Control": "private, max-age=120",
 };
 
-const handler = async (_req: Request, _ctx: Context): Promise<Response> => {
-  void _req;
+const handler = async (req: Request, _ctx: Context): Promise<Response> => {
   void _ctx;
+  if (!(await isAdminRequest(req))) return Response.json({ error: "Admins only." }, { status: 403 });
   try {
     const nodeCounts = await runCypher<{ label: string; c: number }>(
       `CALL { MATCH (n) RETURN labels(n)[0] AS label, count(*) AS c }

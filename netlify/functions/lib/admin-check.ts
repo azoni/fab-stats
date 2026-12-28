@@ -3,6 +3,7 @@
  * Reads the admin/config document to verify if an email is in the admin list.
  */
 import { getAdminDb } from "../firebase-admin.ts";
+import { verifyFirebaseToken } from "../verify-auth.ts";
 
 export async function isAdminEmail(email: string | null): Promise<boolean> {
   if (!email) return false;
@@ -16,4 +17,10 @@ export async function isAdminEmail(email: string | null): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Does this request come from a signed-in admin? */
+export async function isAdminRequest(req: Request): Promise<boolean> {
+  const caller = await verifyFirebaseToken(req);
+  return !!caller && isAdminEmail(caller.email);
 }

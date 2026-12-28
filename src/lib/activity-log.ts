@@ -79,9 +79,7 @@ export function logActivity(action: ActivityAction, meta?: string) {
     if (meta) data.meta = meta;
     addDoc(collection(db, "adminActivity"), data).catch(() => {});
 
-    // Forward to ecosystem activity map
-    const label = ACTIVITY_LABELS[action] || action;
-    logToEcosystem("fabstats_activity", `${username} ${label}`, meta);
+    logToEcosystem("fabstats_activity");
   } catch {
     // Fire and forget
   }

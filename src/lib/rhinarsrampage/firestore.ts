@@ -75,7 +75,7 @@ export async function saveResult(uid: string, result: RampageResult): Promise<vo
   await setDoc(statsRef, updated);
   await setDoc(doc(db, STATS_PUBLIC_COL, uid), updated).catch(() => {});
 
-  logToEcosystem("minigame_completed", "Rhinars Rampage completed");
+  logToEcosystem("minigame_completed");
 }
 
 export async function loadStats(uid: string): Promise<RampageStats | null> {

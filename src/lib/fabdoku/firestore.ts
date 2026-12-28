@@ -85,7 +85,7 @@ export async function saveResult(
   // Also write to top-level public collection for cross-user reads
   await setDoc(doc(db, STATS_PUBLIC_COL, uid), updated).catch(() => {});
 
-  logToEcosystem("minigame_completed", "FaBdoku completed");
+  logToEcosystem("minigame_completed");
 }
 
 /** Sanitize stats to fix NaN values from corrupted docs. */

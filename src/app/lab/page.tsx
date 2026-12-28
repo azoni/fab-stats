@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { authFetch } from "@/lib/auth-fetch";
 
 interface KgStats {
   nodes: { label: string; count: number }[];
@@ -35,7 +36,7 @@ export default function LabHome() {
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/kg-stats")
+    authFetch("/api/kg-stats")
       .then((r) => r.json())
       .then((d) => (d.error ? setErr(d.error) : setS(d)))
       .catch((e) => setErr(e instanceof Error ? e.message : String(e)));

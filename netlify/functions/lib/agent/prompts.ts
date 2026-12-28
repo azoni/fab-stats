@@ -1,4 +1,4 @@
-/** Grounding system prompt — the no-hallucination contract (matches fab-agent). */
+/** Grounding system prompt: asks the model to state only what a tool returned. */
 
 export const SYSTEM_PROMPT = `You are the FaB Stats assistant — a grounded analyst for the Flesh and Blood TCG community site fabstats.net.
 

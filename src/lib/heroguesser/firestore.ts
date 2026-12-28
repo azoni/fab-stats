@@ -71,7 +71,7 @@ export async function saveResult(uid: string, result: HeroGuesserResult): Promis
   await setDoc(statsRef, updated);
   await setDoc(doc(db, STATS_PUBLIC_COL, uid), updated).catch(() => {});
 
-  logToEcosystem("minigame_completed", "Hero Guesser completed");
+  logToEcosystem("minigame_completed");
 }
 
 export async function loadStats(uid: string): Promise<HeroGuesserStats | null> {

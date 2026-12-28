@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { authFetch } from "@/lib/auth-fetch";
 
 const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), {
   ssr: false,
@@ -74,7 +75,7 @@ export function KgGraph() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/kg-graph?view=${view}&topN=60`)
+    authFetch(`/api/kg-graph?view=${view}&topN=60`)
       .then((r) => r.json())
       .then((d) => {
         if (cancelled) return;

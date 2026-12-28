@@ -72,7 +72,7 @@ export async function saveResult(uid: string, result: ShadowStrikeResult): Promi
   await setDoc(statsRef, updated);
   await setDoc(doc(db, STATS_PUBLIC_COL, uid), updated).catch(() => {});
 
-  logToEcosystem("minigame_completed", "Shadow Strike completed");
+  logToEcosystem("minigame_completed");
 }
 
 export async function loadStats(uid: string): Promise<ShadowStrikeStats | null> {

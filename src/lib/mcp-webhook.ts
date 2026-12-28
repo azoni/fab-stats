@@ -1,21 +1,16 @@
-function clampString(value: unknown, fallback: string, maxLen = 180) {
-  const v = typeof value === "string" ? value.trim() : "";
-  if (!v) return fallback;
-  return v.slice(0, maxLen);
-}
+/** The events netlify/functions/ecosystem-log.mts knows. */
+type EcosystemEvent =
+  | "page_view_summary"
+  | "match_logged"
+  | "matches_imported"
+  | "minigame_completed"
+  | "fabstats_activity";
 
-/**
- * Fire-and-forget: log an event to the azoni ecosystem activity map.
- * Posts to Netlify serverless function which forwards to MCP.
- */
-export function logToEcosystem(type: string, title: string, description?: string) {
-  const safeType = clampString(type, "fabstats_activity", 64);
-  const safeTitle = clampString(title, "Activity", 120);
-  const safeDescription = clampString(description, "", 500);
-
+/** Fire-and-forget: tell the activity feed that something happened, never who did it. */
+export function logToEcosystem(type: EcosystemEvent, count?: number) {
   fetch("/.netlify/functions/ecosystem-log", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ type: safeType, title: safeTitle, description: safeDescription }),
+    body: JSON.stringify({ type, count }),
   }).catch(() => {});
 }

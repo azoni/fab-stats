@@ -64,7 +64,7 @@ export async function addMatchFirestore(
 ): Promise<MatchRecord> {
   const now = new Date().toISOString();
   const docRef = await addDoc(matchesCollection(userId), toMatchDoc(match, now));
-  logToEcosystem("match_logged", `Match logged: ${match.heroPlayed || "hero"}`, `vs ${match.opponentHero || "opponent"} — ${match.result}`);
+  logToEcosystem("match_logged");
   return { ...match, id: docRef.id, createdAt: now };
 }
 
@@ -138,7 +138,7 @@ export async function importMatchesFirestore(
 
   const completed = completions.filter(isNoticeable).length;
   if (fresh.length > 0 || completed > 0) {
-    logToEcosystem("matches_imported", `${fresh.length} matches imported`, `Batch import: ${fresh.length} new, ${completed} completed`);
+    logToEcosystem("matches_imported", fresh.length);
   }
 
   return { imported: fresh.length, completed, toCount };

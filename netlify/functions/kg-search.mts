@@ -1,5 +1,5 @@
 /**
- * Semantic player search endpoint.
+ * Semantic player search endpoint, for signed-in players.
  *
  *   GET /api/kg-search?similarTo={playerId}&k=10
  *   GET /api/kg-search?q={free text}&k=10
@@ -20,11 +20,11 @@ import {
 } from "../../src/lib/kg/vector-search.ts";
 import { embed } from "../../src/lib/kg/embeddings.ts";
 import { closeDriver } from "../../src/lib/kg/neo4j-client.ts";
+import { verifyFirebaseToken } from "./verify-auth.ts";
 
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
-  "Cache-Control": "public, max-age=120, s-maxage=300, stale-while-revalidate=600",
-  "Access-Control-Allow-Origin": "*",
+  "Cache-Control": "private, max-age=120",
 };
 
 function json(body: unknown, status = 200): Response {
@@ -53,6 +53,7 @@ function embedWithBudget(text: string): Promise<number[]> {
 
 const handler = async (req: Request, _ctx: Context): Promise<Response> => {
   void _ctx;
+  if (!(await verifyFirebaseToken(req))) return json({ error: "Sign in to search players." }, 401);
   const url = new URL(req.url);
   const q = url.searchParams.get("q")?.trim();
   const similarTo = url.searchParams.get("similarTo")?.trim();
@@ -116,7 +117,7 @@ const handler = async (req: Request, _ctx: Context): Promise<Response> => {
     );
   } catch (err) {
     console.error("[kg-search] failed:", err);
-    return json({ error: "Internal error", detail: String(err) }, 500);
+    return json({ error: "The search failed. Please try again." }, 500);
   } finally {
     await closeDriver();
   }

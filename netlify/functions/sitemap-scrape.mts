@@ -146,7 +146,7 @@ function parseDecklistHtml(html: string, url: string): ParsedDecklist {
     if (!isNaN(d.getTime())) eventDate = d.toISOString().split("T")[0];
   }
 
-  // Player GEM ID (e.g. "Michael Hamilton (34331578)" → "34331578")
+  // Player GEM ID (e.g. "Sam Example (12345678)" → "12345678")
   const playerFieldRaw = parsePlayerGridField(html, "Player");
   const gemIdMatch = playerFieldRaw.match(/\((\d+)\)\s*$/);
   const playerGemId = gemIdMatch ? gemIdMatch[1] : "";

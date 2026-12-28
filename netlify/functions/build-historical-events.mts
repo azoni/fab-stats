@@ -1,9 +1,10 @@
 // Netlify function — aggregates sitemap-decklists into historical-events.
-// Manually triggered via /.netlify/functions/build-historical-events
+// Started by an admin with the button in the admin panel.
 // Groups decklists by event, filters to major events, extracts top-8 data.
 
 import type { Config } from "@netlify/functions";
 import { getAdminDb } from "./firebase-admin.ts";
+import { isAdminRequest } from "./lib/admin-check.ts";
 
 const MAJOR_EVENT_TYPES = new Set([
   "The Calling",
@@ -68,9 +69,7 @@ interface DecklistDoc {
 }
 
 export default async function handler(req: Request) {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { status: 204 });
-  }
+  if (!(await isAdminRequest(req))) return Response.json({ error: "Admins only." }, { status: 403 });
 
   try {
     const db = getAdminDb();

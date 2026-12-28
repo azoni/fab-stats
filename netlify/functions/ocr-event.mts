@@ -3,8 +3,12 @@
 // parseSingleEventPaste can parse.
 
 import { verifyFirebaseToken } from "./verify-auth.ts";
+import { getAdminDb } from "./firebase-admin.ts";
+import { takeUserDailySlot } from "./lib/ai-usage.ts";
 
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024; // 4 MB base64 limit
+/** Every picture costs money: this many per player and UTC day. */
+const SCREENSHOTS_PER_DAY = 20;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -28,11 +32,10 @@ export default async function handler(req: Request) {
   const auth = await verifyFirebaseToken(req);
   if (!auth) {
     return new Response(
-      JSON.stringify({ error: "Authentication required" }),
+      JSON.stringify({ error: "Sign in to import a screenshot, or paste the text instead." }),
       { status: 401, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
     );
   }
-  const uid = auth.uid;
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -56,8 +59,15 @@ export default async function handler(req: Request) {
     // Reject oversized images to prevent API cost abuse
     if (image.length > MAX_IMAGE_SIZE) {
       return new Response(
-        JSON.stringify({ error: "Image too large. Maximum size is 4 MB." }),
+        JSON.stringify({ error: "This picture is too large. Crop it to the event, or paste the text instead." }),
         { status: 413, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (!(await takeUserDailySlot(getAdminDb(), auth.uid, SCREENSHOTS_PER_DAY, "screenshots"))) {
+      return new Response(
+        JSON.stringify({ error: `That was today's ${SCREENSHOTS_PER_DAY} screenshots. Paste the text instead, or continue tomorrow.` }),
+        { status: 429, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
       );
     }
 
@@ -128,7 +138,7 @@ Rules:
       const errText = await res.text();
       console.error("Anthropic API error:", res.status, errText);
       return new Response(
-        JSON.stringify({ error: "Failed to process screenshot" }),
+        JSON.stringify({ error: "Failed to process screenshot. Please try pasting the text instead." }),
         { status: 502, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
       );
     }

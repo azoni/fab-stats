@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import type { SeoHealthData } from "@/lib/seo/seo-health-data";
 import { SeoHealthView } from "@/components/seo/SeoHealthView";
+import { authFetch } from "@/lib/auth-fetch";
 
 export default function LabSeoPage() {
   const [data, setData] = useState<SeoHealthData | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/lab-data?view=seo")
+    authFetch("/api/lab-data?view=seo")
       .then((r) => r.json())
       .then((d) => (d.error ? setErr(d.error) : setData(d as SeoHealthData)))
       .catch((e) => setErr(e instanceof Error ? e.message : String(e)));

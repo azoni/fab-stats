@@ -1,21 +1,19 @@
 /**
- * Server-side data for the ungated /lab console.
+ * Server-side data for the admins' /lab console.
  *
  *   GET /api/lab-data?view=content   → { articles, bios }
  *   GET /api/lab-data?view=seo       → SeoHealthData shape
  *
- * /lab is intentionally unauthenticated, so client-side Firestore reads hit
- * security rules. This function uses firebase-admin (rules-bypassing) to read
- * the internal collections — the same server-side pattern as kg-stats /
- * kg-graph / jsonld.
+ * Uses firebase-admin, which bypasses the rules, to read internal collections
+ * with drafts in them. So it answers admins only, and nothing is cached.
  */
 import type { Context } from "@netlify/functions";
 import { getAdminDb } from "./firebase-admin.ts";
+import { isAdminRequest } from "./lib/admin-check.ts";
 
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
-  "Cache-Control": "public, max-age=30",
-  "Access-Control-Allow-Origin": "*",
+  "Cache-Control": "private, no-store",
 };
 
 async function contentView() {
@@ -71,6 +69,7 @@ async function seoView() {
 
 const handler = async (req: Request, _ctx: Context): Promise<Response> => {
   void _ctx;
+  if (!(await isAdminRequest(req))) return Response.json({ error: "Admins only." }, { status: 403 });
   const view = new URL(req.url).searchParams.get("view") ?? "content";
   try {
     const data = view === "seo" ? await seoView() : await contentView();

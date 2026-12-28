@@ -9,7 +9,7 @@ export interface Citation {
 }
 
 /** Injected into every tool handler. `db` is the admin Firestore; `uid` is the
- *  authenticated (admin) user resolved at the edge. */
+ *  signed-in player who asked. */
 export interface ToolContext {
   uid: string | null;
   db: Firestore;

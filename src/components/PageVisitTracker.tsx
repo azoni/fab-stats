@@ -16,7 +16,7 @@ export function PageVisitTracker() {
       getDailyPageViewTrend(1)
         .then(([today]) => {
           if (today && today.total > 0) {
-            logToEcosystem("page_view_summary", `${today.total} page views today`, `date:${today.date}`);
+            logToEcosystem("page_view_summary", today.total);
           }
         })
         .catch(() => {});

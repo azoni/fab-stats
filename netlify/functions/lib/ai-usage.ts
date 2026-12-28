@@ -40,19 +40,24 @@ function utcDateStr(): string {
 }
 
 /**
- * Atomically claim one of this uid's daily query slots (UTC day). Runs a
- * transaction on aiUserDaily/{uid}_{date} so concurrent requests serialize —
- * a check-then-increment here would let a parallel burst blow past the cap.
- * Returns false when the cap is already spent.
+ * Atomically claim one of this uid's daily slots (UTC day), for questions or for
+ * screenshots. Runs a transaction on aiUserDaily/{uid}_{date} so concurrent
+ * requests serialize — a check-then-increment here would let a parallel burst
+ * blow past the cap. Returns false when the cap is already spent.
  */
-export async function takeUserDailySlot(db: Firestore, uid: string, limit: number): Promise<boolean> {
+export async function takeUserDailySlot(
+  db: Firestore,
+  uid: string,
+  limit: number,
+  field: "count" | "screenshots" = "count",
+): Promise<boolean> {
   const ref = db.doc(`aiUserDaily/${uid}_${utcDateStr()}`);
   try {
     return await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      const count = typeof snap.data()?.count === "number" ? (snap.data()!.count as number) : 0;
-      if (count >= limit) return false;
-      tx.set(ref, { count: count + 1, updatedAt: new Date().toISOString() }, { merge: true });
+      const used = Number(snap.data()?.[field]) || 0;
+      if (used >= limit) return false;
+      tx.set(ref, { [field]: used + 1, updatedAt: new Date().toISOString() }, { merge: true });
       return true;
     });
   } catch {

@@ -13,6 +13,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Search, Users, Sparkles, Loader2 } from "lucide-react";
+import { authFetch } from "@/lib/auth-fetch";
 
 interface ScoutResult {
   id: string;
@@ -57,7 +58,7 @@ export function PlayerScout() {
         mode === "text"
           ? `/api/kg-search?q=${encodeURIComponent(value)}&k=10`
           : `/api/kg-search?similarTo=${encodeURIComponent(value)}&k=10`;
-      const r = await fetch(url);
+      const r = await authFetch(url);
       const data: ScoutResponse = await r.json();
       if (data.warming) {
         setError(

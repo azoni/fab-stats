@@ -186,13 +186,13 @@ test("same-name GEM players and a name-only record never merge", () => {
 });
 
 test("name-only normalization handles reversed names, case and repeated whitespace", () => {
-  const first = match("first", { opponentGemId: undefined, opponentName: " Nguyen,   Chinh " });
-  const second = match("second", { opponentGemId: undefined, opponentName: "chinh nguyen" });
-  const unrelated = match("unrelated", { opponentGemId: undefined, opponentName: "Chinh Nguyen Jr" });
-  assert.equal(getMatchOpponentKey(first), "name:chinh nguyen");
+  const first = match("first", { opponentGemId: undefined, opponentName: " Sample,   Robin " });
+  const second = match("second", { opponentGemId: undefined, opponentName: "robin sample" });
+  const unrelated = match("unrelated", { opponentGemId: undefined, opponentName: "Robin Sample Jr" });
+  assert.equal(getMatchOpponentKey(first), "name:robin sample");
   assert.equal(getMatchOpponentKey(first), getMatchOpponentKey(second));
   assert.deepEqual(
-    new Set(ids([first, second, unrelated], { opponent: "name:chinh nguyen" })),
+    new Set(ids([first, second, unrelated], { opponent: "name:robin sample" })),
     new Set(["first", "second"]),
   );
 });

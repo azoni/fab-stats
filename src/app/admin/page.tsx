@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
+import { authFetch } from "@/lib/auth-fetch";
 import { getAdminDashboardData, getDeletedAccountCount, backfillLeaderboard, backfillPlacementFeedEvents, broadcastMessage, fixMatchDates, backfillGemIds, backfillMatchLinking, backfillH2H, backfillHeroMatchups, adminResyncLeaderboard, type AdminDashboardData, type AdminUserStats } from "@/lib/admin";
 import { getAllFeedback, updateFeedbackStatus } from "@/lib/feedback";
 import { getOrCreateConversation, sendMessage, sendMessageNotification } from "@/lib/messages";
@@ -518,7 +519,7 @@ export default function AdminPage() {
                 setBuildingHistorical(true);
                 setHistoricalProgress("Building...");
                 try {
-                  const res = await fetch("/.netlify/functions/build-historical-events");
+                  const res = await authFetch("/.netlify/functions/build-historical-events");
                   const data = await res.json();
                   if (data.error) {
                     setHistoricalProgress(`Error: ${data.error}`);

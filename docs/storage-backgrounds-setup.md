@@ -15,18 +15,13 @@ Example:
 NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=fab-stats-fc757.firebasestorage.app
 ```
 
-## 2) Deploy Firestore + Storage rules
-
-From repo root:
-
-```bash
-npx firebase deploy --only firestore:rules,storage
-```
-
-This uses:
+## 2) Rules
 
 - `firestore.rules` for app data and catalog access
 - `storage.rules` for image file access control
+
+Try changes on the emulator (`npx firebase emulators:start --only firestore,storage`). Deploying them
+changes the live site at once, for everybody. It is a release step of its own, not part of this setup.
 
 ## 3) Storage folder layout
 

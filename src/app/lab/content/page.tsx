@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import type { ArticleRecord, ArticleBlock } from "@/types";
+import { authFetch } from "@/lib/auth-fetch";
 
 interface BioDoc {
   userId: string;
@@ -65,7 +66,7 @@ export default function LabContentPage() {
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    fetch("/api/lab-data?view=content")
+    authFetch("/api/lab-data?view=content")
       .then((r) => r.json())
       .then((d: { articles?: ArticleRecord[]; bios?: BioDoc[]; error?: string }) => {
         if (d.error) {

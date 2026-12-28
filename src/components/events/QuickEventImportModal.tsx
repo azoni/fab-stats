@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { auth } from "@/lib/firebase";
+import { authFetch } from "@/lib/auth-fetch";
 import { parseSingleEventPaste } from "@/lib/single-event-import";
 import { importMatchesFirestore, getMatchesByUserId } from "@/lib/firestore-storage";
 import { importMatchesLocal } from "@/lib/storage";
@@ -135,18 +135,15 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
         reader.readAsDataURL(file);
       });
 
-      const token = await auth.currentUser?.getIdToken();
-      const res = await fetch("/.netlify/functions/ocr-event", {
+      const res = await authFetch("/.netlify/functions/ocr-event", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image: base64 }),
       });
 
       if (!res.ok) {
-        setError("Failed to process screenshot. Please try pasting the text instead.");
+        const { error } = await res.json().catch(() => ({ error: "" }));
+        setError(error || "Failed to process screenshot. Please try pasting the text instead.");
         setImageProcessing(false);
         return;
       }

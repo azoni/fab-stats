@@ -1,5 +1,5 @@
 /**
- * Graph data for the KG visualizer.
+ * Graph data for the KG visualizer (admins only).
  *
  *   GET /api/kg-graph?view=matchups   (default) — hero matchup network
  *   GET /api/kg-graph?view=pages                  — internal-link :Page graph
@@ -9,11 +9,11 @@
  */
 import type { Context } from "@netlify/functions";
 import { runCypher, closeDriver, int } from "../../src/lib/kg/neo4j-client.ts";
+import { isAdminRequest } from "./lib/admin-check.ts";
 
 const HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
-  "Cache-Control": "public, max-age=300, s-maxage=900",
-  "Access-Control-Allow-Origin": "*",
+  "Cache-Control": "private, max-age=300",
 };
 
 interface GraphNode {
@@ -88,6 +88,7 @@ async function pageGraph(): Promise<{ nodes: GraphNode[]; links: GraphLink[] }> 
 
 const handler = async (req: Request, _ctx: Context): Promise<Response> => {
   void _ctx;
+  if (!(await isAdminRequest(req))) return Response.json({ error: "Admins only." }, { status: 403 });
   const url = new URL(req.url);
   const view = url.searchParams.get("view") ?? "matchups";
   const topN = Math.min(

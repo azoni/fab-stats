@@ -66,7 +66,7 @@ export async function saveResult(uid: string, result: ConnectionsResult): Promis
   await setDoc(statsRef, updated);
   await setDoc(doc(db, STATS_PUBLIC_COL, uid), updated).catch(() => {});
 
-  logToEcosystem("minigame_completed", "Connections completed");
+  logToEcosystem("minigame_completed");
 }
 
 export async function loadStats(uid: string): Promise<ConnectionsStats | null> {
