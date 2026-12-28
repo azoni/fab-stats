@@ -920,6 +920,21 @@ button[class*="bg-fab-surface"][class*="border-fab-border"]:not(nav):hover {
   border-color: rgba(240, 189, 85, 0.24);
 }
 
+/* Full-screen windows. A box that is moved, blurred or animated makes a `fixed`
+   window inside it fit that box instead of the screen. So a card holds still
+   while a window in it is open, and the entrance animations below use
+   `backwards`, not `both`: they stop having an effect once they are over. */
+[class*="bg-fab-surface"][class*="border-fab-border"]:has(.fixed.inset-0) {
+  transform: none !important;
+  transition: none !important;
+  backdrop-filter: none !important;
+}
+
+/* The gaps of a `space-y-*` page would leave a strip uncovered. */
+.fixed.inset-0 {
+  margin: 0;
+}
+
 /* ── Chunky game-style buttons ── */
 
 .bg-fab-gold {
@@ -994,7 +1009,7 @@ table thead tr {
 /* ── Staggered section reveal ── */
 
 .section-reveal {
-  animation: fade-in-up 0.4s ease-out both;
+  animation: fade-in-up 0.4s ease-out backwards;
   animation-delay: calc(var(--stagger, 0) * 75ms);
 }
 
@@ -1072,7 +1087,7 @@ table thead tr {
   to { opacity: 1; transform: translateY(0); }
 }
 .stagger-grid > * {
-  animation: fade-in-up 0.35s cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: fade-in-up 0.35s cubic-bezier(0.4, 0, 0.2, 1) backwards;
 }
 .stagger-grid > *:nth-child(1) { animation-delay: 0ms; }
 .stagger-grid > *:nth-child(2) { animation-delay: 40ms; }
@@ -1316,7 +1331,7 @@ button:active:not(:disabled) {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .card-entrance {
-  animation: card-entrance 0.4s cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: card-entrance 0.4s cubic-bezier(0.4, 0, 0.2, 1) backwards;
 }
 
 /* ── Smooth scrollbar ── */
@@ -2184,7 +2199,7 @@ button:active:not(:disabled) {
 }
 
 [data-theme="rosetta"] .section-reveal {
-  animation: fade-in-up 0.4s ease-out both;
+  animation: fade-in-up 0.4s ease-out backwards;
 }
 
 [data-theme="rosetta"] .filter-pill-active {
