@@ -36,6 +36,10 @@ const changelog: Entry[] = [
     date: "Late December 2026",
     id: "late-december-2026",
     changes: [
+      { type: "new", text: "The Matches page can filter by opponent, event, and dates, next to hero, format, event type, and venue. The page address remembers your choice, so the Back button, a reload, or a bookmark brings the same list back." },
+      { type: "improved", text: "Searching your matches finds words in any order, across players, GEM IDs, heroes, events, and venues." },
+      { type: "fixed", text: "You can type a date in the Matchup Matrix filters. The field used to empty itself after the first digit of the year." },
+      { type: "fixed", text: "Matches, Events, and Opponents fit on phones if a store has a very long name, and lists that open over a page are no longer see-through." },
       { type: "fixed", text: "Importing again fills in what older matches were missing: heroes, stores, and playoff rounds. Matches you corrected or renamed no longer come in twice, and the import page marks the events you already have." },
       { type: "fixed", text: "New matches show on your dashboard right after an import. It used to take a reload. On a bad connection, an import stops instead of adding matches twice." },
       { type: "fixed", text: "Event cards, brackets, and share images show how far you really got. Many of them called every finish a Top 8. Win streaks can change a little, because two events on the same day no longer get mixed up." },

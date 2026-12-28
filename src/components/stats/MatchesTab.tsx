@@ -1,5 +1,5 @@
 "use client";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { MatchList } from "@/components/matches/MatchList";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -79,7 +79,9 @@ export function MatchesTab({ matches, user, profile, updateMatch, deleteMatch, h
           </div>
         </div>
       ) : (
-        <MatchList matches={matches} matchOwnerUid={user?.uid} enableComments editable={!!user} onUpdateMatch={updateMatch} onDeleteMatch={deleteMatch} missingGemId={!!user && !profile?.gemId} obfuscateOpponents={hideOpponentNames} />
+        <Suspense>
+          <MatchList matches={matches} matchOwnerUid={user?.uid} enableComments editable={!!user} onUpdateMatch={updateMatch} onDeleteMatch={deleteMatch} missingGemId={!!user && !profile?.gemId} obfuscateOpponents={hideOpponentNames} />
+        </Suspense>
       )}
     </div>
   );

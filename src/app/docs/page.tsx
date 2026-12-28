@@ -451,7 +451,7 @@ export default function DocsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
                 ["Overview", "Profile card, personal stats, filters, recent events, opponents, leaderboard ranks, trophies, and armory garden."],
-                ["Matches", "Edit individual match records, clean up imported data, and review recent rounds without leaving the Home workflow."],
+                ["Matches", "Search your matches, filter them by hero, opponent, event, venue, or date, and correct or delete single records."],
                 ["Events", "Group matches by event, update event metadata in bulk, and audit tournament records."],
                 ["Opponents", "Review player records, mark favorites, and find repeat matchups."],
                 ["Trends", "Charts for rolling win rate, hero performance, event types, formats, streaks, and time-based patterns."],

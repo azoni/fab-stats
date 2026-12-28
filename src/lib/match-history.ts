@@ -1,14 +1,7 @@
 import { GameFormat, MatchResult, type MatchRecord } from "@/types";
-import {
-  FORMAT_SHORT,
-  getEventName,
-  getEventType,
-  getMatchVenue,
-  inOrderPlayed,
-  getVenueOptions,
-  normalizeOpponentName,
-} from "@/lib/stats";
+import { FORMAT_SHORT, getEventName, getEventType, getMatchVenue, inOrderPlayed, getVenueOptions } from "@/lib/stats";
 import { splitNotes } from "@/lib/match-notes";
+import { groupByOpponent, type OpponentGroup } from "@/lib/opponent-groups";
 
 export interface MatchHistoryFilters {
   query: string;
@@ -110,6 +103,11 @@ export function writeMatchFilters(filters: MatchHistoryFilters, existingParams?:
   return params;
 }
 
+/** Whether anything narrows the list down. */
+export function hasMatchFilters(filters: MatchHistoryFilters): boolean {
+  return (Object.keys(PARAMS) as (keyof typeof PARAMS)[]).some((field) => filters[field].trim());
+}
+
 /** Mirrors computeEventStats grouping without delimiter collisions or format splits. */
 export function getMatchEventKey(match: MatchRecord): string {
   const parts = [getEventName(match), match.date, (match.venue || "").trim().toLowerCase()];
@@ -117,16 +115,10 @@ export function getMatchEventKey(match: MatchRecord): string {
   return JSON.stringify(parts);
 }
 
-function normalizedName(name: string): string {
-  return normalizeOpponentName(name.replace(/\s+/g, " "));
-}
-
-/** No inferred merging: name-only records stay distinct from identified GEM players. */
-export function getMatchOpponentKey(match: MatchRecord): string {
-  const gemId = match.opponentGemId?.trim();
-  if (gemId) return `gem:${gemId}`;
-  const name = normalizedName(match.opponentName || "");
-  return name === "unknown" ? "unknown" : `name:${name}`;
+/** An opponent in the address: "gem:<GEM ID>", "name:<name>" or "unknown". */
+function opponentValue(group: OpponentGroup<MatchRecord>): string {
+  if (group.key.startsWith("gemid:")) return `gem:${group.key.slice(6)}`;
+  return group.key === "name:unknown" ? "unknown" : group.key;
 }
 
 export interface MatchFilterOption {
@@ -137,10 +129,6 @@ export interface MatchFilterOption {
 
 function unknownHero(hero: string | undefined): boolean {
   return !hero?.trim() || hero.trim().toLowerCase() === "unknown";
-}
-
-function isBye(match: MatchRecord): boolean {
-  return match.result === MatchResult.Bye || /^bye$/i.test(match.opponentName?.trim() || "");
 }
 
 function heroOptions(values: string[]): MatchFilterOption[] {
@@ -160,50 +148,28 @@ export function getMatchFilterOptions(matches: MatchRecord[]): {
   eventTypes: MatchFilterOption[];
   venues: MatchFilterOption[];
 } {
-  const opponents = new Map<string, { option: MatchFilterOption; date: string }>();
   const events = new Map<string, { option: MatchFilterOption; date: string }>();
 
   for (const match of matches) {
     const event = getMatchEventKey(match);
-    if (!events.has(event)) {
-      const venue = getMatchVenue(match);
-      events.set(event, {
-        date: match.date,
-        option: {
-          value: event,
-          label: getEventName(match),
-          detail: [match.date, venue !== "Unknown" ? venue : ""].filter(Boolean).join(" · "),
-        },
-      });
-    }
-    if (isBye(match)) continue;
-    const key = getMatchOpponentKey(match);
-    const name = match.opponentName?.trim();
-    const hasName = !!name && normalizedName(name) !== "unknown";
-    const existing = opponents.get(key);
-    if (!existing || (hasName && (existing.option.label === "Unknown player" || match.date > existing.date))) {
-      opponents.set(key, {
-        date: match.date,
-        option: {
-          value: key,
-          label: hasName ? name : "Unknown player",
-          ...(key.startsWith("gem:") ? { detail: `GEM ID ${key.slice(4)}` } : {}),
-        },
-      });
-    }
+    if (events.has(event)) continue;
+    const venue = getMatchVenue(match);
+    events.set(event, {
+      date: match.date,
+      option: {
+        value: event,
+        label: getEventName(match),
+        detail: [match.date, venue !== "Unknown" ? venue : ""].filter(Boolean).join(" · "),
+      },
+    });
   }
 
-  const opponentOptions = [...opponents.values()].map(({ option }) => option);
-  const nameCounts = new Map<string, number>();
-  for (const option of opponentOptions) {
-    const name = normalizedName(option.label);
-    nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
-  }
-  for (const option of opponentOptions) {
-    if (option.value.startsWith("name:") && (nameCounts.get(normalizedName(option.label)) || 0) > 1) {
-      option.detail = "Name only · no GEM ID";
-    }
-  }
+  // The same people as on the Opponents page, so that both show the same matches
+  const opponents = groupByOpponent(matches).map((group): MatchFilterOption => {
+    const value = opponentValue(group);
+    const label = /^unknown$/i.test(group.name) ? "Unknown player" : group.name;
+    return value.startsWith("gem:") ? { value, label, detail: `GEM ID ${value.slice(4)}` } : { value, label };
+  });
 
   const textOptions = (values: string[]): MatchFilterOption[] =>
     [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((value) => ({ value, label: value }));
@@ -211,7 +177,7 @@ export function getMatchFilterOptions(matches: MatchRecord[]): {
   return {
     heroes: heroOptions(matches.map((match) => match.heroPlayed)),
     opponentHeroes: heroOptions(matches.map((match) => match.opponentHero)),
-    opponents: opponentOptions.sort((a, b) => a.label.localeCompare(b.label) || a.value.localeCompare(b.value)),
+    opponents: opponents.sort((a, b) => a.label.localeCompare(b.label) || a.value.localeCompare(b.value)),
     events: [...events.values()]
       .sort(
         (a, b) =>
@@ -237,12 +203,19 @@ export function filterMatchHistory(
   { includeResult = true, obfuscateOpponents = false }: { includeResult?: boolean; obfuscateOpponents?: boolean } = {},
 ): MatchRecord[] {
   const active = normalizeFilters(filters);
-  const tokens = active.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // GEM writes "Last, First", other sources "First Last": the comma doesn't count
+  const tokens = active.query
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  const ofOpponent = active.opponent
+    ? new Set(groupByOpponent(matches).find((group) => opponentValue(group) === active.opponent)?.matches)
+    : null;
   const filtered = matches.filter((match) => {
     if (!matchesHero(match.heroPlayed, active.hero) || !matchesHero(match.opponentHero, active.opponentHero))
       return false;
     // Obfuscation is display-only: keep an explicitly selected player applied.
-    if (active.opponent && (isBye(match) || getMatchOpponentKey(match) !== active.opponent)) return false;
+    if (ofOpponent && !ofOpponent.has(match)) return false;
     if (active.event && getMatchEventKey(match) !== active.event) return false;
     if (active.format && match.format !== active.format) return false;
     if (active.eventType && getEventType(match) !== active.eventType) return false;
@@ -265,8 +238,7 @@ export function filterMatchHistory(
         match.date,
         match.result,
       ];
-      if (!obfuscateOpponents)
-        fields.push(match.opponentName || "", normalizedName(match.opponentName || ""), match.opponentGemId || "");
+      if (!obfuscateOpponents) fields.push(match.opponentName || "", match.opponentGemId || "");
       const haystack = fields.join(" ").toLowerCase();
       if (!tokens.every((token) => haystack.includes(token))) return false;
     }

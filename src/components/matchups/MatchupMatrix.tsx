@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { HeroImg } from "@/components/heroes/HeroImg";
+import { DateFilter } from "@/components/matches/DateFilter";
 import { MatchCard } from "@/components/matches/MatchCard";
 import { MatchFilterSelect } from "@/components/matches/MatchFilterSelect";
 import { useDragScroll } from "@/hooks/useDragScroll";
@@ -74,6 +75,7 @@ export function MatchupMatrix({ matches, isLoaded }: { matches: MatchRecord[]; i
   const advancedCount = [filters.format, filters.eventType, filters.rated, filters.from, filters.to].filter(
     Boolean,
   ).length;
+  const [openAtFirst] = useState(advancedCount > 0);
   const pairCount = heroStats.reduce((count, hero) => count + hero.matchups.length, 0);
   const invalidRange = !!(filters.from && filters.to && filters.from > filters.to);
 
@@ -149,7 +151,7 @@ export function MatchupMatrix({ matches, isLoaded }: { matches: MatchRecord[]; i
             allLabel="All events"
           />
         </div>
-        <details className="group" open={advancedCount > 0 || undefined}>
+        <details className="group" open={openAtFirst}>
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm text-fab-muted outline-none hover:text-fab-text focus-visible:ring-2 focus-visible:ring-fab-gold/50 sm:min-h-9">
             <span aria-hidden="true" className="text-fab-gold group-open:rotate-90">
               ▸
@@ -174,7 +176,7 @@ export function MatchupMatrix({ matches, isLoaded }: { matches: MatchRecord[]; i
             <label className="min-w-0 text-[13px] font-medium text-fab-muted">
               Rating
               <select
-                className={`${control} mt-1 block`}
+                className={`${control} mt-1 block font-normal`}
                 value={filters.rated}
                 onChange={(e) => setFilters({ rated: e.target.value as MatchupFilters["rated"] })}
               >
@@ -183,28 +185,18 @@ export function MatchupMatrix({ matches, isLoaded }: { matches: MatchRecord[]; i
                 <option value="unrated">Unrated</option>
               </select>
             </label>
-            <label className="min-w-0 text-[13px] font-medium text-fab-muted">
-              From
-              <input
-                className={`${control} mt-1 block`}
-                type="date"
-                value={filters.from}
-                onChange={(e) => setFilters({ from: e.target.value })}
-                aria-invalid={invalidRange || undefined}
-                aria-describedby={invalidRange ? "matchup-date-error" : undefined}
-              />
-            </label>
-            <label className="min-w-0 text-[13px] font-medium text-fab-muted">
-              Through
-              <input
-                className={`${control} mt-1 block`}
-                type="date"
-                value={filters.to}
-                onChange={(e) => setFilters({ to: e.target.value })}
-                aria-invalid={invalidRange || undefined}
-                aria-describedby={invalidRange ? "matchup-date-error" : undefined}
-              />
-            </label>
+            <DateFilter
+              label="From"
+              value={filters.from}
+              onChange={(from) => setFilters({ from })}
+              errorId={invalidRange ? "matchup-date-error" : undefined}
+            />
+            <DateFilter
+              label="Through"
+              value={filters.to}
+              onChange={(to) => setFilters({ to })}
+              errorId={invalidRange ? "matchup-date-error" : undefined}
+            />
           </div>
         </details>
         {invalidRange && (

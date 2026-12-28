@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GameFormat, MatchResult, type MatchRecord } from "@/types";
-import { getMatchEventKey, getMatchOpponentKey } from "@/lib/match-history";
+import { getMatchEventKey } from "@/lib/match-history";
 import {
   DEFAULT_MATCHUP_FILTERS,
   getPersonalMatchups,
@@ -165,7 +165,7 @@ test("hero, opponent, player, event, format, type, dates and rating compose with
     ids(records, {
       hero,
       opponentHero,
-      opponent: getMatchOpponentKey(target),
+      opponent: "gem:1001",
       event: getMatchEventKey(target),
       format: GameFormat.ClassicConstructed,
       eventType: "Armory",
@@ -230,7 +230,7 @@ test("URL round trip preserves all matchup selections and unrelated parameters",
   const selected = filters({
     hero,
     opponentHero,
-    opponent: getMatchOpponentKey(record),
+    opponent: "gem:1001",
     event: getMatchEventKey(record),
     format: GameFormat.ClassicConstructed,
     eventType: "Armory",

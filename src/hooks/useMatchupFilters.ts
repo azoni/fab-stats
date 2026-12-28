@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { useSearchParams } from "next/navigation";
+import { changeAddress, useAddress } from "@/hooks/useAddress";
 import {
   DEFAULT_MATCHUP_FILTERS,
   readMatchupFilters,
@@ -10,17 +10,14 @@ import {
 } from "@/lib/personal-matchups";
 
 export function useMatchupFilters() {
-  const searchParams = useSearchParams();
-  const query = searchParams.toString();
-  const filters = useMemo(() => readMatchupFilters(new URLSearchParams(query)), [query]);
+  const address = useAddress();
+  const filters = useMemo(() => readMatchupFilters(address), [address]);
 
   function setFilters(patch: Partial<MatchupFilters>) {
-    const url = new URL(window.location.href);
-    const next = { ...readMatchupFilters(url.searchParams), ...patch };
-    const params = writeMatchupFilters(next, url.searchParams);
+    const current = new URLSearchParams(window.location.search);
+    const params = writeMatchupFilters({ ...readMatchupFilters(current), ...patch }, current);
     params.set("scope", "personal");
-    url.search = params.toString();
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    changeAddress(params);
   }
 
   return {

@@ -7,12 +7,12 @@ import {
   filterMatchHistory,
   getMatchEventKey,
   getMatchFilterOptions,
-  getMatchOpponentKey,
+  hasMatchFilters,
   readMatchFilters,
   writeMatchFilters,
   type MatchHistoryFilters,
 } from "@/lib/match-history";
-import { computeEventStats } from "@/lib/stats";
+import { computeEventStats, computeOpponentStats } from "@/lib/stats";
 
 function match(id: string, overrides: Partial<MatchRecord> = {}): MatchRecord {
   return {
@@ -163,34 +163,54 @@ test("one GEM player remains selected across display-name changes", () => {
     match("old", { date: "2026-10-01", opponentName: "Alex Rivera" }),
     match("new", { opponentName: "Alex Newname" }),
   ];
-  assert.equal(getMatchOpponentKey(rows[0]), "gem:1001");
-  assert.equal(getMatchOpponentKey(rows[1]), "gem:1001");
   const options = getMatchFilterOptions(rows).opponents;
   assert.deepEqual(options, [{ value: "gem:1001", label: "Alex Newname", detail: "GEM ID 1001" }]);
   assert.deepEqual(ids(rows, { opponent: "gem:1001" }), ["new", "old"]);
 });
 
-test("same-name GEM players and a name-only record never merge", () => {
+test("two GEM players with one name stay apart", () => {
+  const rows = [match("one"), match("two", { opponentGemId: "2002" })];
+  assert.deepEqual(getMatchFilterOptions(rows).opponents, [
+    { value: "gem:1001", label: "Alex Rivera", detail: "GEM ID 1001" },
+    { value: "gem:2002", label: "Alex Rivera", detail: "GEM ID 2002" },
+  ]);
+  assert.deepEqual(ids(rows, { opponent: "gem:1001" }), ["one"]);
+  assert.deepEqual(ids(rows, { opponent: "gem:2002" }), ["two"]);
+});
+
+test("a match without a GEM ID belongs to the player of that name", () => {
+  const rows = [match("imported"), match("typed-in", { opponentGemId: undefined, opponentName: "Rivera, Alex" })];
+  assert.deepEqual(getMatchFilterOptions(rows).opponents, [
+    { value: "gem:1001", label: "Alex Rivera", detail: "GEM ID 1001" },
+  ]);
+  assert.deepEqual(new Set(ids(rows, { opponent: "gem:1001" })), new Set(["imported", "typed-in"]));
+});
+
+test("every player of the Opponents page can be picked and shows the same matches", () => {
   const rows = [
     match("one"),
-    match("two", { opponentGemId: "2002" }),
-    match("name-only", { opponentGemId: undefined }),
+    match("renamed", { opponentName: "Alex Newname", date: "2026-10-30" }),
+    match("no-id", { opponentGemId: undefined }),
+    match("same-name", { opponentGemId: "2002", opponentName: "Alex Newname" }),
+    match("name-only", { opponentGemId: undefined, opponentName: "Sample, Robin" }),
+    match("name-only-2", { opponentGemId: undefined, opponentName: "Robin Sample" }),
+    match("nobody", { opponentGemId: undefined, opponentName: "" }),
+    match("bye", { result: MatchResult.Bye, opponentGemId: undefined, opponentName: "BYE" }),
   ];
-  const options = getMatchFilterOptions(rows).opponents;
-  assert.equal(options.length, 3);
-  assert.ok(options.some((option) => option.value === "gem:1001" && option.detail === "GEM ID 1001"));
-  assert.ok(options.some((option) => option.value === "gem:2002" && option.detail === "GEM ID 2002"));
-  assert.ok(options.some((option) => option.value === "name:alex rivera" && option.detail?.includes("Name only")));
-  assert.deepEqual(ids(rows, { opponent: "gem:1001" }), ["one"]);
-  assert.deepEqual(ids(rows, { opponent: "name:alex rivera" }), ["name-only"]);
+  const picked = getMatchFilterOptions(rows).opponents.map((option) => ids(rows, { opponent: option.value }).sort());
+  const listed = computeOpponentStats(rows).map((opponent) => opponent.matches.map((row) => row.id).sort());
+  assert.deepEqual(new Set(picked.map(String)), new Set(listed.map(String)));
+  assert.equal(picked.length, listed.length);
 });
 
 test("name-only normalization handles reversed names, case and repeated whitespace", () => {
   const first = match("first", { opponentGemId: undefined, opponentName: " Sample,   Robin " });
   const second = match("second", { opponentGemId: undefined, opponentName: "robin sample" });
   const unrelated = match("unrelated", { opponentGemId: undefined, opponentName: "Robin Sample Jr" });
-  assert.equal(getMatchOpponentKey(first), "name:robin sample");
-  assert.equal(getMatchOpponentKey(first), getMatchOpponentKey(second));
+  assert.deepEqual(
+    new Set(getMatchFilterOptions([first, second, unrelated]).opponents.map((option) => option.value)),
+    new Set(["name:robin sample", "name:robin sample jr"]),
+  );
   assert.deepEqual(
     new Set(ids([first, second, unrelated], { opponent: "name:robin sample" })),
     new Set(["first", "second"]),
@@ -202,7 +222,6 @@ test("missing players have an explicit unknown option; byes are never player opt
   const bye = match("bye", { result: MatchResult.Bye, opponentName: "BYE", opponentGemId: undefined });
   const emptyBye = match("empty-bye", { result: MatchResult.Bye, opponentName: undefined, opponentGemId: undefined });
   const rows = [unknown, bye, emptyBye];
-  assert.equal(getMatchOpponentKey(unknown), "unknown");
   assert.deepEqual(getMatchFilterOptions(rows).opponents, [{ value: "unknown", label: "Unknown player" }]);
   assert.deepEqual(ids(rows, { opponent: "unknown" }), ["unknown"]);
 });
@@ -320,6 +339,33 @@ test("query tokens can span player, hero, event, format and venue fields", () =>
   assert.deepEqual(ids(rows, { query: "  Alex Rivera  Dorinthea Friday CC Haven  " }), ["target"]);
   assert.deepEqual(ids(rows, { query: "Alex nonexistent" }), []);
   assert.deepEqual(ids(rows, { query: "1001" }), ["target"]);
+});
+
+test('GEM\'s "Last, First" finds the player however the name was saved', () => {
+  const rows = [match("gem-style", { opponentName: "Rivera, Alex" }), match("plain")];
+  assert.equal(ids(rows, { query: "Rivera, Alex" }).length, 2);
+  assert.equal(ids(rows, { query: "alex rivera" }).length, 2);
+  assert.equal(ids(rows, { query: "," }).length, 2);
+});
+
+test("sorting, paging and an empty search don't narrow the list down, everything else does", () => {
+  assert.equal(hasMatchFilters(filters({ sort: "oldest", page: 4, query: "  " })), false);
+  const narrowing: Partial<MatchHistoryFilters>[] = [
+    { query: "x" },
+    { hero: "none" },
+    { opponentHero: "x" },
+    { opponent: "unknown" },
+    { event: "x" },
+    { format: "x" },
+    { eventType: "x" },
+    { venue: "x" },
+    { missing: "no-hero" },
+    { result: "win" },
+    { from: "2026-01-01" },
+    { to: "2026-01-01" },
+  ];
+  for (const patch of narrowing) assert.equal(hasMatchFilters(filters(patch)), true, JSON.stringify(patch));
+  assert.equal(narrowing.length, Object.keys(DEFAULT_MATCH_FILTERS).length - 2);
 });
 
 test("obfuscation excludes player names and GEM IDs from search but preserves explicit selection", () => {
