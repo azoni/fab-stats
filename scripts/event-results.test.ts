@@ -90,6 +90,10 @@ const MAIN_EVENTS: [string, string, string][] = [
   ["Battlegrounds Belgium", "", "Battlegrounds"],
   ["BATTLE GROUNDS MANILA 3.0 BY UNBOX", "", "Battlegrounds"],
   ["Pro Quest London", "ProQuest", "ProQuest"],
+  ["Pro Tour: London 2025", "Pro Tour", "Pro Tour"],
+  ["Flesh and Blood $3k Path to the Pro Tour Silver Age", "Pro Tour", "Path to Pro Tour"],
+  ["LDXP Sacramento 2026 5k CC", "", "Path to Pro Tour"],
+  ["LDXP Tacoma ProQuest+", "", "ProQuest"],
   // Smaller events keep the type in their name, whatever GEM filed them under.
   ["Sunday Showdown Atlanta", "On Demand", "Showdown"],
   ["Skirmish Season 14", "On Demand", "Skirmish"],

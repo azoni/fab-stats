@@ -79,9 +79,9 @@ const COMPETITIVE_TYPES: [RegExp, string][] = [
   [/battle hardened|\bbh\b/i, "Battle Hardened"],
   [/\bcalling\b/i, "The Calling"],
   [/\bnational/i, "Nationals"],
+  [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
   [/pro tour/i, "Pro Tour"],
   [/worlds|world championship/i, "Worlds"],
-  [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
 ];
 
 export function guessEventType(lines: string[]): string {

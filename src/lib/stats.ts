@@ -379,9 +379,10 @@ const COMPETITIVE_EVENT_TYPES: [RegExp, string][] = [
   // language: es/pt "Nacional(es)/Nacionais", it "Nazionale". (fr/de "National"
   // shares the English spelling and is already covered.)
   [/\bnational|\bnacional|\bnacionais|\bnazionale/i, "Nationals"],
+  // Above the Pro Tour row, or "Path to the Pro Tour" would be one.
+  [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
   [/pro tour/i, "Pro Tour"],
   [/worlds|world championship/i, "Worlds"],
-  [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
 ];
 
 /** The big official events. A top finish at one of these earns its own trophy,

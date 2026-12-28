@@ -174,9 +174,9 @@ const COMPETITIVE_EVENT_TYPES: [RegExp, string][] = [
   [/battle hardened|\bbh\b/i, "Battle Hardened"],
   [/\bcalling\b/i, "The Calling"],
   [/\bnational|\bnacional|\bnacionais|\bnazionale/i, "Nationals"],
+  [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
   [/pro tour/i, "Pro Tour"],
   [/worlds|world championship/i, "Worlds"],
-  [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
 ];
 
 // Side events at a major carry its name but are not the major. Keep in sync with
