@@ -24,10 +24,12 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   query,
   where,
   writeBatch,
+  type DocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { getMatchesByUserId } from "./firestore-storage";
@@ -84,22 +86,19 @@ async function commitInChunks<T>(items: T[], apply: (batch: ReturnType<typeof wr
 }
 
 /**
- * Soft "clear all matches": copy every live match into the recycle bin with
- * restore metadata, THEN delete the live matches. The copy runs first and its
- * failure propagates BEFORE any delete, so a denied/failed backup never loses
- * data (worst case: nothing is cleared). Returns the batch id + count moved.
+ * Copies stored matches into the recycle bin with restore metadata, THEN deletes
+ * them. The copy runs first and its failure propagates BEFORE any delete, so a
+ * denied/failed backup never loses data (worst case: nothing is deleted).
  */
-export async function softClearAllMatches(
+async function moveToBin(
   userId: string,
-  via: ClearOrigin,
+  docs: DocumentSnapshot[],
+  via: ClearOrigin | DeleteOrigin,
 ): Promise<{ batchId: string; count: number }> {
-  const snap = await getDocs(matchesCollection(userId));
-  if (snap.empty) return { batchId: "", count: 0 };
-
+  if (docs.length === 0) return { batchId: "", count: 0 };
   const batchId = new Date().toISOString();
 
-  // 1) Back up to the recycle bin FIRST. If this throws, we never reach the delete.
-  await commitInChunks(snap.docs, (batch, d) => {
+  await commitInChunks(docs, (batch, d) => {
     batch.set(doc(deletedMatchesCollection(userId), d.id), {
       ...d.data(),
       originalId: d.id,
@@ -109,63 +108,53 @@ export async function softClearAllMatches(
       communityDecremented: true,
     });
   });
+  await commitInChunks(docs, (batch, d) => batch.delete(d.ref));
 
-  // 2) Only now delete the live matches. Without matches there's nothing to rank.
+  return { batchId, count: docs.length };
+}
+
+/** Takes deleted matches out of the shared community hero-matchup counters. Best-effort —
+ *  their copies are tagged communityDecremented:true so a restore re-increments them. */
+async function discount(userId: string, deleted: DocumentSnapshot[]): Promise<void> {
+  const matches = deleted.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
+  await decrementCommunityHeroMatchups(userId, matches).catch(() => {});
+}
+
+/** Soft "clear all matches": every live match goes to the bin. */
+export async function softClearAllMatches(
+  userId: string,
+  via: ClearOrigin,
+): Promise<{ batchId: string; count: number }> {
+  const snap = await getDocs(matchesCollection(userId));
+  if (snap.empty) return { batchId: "", count: 0 };
+
+  let moved: { batchId: string; count: number };
   try {
-    await commitInChunks(snap.docs, (batch, d) => batch.delete(d.ref));
+    moved = await moveToBin(userId, snap.docs, via);
   } finally {
     forgetMatches(userId);
   }
+  // Without matches there's nothing to rank
   await removeLeaderboardEntry(userId).catch(() => {});
-
-  // 3) Decrement the shared community hero-matchup counters for the cleared
-  //    matches (symmetric with per-match/per-event delete). Best-effort — the
-  //    docs are tagged communityDecremented:true so a restore re-increments them.
-  const cleared = snap.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
-  await decrementCommunityHeroMatchups(userId, cleared).catch(() => {});
-
-  return { batchId, count: snap.docs.length };
+  await discount(userId, snap.docs);
+  return moved;
 }
 
 /**
- * Soft-delete a specific set of matches (one match, or a whole event's worth):
- * copy each into the recycle bin FIRST, then delete the live docs, then
- * decrement the shared community counters. Same ordering guarantee as
- * softClearAllMatches — a failed backup never loses data.
+ * Soft-delete a specific set of matches (one match, or a whole event's worth).
+ * Reads them itself: what a page shows can be older than what is stored, and nothing
+ * may be deleted without a copy.
  */
 export async function softDeleteMatches(
   userId: string,
-  matches: MatchRecord[],
+  matchIds: string[],
   via: DeleteOrigin,
 ): Promise<{ batchId: string; count: number }> {
-  if (matches.length === 0) return { batchId: "", count: 0 };
-
-  const batchId = new Date().toISOString();
-
-  // 1) Back up to the recycle bin FIRST (strip `id` + undefined values — the
-  //    match objects come from the client cache and Firestore rejects undefined).
-  await commitInChunks(matches, (batch, m) => {
-    const clean: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(m)) {
-      if (k !== "id" && v !== undefined) clean[k] = v;
-    }
-    batch.set(doc(deletedMatchesCollection(userId), m.id), {
-      ...clean,
-      originalId: m.id,
-      deletedAt: batchId,
-      deleteBatchId: batchId,
-      via,
-      communityDecremented: true,
-    });
-  });
-
-  // 2) Only now delete the live matches.
-  await commitInChunks(matches, (batch, m) => batch.delete(doc(matchesCollection(userId), m.id)));
-
-  // 3) Decrement community counters (best-effort; restore re-increments).
-  await decrementCommunityHeroMatchups(userId, matches).catch(() => {});
-
-  return { batchId, count: matches.length };
+  const found = await Promise.all(matchIds.map((id) => getDoc(doc(matchesCollection(userId), id))));
+  const stored = found.filter((d) => d.exists());
+  const moved = await moveToBin(userId, stored, via);
+  await discount(userId, stored);
+  return moved;
 }
 
 /** Group the recycle bin into restorable batches, newest first. */
@@ -211,7 +200,15 @@ export async function restoreDeletedMatches(
   // The key also includes heroPlayed: with targeted deletes in the bin, a live
   // same-day same-opponent match with a DIFFERENT hero must not "cover" the
   // deleted one (it's a distinct match, and skipping would drop it).
+  // A match that is still live under its own id was never deleted (its copy is from a
+  // clear that stopped halfway): it stays as it is now, and covers no other.
   const current = await getMatchesByUserId(userId);
+  const originalIdOf = (d: (typeof docs)[number]) => {
+    const id = (d.data() as { originalId?: unknown }).originalId;
+    return typeof id === "string" ? id : d.id;
+  };
+  const inBin = new Set(docs.map(originalIdOf));
+  const stillLive = new Set(current.map((m) => m.id).filter((id) => inBin.has(id)));
   const liveKey = (m: { date?: unknown; opponentName?: unknown; notes?: unknown; result?: unknown; heroPlayed?: unknown }) =>
     `${matchFingerprint({
       date: m.date as string,
@@ -221,6 +218,7 @@ export async function restoreDeletedMatches(
     })}|${(m.heroPlayed as string) || ""}`;
   const liveFpCount = new Map<string, number>();
   for (const m of current) {
+    if (stillLive.has(m.id)) continue;
     const fp = liveKey(m);
     liveFpCount.set(fp, (liveFpCount.get(fp) ?? 0) + 1);
   }
@@ -231,7 +229,11 @@ export async function restoreDeletedMatches(
 
   for (const d of docs) {
     const raw = d.data() as Record<string, unknown>;
-    const originalId = typeof raw.originalId === "string" ? raw.originalId : d.id;
+    const originalId = originalIdOf(d);
+    if (stillLive.has(originalId)) {
+      skipped += 1;
+      continue;
+    }
     const clean: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(raw)) {
       if (!RESERVED_KEYS.has(k)) clean[k] = v;

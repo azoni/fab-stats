@@ -5,7 +5,6 @@ import {
   getMatchesByUserId,
   addMatchFirestore,
   batchUpdateMatchesFirestore,
-  batchDeleteMatchesFirestore,
 } from "@/lib/firestore-storage";
 import {
   getAllMatches,
@@ -121,16 +120,23 @@ export function useMatches() {
           return;
         }
         if (!uid) return;
+        // The list may just have been forgotten (an import, a hero from an opponent). The
+        // numbers below need the matches as they were, so read it before changing them.
+        if (!getStoredMatches(uid)) await loadMatches(uid, getMatchesByUserId).catch(() => {});
+        const known = getStoredMatches(uid) ?? [];
         await batchUpdateMatchesFirestore(uid, ids, updates);
         const list = getStoredMatches(uid);
-        if (!list) return forgetMatches(uid);
         const edited = new Set(ids);
-        const before = list.filter((m) => edited.has(m.id));
-        keep(
-          uid,
-          list.map((m) => (edited.has(m.id) ? { ...m, ...updates } : m)),
-          Object.keys(updates).some((field) => !OFF_LEADERBOARD.has(field))
-        );
+        const before = (list ?? known).filter((m) => edited.has(m.id));
+        if (list) {
+          keep(
+            uid,
+            list.map((m) => (edited.has(m.id) ? { ...m, ...updates } : m)),
+            Object.keys(updates).some((field) => !OFF_LEADERBOARD.has(field))
+          );
+        } else {
+          forgetMatches(uid);
+        }
         recountEditedMatches(uid, before, before.map((m) => ({ ...m, ...updates }))).catch(() => {});
         const hero = updates.heroPlayed;
         if (hero) for (const m of before) propagateHeroToOpponent(uid, m, hero).catch(() => {});
@@ -148,11 +154,7 @@ export function useMatches() {
           return;
         }
         if (!uid) return;
-        const known = (getStoredMatches(uid) ?? []).filter((m) => ids.includes(m.id));
-        // Copies to the bin first, then the deletion and the community's numbers
-        await softDeleteMatches(uid, known, origin);
-        // Any ids missing from the list (shouldn't happen) still get removed.
-        await batchDeleteMatchesFirestore(uid, ids.filter((id) => !known.some((m) => m.id === id)));
+        await softDeleteMatches(uid, ids, origin);
         const list = getStoredMatches(uid);
         if (list) keep(uid, list.filter((m) => !ids.includes(m.id)));
         else forgetMatches(uid);
