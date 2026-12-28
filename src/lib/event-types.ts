@@ -1,5 +1,5 @@
 import type { MatchRecord } from "@/types";
-import { refineEventType, guessEventTypeFromNotes } from "./stats";
+import { MAJOR_EVENT_TYPES, refineEventType, guessEventTypeFromNotes } from "./stats";
 
 export const EVENT_TYPES = [
   "Armory",
@@ -24,19 +24,8 @@ export const EVENT_TYPES = [
 
 export type EventType = (typeof EVENT_TYPES)[number];
 
-/** Major event types — users cannot upgrade into these. MUST cover every type
- *  the playoff logic treats as major (isMajorType in stats.ts), or an override
- *  becomes a self-serve major top-8. */
-const MAJOR_EVENT_TYPES = new Set<string>([
-  "Worlds",
-  "Pro Tour",
-  "Path to Pro Tour",
-  "The Calling",
-  "Nationals",
-  "Battle Hardened",
-  "Battlegrounds",
-]);
-
+/** Major event types — users cannot upgrade into these, or an override becomes a
+ *  self-serve major top-8. */
 export function isMajorEventType(eventType: string): boolean {
   return MAJOR_EVENT_TYPES.has(eventType);
 }

@@ -8,7 +8,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db, auth } from "./firebase";
-import { computeOverallStats, computeEventStats, computeOpponentStats, computePlayoffFinishes, computeMinorEventFinishes, getEventType } from "./stats";
+import { computeOverallStats, computeEventStats, computeOpponentStats, computePlayoffFinishes, computeMinorEventFinishes, getEventType, isRatedMatch } from "./stats";
 import { computeEloRating } from "./elo";
 import { isBlockedUser } from "./blocked-users";
 import { normalizeVenueName } from "./venue-normalize";
@@ -49,7 +49,7 @@ export async function updateLeaderboardEntry(
   const { streaks } = overall;
 
   // Rated stats (exclude byes)
-  const ratedMatches = matches.filter((m) => m.rated && m.result !== MatchResult.Bye);
+  const ratedMatches = matches.filter((m) => isRatedMatch(m) && m.result !== MatchResult.Bye);
   const ratedWins = ratedMatches.filter((m) => m.result === MatchResult.Win).length;
   const ratedSorted = [...ratedMatches].sort(
     (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()

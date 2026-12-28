@@ -11,7 +11,7 @@ import { ChevronUpIcon, ChevronDownIcon } from "@/components/icons/NavIcons";
 import { MatchResult, type MatchRecord, type OpponentStats, type UserProfile } from "@/types";
 import { localDate } from "@/lib/constants";
 import { allHeroes as knownHeroes } from "@/lib/heroes";
-import { getEventType, getMatchVenue, getVenueOptions } from "@/lib/stats";
+import { getEventType, getMatchVenue, getVenueOptions, isRatedMatch } from "@/lib/stats";
 import { RivalryCard, buildRivalryUrl, CARD_THEMES, type CardTheme } from "@/components/opponents/RivalryCard";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
 import type { User } from "firebase/auth";
@@ -545,7 +545,7 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
     }
   }
 
-  const ratedMatches = opp.matches.filter((m) => m.rated);
+  const ratedMatches = opp.matches.filter(isRatedMatch);
   const ratedWins = ratedMatches.filter((m) => m.result === MatchResult.Win).length;
   const ratedLosses = ratedMatches.filter((m) => m.result === MatchResult.Loss).length;
   const ratedDraws = ratedMatches.filter((m) => m.result === MatchResult.Draw).length;

@@ -1,4 +1,4 @@
-import { computeHeroStats } from "@/lib/stats";
+import { computeHeroStats, isRatedMatch } from "@/lib/stats";
 import {
   DEFAULT_MATCH_FILTERS,
   filterMatchHistory,
@@ -70,7 +70,7 @@ export function getPersonalMatchups(matches: MatchRecord[], filters: MatchupFilt
   const scoped = filterMatchHistory(matches, { ...DEFAULT_MATCH_FILTERS, ...filters }).filter(
     (match) =>
       match.result !== MatchResult.Bye &&
-      (!filters.rated || (filters.rated === "rated" ? match.rated === true : match.rated !== true)),
+      (!filters.rated || isRatedMatch(match) === (filters.rated === "rated")),
   );
   const records = scoped.filter(hasKnownHeroes);
   const heroStats = computeHeroStats(records, false).sort(

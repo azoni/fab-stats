@@ -371,7 +371,7 @@ const COMPETITIVE_EVENT_TYPES: [RegExp, string][] = [
   [/road to national|road to nacional|camino a(l)? nacional|\brtn\b/i, "Road to Nationals"],
   [/proquest|pro quest|\bpq\b/i, "ProQuest"],
   [/showdown/i, "Showdown"],
-  [/battleground/i, "Battlegrounds"],
+  [/battle ?ground/i, "Battlegrounds"],
   [/battle hardened|\bbh\b/i, "Battle Hardened"],
   [/\bcalling\b/i, "The Calling"],
   // National championships — English "National(s)" + localized spellings so a
@@ -384,6 +384,27 @@ const COMPETITIVE_EVENT_TYPES: [RegExp, string][] = [
   [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
 ];
 
+/** The big official events. A top finish at one of these earns its own trophy,
+ *  so nothing may count as one just because of its name. */
+export const MAJOR_EVENT_TYPES: ReadonlySet<string> = new Set([
+  "Worlds",
+  "Pro Tour",
+  "Path to Pro Tour",
+  "The Calling",
+  "Nationals",
+  "Battle Hardened",
+  "Battlegrounds",
+]);
+
+const SIDE_EVENT_NAME = /\bdouble prizes?\b|\bpromo\b|\bside event\b/i;
+
+/** Side events at a major carry its name ("Calling Seattle - Promo Silver Age
+ *  Double Prizes") but are not the major. GEM files most of them as On Demand;
+ *  the words above cover imports that came without GEM's own type. */
+function isSideEvent(namedType: string, name: string, gemType = ""): boolean {
+  return MAJOR_EVENT_TYPES.has(namedType) && (/on demand/i.test(gemType) || SIDE_EVENT_NAME.test(name));
+}
+
 /** Find the lowest-prestige competitive event type that matches the text.
  *  "Qualifier" events (e.g. "World Championship Qualifier") are NOT the actual
  *  major tournament — they go to "Other" unless they match a lower-tier type. */
@@ -392,7 +413,7 @@ function classifyCompetitiveEvent(text: string): string | null {
   for (const [pattern, type] of COMPETITIVE_EVENT_TYPES) {
     if (pattern.test(text)) {
       // Qualifier events should not be classified as major tournament types
-      if (isQualifier && ["Worlds", "Pro Tour", "Nationals", "The Calling", "Battle Hardened", "Battlegrounds", "Path to Pro Tour"].includes(type)) {
+      if (isQualifier && MAJOR_EVENT_TYPES.has(type)) {
         continue;
       }
       return type;
@@ -412,7 +433,7 @@ export function guessEventTypeFromNotes(notes: string): string {
   if (lower.includes("practice")) return "Practice";
   // Competitive events — pick lowest prestige when multiple match
   const competitive = classifyCompetitiveEvent(lower);
-  if (competitive) return competitive;
+  if (competitive) return isSideEvent(competitive, lower) ? "On Demand" : competitive;
   if (lower.includes("championship") || lower.includes("invitation") || lower.includes("invitational")) return "Championship";
   return "Other";
 }
@@ -437,7 +458,7 @@ export function refineEventType(eventType: string, eventName: string): string {
   if (/\bqualifier\b/i.test(lower)) return "Other";
   // Competitive events — pick lowest prestige when multiple match
   const competitive = classifyCompetitiveEvent(lower);
-  if (competitive) return competitive;
+  if (competitive) return isSideEvent(competitive, lower, eventType) ? "On Demand" : competitive;
   // Also check the provided eventType string itself for RTN patterns
   // (GEM may set eventType to "Road to Nationals" but name could be generic)
   if (/road to national|\brtn\b/i.test(eventType.toLowerCase())) return "Road to Nationals";
@@ -460,6 +481,36 @@ function computeEventType(eventType: string | undefined, notes: string | undefin
   if (eventType) return refineEventType(eventType, eventName);
   if (notes) return guessEventTypeFromNotes(notes);
   return "Other";
+}
+
+/** Like getEventType, but a side event at a major counts as being at that major.
+ *  For "Attend a Calling", which someone playing only side events there did. */
+export function getAttendedEventType(match: MatchRecord): string {
+  const type = getEventType(match);
+  if (type !== "On Demand" || match.eventTypeOverride) return type;
+  return classifyCompetitiveEvent((match.notes?.split(" | ")[0] ?? "").toLowerCase()) ?? type;
+}
+
+/** GEM took its "Rated" mark off every event, past ones included, when it retired
+ *  ELO on 2026-09-29 (New Zealand time, so from the 28th in UTC). Matches imported
+ *  since then never carry it, whatever the date of the event. */
+const RATED_MARK_REMOVED = "2026-09-28";
+
+/** The kinds of event GEM still marked as Rated in its last season. */
+const RATED_EVENT_TYPES: ReadonlySet<string> = new Set([
+  ...MAJOR_EVENT_TYPES,
+  "Road to Nationals",
+  "ProQuest",
+  "Showdown",
+]);
+
+/** Whether a match counts as rated: GEM's own mark, or the kind of event when the
+ *  match was imported after GEM dropped the mark. Never for hand-entered matches,
+ *  which can name any event type. */
+export function isRatedMatch(match: MatchRecord): boolean {
+  if (match.rated) return true;
+  if (match.source === "manual" || !(match.createdAt >= RATED_MARK_REMOVED)) return false;
+  return RATED_EVENT_TYPES.has(getEventType(match));
 }
 
 function sanitizeVenue(raw: string): string | null {
@@ -679,7 +730,7 @@ export function computePlayoffFinishes(
     const raw = event.eventType || "Other";
     // Non-competitive event types with a Top 8 get shown as "Other" (marble icons)
     // Unrated events with major event types get downgraded to "Other" too
-    const isMajorType = ["Battle Hardened", "The Calling", "Battlegrounds", "Nationals", "Pro Tour", "Worlds", "Path to Pro Tour"].includes(raw);
+    const isMajorType = MAJOR_EVENT_TYPES.has(raw);
     const refinedEventType = (raw === "Armory" || raw === "Pre-Release" || raw === "On Demand" || (isMajorType && !event.rated)) ? "Other" : raw;
 
     // Check for manual override first
@@ -1006,7 +1057,7 @@ export function computeEventStats(matches: MatchRecord[]): EventStats[] {
         formats,
         venue: first.venue,
         eventType: getEventType(first),
-        rated: first.rated,
+        rated: isRatedMatch(first),
         totalMatches: played,
         wins,
         losses,

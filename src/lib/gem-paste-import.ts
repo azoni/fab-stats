@@ -75,7 +75,7 @@ const COMPETITIVE_TYPES: [RegExp, string][] = [
   [/road to national|\brtn\b/i, "Road to Nationals"],
   [/proquest|pro quest|\bpq\b/i, "ProQuest"],
   [/showdown/i, "Showdown"],
-  [/battleground/i, "Battlegrounds"],
+  [/battle ?ground/i, "Battlegrounds"],
   [/battle hardened|\bbh\b/i, "Battle Hardened"],
   [/\bcalling\b/i, "The Calling"],
   [/\bnational/i, "Nationals"],

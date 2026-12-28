@@ -14,6 +14,7 @@ import {
   computeStreaks,
   computePlayoffFinishes,
   getEventType,
+  isRatedMatch,
 } from "@/lib/stats";
 import { MatchResult } from "@/types";
 import {
@@ -261,8 +262,8 @@ export default function TrendsPage() {
 
   // Rated vs Unrated
   const ratedComparison = useMemo(() => {
-    const rated = filteredMatches.filter((m) => m.rated === true);
-    const unrated = filteredMatches.filter((m) => m.rated !== true);
+    const rated = filteredMatches.filter(isRatedMatch);
+    const unrated = filteredMatches.filter((m) => !isRatedMatch(m));
     if (rated.length < 2 || unrated.length < 2) return null;
     const wr = (arr: typeof filteredMatches) => {
       const w = arr.filter((m) => m.result === MatchResult.Win).length;

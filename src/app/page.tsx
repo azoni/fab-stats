@@ -8,7 +8,7 @@ import { useMatches } from "@/hooks/useMatches";
 import { useCommunityStats } from "@/hooks/useCommunityStats";
 import { useAuth } from "@/contexts/AuthContext";
 import { computeOverallStats, computeHeroStats, computeEventStats, computeOpponentStats, computeBestFinish, computePlayoffFinishes, computeMinorEventFinishes, computeTournamentAnalytics, getRoundNumber, getEventType, getMatchVenue, isTournamentEvent, dateMs, type TournamentAnalytics } from "@/lib/stats";
-import { getEventTier, TIER_LABELS } from "@/lib/events";
+import { matchesTierFilter, TIER_LABELS } from "@/lib/events";
 import { updateLeaderboardEntry } from "@/lib/leaderboard";
 import { useLeaderboard } from "@/hooks/useLeaderboard";
 import { computeUserRanks, getBestRank, rankBorderClass } from "@/lib/leaderboard-ranks";
@@ -86,9 +86,7 @@ export default function Dashboard() {
     let filtered = matches;
     if (filterFormat !== "all") filtered = filtered.filter((m) => m.format === filterFormat);
     if (filterEventType !== "all") filtered = filtered.filter((m) => getEventType(m) === filterEventType);
-    if (filterTier === "rated") filtered = filtered.filter((m) => m.rated === true);
-    else if (filterTier === "unrated") filtered = filtered.filter((m) => m.rated !== true);
-    else if (filterTier !== "all") filtered = filtered.filter((m) => getEventTier(getEventType(m)) === Number(filterTier));
+    if (filterTier !== "all") filtered = filtered.filter((m) => matchesTierFilter(m, filterTier));
     if (filterHero !== "all") filtered = filtered.filter((m) => m.heroPlayed === filterHero);
     if (filterVenue !== "all") filtered = filtered.filter((m) => getMatchVenue(m) === filterVenue);
     return filtered;
@@ -104,13 +102,12 @@ export default function Dashboard() {
     for (const m of matches) {
       const matchFormat = m.format;
       const matchEventType = getEventType(m);
-      const matchTier = getEventTier(matchEventType);
       const matchHero = m.heroPlayed;
       const matchVenue = getMatchVenue(m);
 
       const passFormat = filterFormat === "all" || matchFormat === filterFormat;
       const passEventType = filterEventType === "all" || matchEventType === filterEventType;
-      const passTier = filterTier === "all" || matchTier === Number(filterTier);
+      const passTier = matchesTierFilter(m, filterTier);
       const passHero = filterHero === "all" || matchHero === filterHero;
       const passVenue = filterVenue === "all" || matchVenue === filterVenue;
 

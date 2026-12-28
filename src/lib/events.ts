@@ -1,6 +1,6 @@
-import type { EventStats } from "@/types";
+import type { EventStats, MatchRecord } from "@/types";
 import { MatchResult } from "@/types";
-import type { PlayoffFinish } from "@/lib/stats";
+import { getEventType, isRatedMatch, type PlayoffFinish } from "@/lib/stats";
 
 export type EventTier = "battle-hardened" | "calling" | "nationals" | "pro-tour" | "worlds";
 
@@ -41,6 +41,15 @@ export const EVENT_TIER_MAP: Record<string, number> = {
 
 export function getEventTier(eventType: string): number {
   return EVENT_TIER_MAP[eventType] ?? 0;
+}
+
+/** The Tier filter on the dashboard, profile and team pages: "all", "rated",
+ *  "unrated" or a tier number. */
+export function matchesTierFilter(match: MatchRecord, tier: string): boolean {
+  if (tier === "all") return true;
+  if (tier === "rated") return isRatedMatch(match);
+  if (tier === "unrated") return !isRatedMatch(match);
+  return getEventTier(getEventType(match)) === Number(tier);
 }
 
 export const TIER_LABELS: Record<number, string> = {

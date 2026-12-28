@@ -170,7 +170,7 @@ const COMPETITIVE_EVENT_TYPES: [RegExp, string][] = [
   [/road to national|road to nacional|camino a(l)? nacional|\brtn\b/i, "Road to Nationals"],
   [/proquest|pro quest|\bpq\b/i, "ProQuest"],
   [/showdown/i, "Showdown"],
-  [/battleground/i, "Battlegrounds"],
+  [/battle ?ground/i, "Battlegrounds"],
   [/battle hardened|\bbh\b/i, "Battle Hardened"],
   [/\bcalling\b/i, "The Calling"],
   [/\bnational|\bnacional|\bnacionais|\bnazionale/i, "Nationals"],
@@ -179,9 +179,16 @@ const COMPETITIVE_EVENT_TYPES: [RegExp, string][] = [
   [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
 ];
 
+// Side events at a major carry its name but are not the major. Keep in sync with
+// MAJOR_EVENT_TYPES and SIDE_EVENT_NAME in src/lib/stats.ts.
+const MAJOR_EVENT_TYPES = new Set([
+  "Worlds", "Pro Tour", "Path to Pro Tour", "The Calling", "Nationals", "Battle Hardened", "Battlegrounds",
+]);
+const SIDE_EVENT_NAME = /\bdouble prizes?\b|\bpromo\b|\bside event\b/i;
+
 function classifyCompetitiveEvent(text: string): string | null {
   for (const [pattern, type] of COMPETITIVE_EVENT_TYPES) {
-    if (pattern.test(text)) return type;
+    if (pattern.test(text)) return MAJOR_EVENT_TYPES.has(type) && SIDE_EVENT_NAME.test(text) ? "On Demand" : type;
   }
   return null;
 }
@@ -204,6 +211,7 @@ export function refineEventType(eventType: string, eventName: string): string {
   if (lower.includes("world premiere")) return "Pre-Release";
   if (lower.includes("pre-release") || lower.includes("prerelease")) return "Pre-Release";
   const competitive = classifyCompetitiveEvent(lower);
+  if (competitive && MAJOR_EVENT_TYPES.has(competitive) && /on demand/i.test(eventType)) return "On Demand";
   if (competitive) return competitive;
   return eventType;
 }
