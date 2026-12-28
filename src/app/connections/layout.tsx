@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "FaB Connections — FaB Stats",
+  title: "FaB Connections",
   description: "Group 16 Flesh and Blood words into 4 categories.",
 };
 

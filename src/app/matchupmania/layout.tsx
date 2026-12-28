@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Matchup Mania — FaB Stats",
+  title: "Matchup Mania",
   description: "Pick the hero with the higher community win rate. 10 rounds, daily puzzle.",
 };
 

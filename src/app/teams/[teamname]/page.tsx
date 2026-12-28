@@ -6,7 +6,9 @@ export async function generateStaticParams() {
 }
 
 export const metadata: Metadata = {
-  title: "Team Profile | FaB Stats",
+  // One file serves every address of this kind, so it can't name one as its own.
+  alternates: null,
+  title: "Team Profile",
   description:
     "View this team's combined stats, trophy case, armory garden, and member roster on FaB Stats.",
   openGraph: {

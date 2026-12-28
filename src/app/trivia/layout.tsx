@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "FaB Trivia — FaB Stats",
+  title: "FaB Trivia",
   description: "Test your Flesh and Blood knowledge with 5 daily trivia questions.",
 };
 

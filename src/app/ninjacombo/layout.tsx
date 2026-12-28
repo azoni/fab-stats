@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Katsu's Combo — FaB Stats",
+  title: "Katsu's Combo",
   description: "Build the perfect attack chain. Sequence 5 cards from your hand to maximize combo damage.",
 };
 

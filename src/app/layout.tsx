@@ -75,7 +75,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: SITE_URL,
+    url: "./",
     siteName: SITE_NAME,
     title: "FaB Stats - Flesh and Blood Match Tracker",
     description: SITE_DESCRIPTION,
@@ -114,8 +114,10 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  // Every page is its own original. With the home page's address here, all of
+  // them told search engines to list the home page instead.
   alternates: {
-    canonical: SITE_URL,
+    canonical: "./",
   },
   manifest: "/manifest.json",
   other: {
