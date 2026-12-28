@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Community Meta",
+  // A plain title here would drop the site name from the pages below.
+  title: { default: "Community Meta", template: "%s | FaB Stats" },
   description: "Which Flesh and Blood heroes players bring and how often they win, by format, event type and period, counted from real match logs.",
 };
 

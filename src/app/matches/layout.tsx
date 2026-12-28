@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Matches",
+  // A plain title here would drop the site name from the pages below.
+  title: { default: "Matches", template: "%s | FaB Stats" },
 };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
