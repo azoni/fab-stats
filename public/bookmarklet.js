@@ -15,47 +15,50 @@
 
   // ── Known Heroes ──
   var KNOWN_HEROES = new Set([
-    "Arakni","Arakni, Huntsman","Arakni, Marionette","Arakni, Solitary Confinement","Arakni, Web of Deceit",
-    "Aurora","Aurora, Shooting Star","Azalea","Azalea, Ace in the Hole",
-    "Benji, the Piercing Wind","Betsy","Betsy, Skin in the Game","Blaze, Firemind",
-    "Boltyn","Bravo","Bravo, Showstopper","Bravo, Star of the Show",
-    "Brevant, Civic Protector","Briar","Briar, Warden of Thorns",
-    "Chane","Chane, Bound by Shadow","Cindra","Cindra, Dracai of Retribution",
-    "Dash","Dash I/O","Dash, Database","Dash, Inventor Extraordinaire","Data Doll MKII",
-    "Dorinthea","Dorinthea Ironsong","Dorinthea, Quicksilver Prodigy",
-    "Dromai","Dromai, Ash Artist","Emperor, Dracai of Aesir",
-    "Enigma","Enigma, Ledger of Ancestry","Enigma, New Moon",
-    "Fai","Fai, Rising Rebellion","Fang","Fang, Dracai of Blades",
-    "Florian","Florian, Rotwood Harbinger",
-    "Ira, Crimson Haze","Ira, Scarlet Revenger",
-    "Iyslander","Iyslander, Stormbind",
-    "Kano","Kano, Dracai of Aether",
-    "Kassai","Kassai of the Golden Sand","Kassai, Cintari Sellsword",
-    "Katsu","Katsu, the Wanderer",
-    "Kayo","Kayo, Armed and Dangerous","Kayo, Berserker Runt","Kayo, Strong-arm",
-    "Levia","Levia, Shadowborn Abomination","Lexi","Lexi, Livewire",
-    "Lyath Goldmane","Lyath Goldmane, Vile Savant",
-    "Maxx Nitro","Nuu","Nuu, Alluring Desire",
-    "Oldhim","Oldhim, Grandfather of Eternity",
-    "Olympia","Olympia, Prized Fighter","Oscilio","Oscilio, Constella Intelligence",
-    "Pleiades","Pleiades, Superstar",
-    "Prism","Prism, Advent of Thrones","Prism, Awakener of Sol","Prism, Sculptor of Arc Light",
-    "Rhinar","Rhinar, Reckless Rampage","Riptide","Riptide, Lurker of the Deep",
-    "Ser Boltyn, Breaker of Dawn",
-    "Taipanis, Dracai of Judgement","Taylor",
-    "Teklovossen","Teklovossen, Esteemed Magnate",
-    "Terra","Uzuri","Uzuri, Switchblade",
-    "Valda Brightaxe","Valda, Seismic Impact",
-    "Verdance","Verdance, Thorn of the Rose",
-    "Victor Goldmane","Victor Goldmane, High and Mighty",
-    "Viserai","Viserai, Rune Blood",
-    "Vynnset","Vynnset, Iron Maiden",
-    "Zen","Zen, Tamer of Purpose",
+    // BEGIN hero names (written by scripts/gen-card-manifests.ts, don't edit by hand)
+    "Arakni", "Arakni, 5L!p3d 7hRu 7h3 cR4X", "Arakni, Huntsman", "Arakni, Marionette",
+    "Arakni, Solitary Confinement", "Arakni, Web of Deceit", "Aurora", "Aurora, Emissary of Lightning",
+    "Aurora, Legacy of Tempest", "Aurora, Shooting Star", "Azalea", "Azalea, Ace in the Hole",
+    "Azalea, Ace of Spades", "Azalea, Lone Vigilante", "Baalghor, Omen of the End", "Babaza",
+    "Babaza, Bloodbeat Heartfather", "Benji, the Piercing Wind", "Betsy", "Betsy, Skin in the Game",
+    "Blaze, Firemind", "Bolfar, Bear Hands", "Boltyn", "Bravo", "Bravo, Flattering Showman", "Bravo, Showstopper",
+    "Bravo, Star of the Show", "Brevant, Civic Protector", "Briar", "Briar, Warden of Thorns", "Brutus, Summa Rudis",
+    "Chane", "Chane, Bound by Shadow", "Cindra", "Cindra, Dracai of Retribution", "Dash", "Dash I/O",
+    "Dash, Database", "Dash, Inventor Extraordinaire", "Data Doll MKII", "Dorinthea", "Dorinthea Ironsong",
+    "Dorinthea, Quicksilver Prodigy", "Dr. Mortimer", "Dr. Mortimer, Blight of the Pits", "Dromai",
+    "Dromai, Ash Artist", "Emperor, Dracai of Aesir", "Enigma", "Enigma, Ledger of Ancestry", "Enigma, New Moon",
+    "Fai", "Fai, Rising Rebellion", "Fang", "Fang, Dracai of Blades", "Fightmaster Kox", "Florian",
+    "Florian, Rotwood Harbinger", "Frankie, Make Ends Meat", "Genis Wotchuneed", "Gravy Bones",
+    "Gravy Bones, Shipwrecked Looter", "Groundbreaker Crix", "Hala", "Hala, Bladesaint of the Vow", "Huxley",
+    "Huxley, Racketeer", "Ira, Crimson Haze", "Ira, Scarlet Revenger", "Iyslander", "Iyslander, Stormbind",
+    "Jarl Vetreiði", "Kano", "Kano, Dracai of Aether", "Kassai", "Kassai of the Golden Sand",
+    "Kassai, Cintari Sellsword", "Katsu", "Katsu, the Wanderer", "Kavdaen, Trader of Skins", "Kayo",
+    "Kayo, Armed and Dangerous", "Kayo, Berserker Runt", "Kayo, Strong-arm", "Kayo, Underhanded Cheat",
+    "Killjoy, the Crooked Blade", "Levia", "Levia, Shadowborn Abomination", "Lexi", "Lexi, Livewire",
+    "Lyath Goldmane", "Lyath Goldmane, Vile Savant", "Malice", "Malice, Domina of the Dead", "Marlynn",
+    "Marlynn, Treasure Hunter", "Maxx 'The Hype' Nitro", "Maxx Nitro", "Melody, Sing-along", "Min, Genius",
+    "Min, Half-Genius", "Min, Half-Mad", "Min, Mad", "Mortimer, Living Virus", "Nuu", "Nuu, Alluring Desire",
+    "Oldhim", "Oldhim, Grandfather of Eternity", "Olympia", "Olympia, Prized Fighter", "Oscilio",
+    "Oscilio, Constella Intelligence", "Oscilio, Forked Continuum", "Oscilio, Scion of the Third Age", "Pleiades",
+    "Pleiades, Superstar", "Prism", "Prism, Advent of Thrones", "Prism, Awakener of Sol",
+    "Prism, Sculptor of Arc Light", "Professor Teklovossen", "Puffin", "Puffin, Hightail", "Reya, the Unyielding",
+    "Rhinar", "Rhinar, Reckless Rampage", "Riptide", "Riptide, Lurker of the Deep", "Ruu'di, Gem Keeper",
+    "Scurv, Stowaway", "Ser Boltyn, Breaker of Dawn", "Shiyana, Diamond Gemini", "Squizzy & Floof",
+    "Taipanis, Dracai of Judgement", "Taylor", "Teklovossen", "Teklovossen, Esteemed Magnate", "Terra",
+    "The Librarian, Magister of History", "Theryon, Magister of Justice", "Tuffnut", "Tuffnut, Bumbling Hulkster",
+    "Uzuri", "Uzuri, Switchblade", "Valda Brightaxe", "Valda, Seismic Impact", "Verdance",
+    "Verdance, Thorn of the Rose", "Victor Goldmane", "Victor Goldmane, High and Mighty",
+    "Victor Goldmane, Match Fixer", "Viserai", "Viserai, Between Worlds", "Viserai, Rune Blood",
+    "Viserai, the Forsaken", "Viserai, Usurper", "Vyle", "Vyle, Catalyst of Collapse", "Vynnset",
+    "Vynnset, Iron Maiden", "Yoji, Royal Protector", "Yorick, Weaver of Tales", "Zane, Broadly Beloved", "Zen",
+    "Zen, Tamer of Purpose", "Zuul", "Zuul, Clubcaste", "Zyggy", "Zyggy Starlight", "α-01, First Cogwarden",
+    // END hero names
   ]);
 
   // ── Known Formats ──
   var KNOWN_FORMATS = [
     "Classic Constructed","Silver Age","Blitz","Draft","Sealed","Clash","Ultimate Pit Fight","Living Legend",
+    "Golden Age","Commoner",
   ];
   var FORMAT_ALIASES = {
     "booster draft": "Draft",
@@ -69,13 +72,15 @@
     if (!text) return "";
     var cleaned = text.replace(/,?\s*\d{1,2}:\d{2}\s*(AM|PM)?\s*$/i, "").trim();
     var normalized = cleaned.replace(/(\w{3})\.\s/, "$1 ");
-    var d = new Date(normalized);
+    // UTC, or the date slips back a day everywhere east of Greenwich
+    var d = new Date(normalized + " UTC");
     if (!isNaN(d.getTime())) return d.toISOString().split("T")[0];
     return "";
   }
 
   function guessEventType(text) {
     var lower = text.toLowerCase();
+    if (/super armory/i.test(lower)) return "Super Armory";
     if (/armory/i.test(lower)) return "Armory";
     if (/pre.?release/i.test(lower)) return "Pre-Release";
     if (/on demand/i.test(lower)) return "On Demand";
@@ -93,7 +98,7 @@
 
   function getEventTier(eventType) {
     switch (eventType) {
-      case "Armory": case "On Demand": case "Pre-Release": return "casual";
+      case "Armory": case "Super Armory": case "On Demand": case "Pre-Release": return "casual";
       case "Skirmish": case "Road to Nationals": case "ProQuest": case "PTI": return "competitive";
       case "Battle Hardened": case "The Calling": case "Nationals": case "Pro Tour": case "Worlds": return "professional";
       default: return "";
@@ -196,39 +201,29 @@
     return matches;
   }
 
-  function extractHeroFromDetails(detailsEl) {
-    var headings = detailsEl.querySelectorAll("h5");
-    var decklistHeading = null;
-    for (var i = 0; i < headings.length; i++) {
-      if (headings[i].textContent.trim() === "Decklists") { decklistHeading = headings[i]; break; }
+  // Texts under the "Decklists" heading of an event's details
+  function decklistTexts(detailsEl) {
+    var texts = [];
+    var heading = Array.from(detailsEl.querySelectorAll("h5")).find(function(h) { return h.textContent.trim() === "Decklists"; });
+    for (var el = heading && heading.nextElementSibling; el; el = el.nextElementSibling) {
+      el.querySelectorAll("a, td, span, div, p").forEach(function(child) { texts.push(child.textContent.trim()); });
+      if (el.children.length <= 1) texts.push(el.textContent.trim());
     }
-    if (!decklistHeading) return "Unknown";
-
-    var el = decklistHeading.nextElementSibling;
-    while (el) {
-      var children = el.querySelectorAll("a, td, span, div, p");
-      for (var j = 0; j < children.length; j++) {
-        var text = children[j].textContent.trim();
-        if (KNOWN_HEROES.has(text)) return text;
-      }
-      if (el.children.length <= 1) {
-        var ownText = el.textContent.trim();
-        if (KNOWN_HEROES.has(ownText)) return ownText;
-      }
-      el = el.nextElementSibling;
-    }
-    return "Unknown";
+    return texts;
   }
 
-  function extractHeroFromEventCard(eventEl) {
-    var decklistsEl = eventEl.querySelector(".event__decklists");
-    if (!decklistsEl) return "Unknown";
-    var links = decklistsEl.querySelectorAll("a");
-    for (var i = 0; i < links.length; i++) {
-      var text = links[i].textContent.trim();
-      if (KNOWN_HEROES.has(text)) return text;
-    }
-    return "Unknown";
+  // Decklist links on an event card (player page)
+  function eventCardTexts(eventEl) {
+    return Array.from(eventEl.querySelectorAll(".event__decklists a")).map(function(a) { return a.textContent.trim(); });
+  }
+
+  // Up to 12 short texts to send when none of them is a known hero: the site can
+  // recognise a hero this list doesn't have yet.
+  function findHero(texts) {
+    var hero = texts.find(function(t) { return KNOWN_HEROES.has(t); });
+    if (hero) return { hero: hero };
+    var heroText = Array.from(new Set(texts)).filter(function(t) { return t.length >= 2 && t.length <= 60; }).slice(0, 12);
+    return { hero: "Unknown", heroText: heroText.length > 0 ? heroText : undefined };
   }
 
   // ── Parse Events from Current Page ──
@@ -253,17 +248,17 @@
       if (details) {
         var matches = parseMatchTable(details);
         if (matches.length === 0) continue;
-        var hero = extractHeroFromDetails(details);
+        var played = findHero(decklistTexts(details));
         events.push({
           gemEventId: gemEventId, name: title, date: meta.date, venue: meta.venue,
           eventType: meta.eventType, format: meta.format, rated: meta.rated,
-          xpModifier: meta.xpModifier, hero: hero, matches: matches,
+          xpModifier: meta.xpModifier, hero: played.hero, heroText: played.heroText, matches: matches,
         });
         continue;
       }
 
       // In-progress events (from player page)
-      var hero2 = extractHeroFromEventCard(eventEl);
+      var played2 = findHero(eventCardTexts(eventEl));
       var tables = eventEl.querySelectorAll("table");
       if (tables.length > 0) {
         var matches2 = parseMatchTable(eventEl);
@@ -271,7 +266,7 @@
           events.push({
             gemEventId: gemEventId, name: title, date: meta.date || new Date().toISOString().split("T")[0],
             venue: meta.venue, eventType: meta.eventType, format: meta.format, rated: meta.rated,
-            xpModifier: meta.xpModifier, hero: hero2, matches: matches2,
+            xpModifier: meta.xpModifier, hero: played2.hero, heroText: played2.heroText, matches: matches2,
           });
         }
       }
@@ -295,11 +290,11 @@
       allMatches.push({
         event: evt.name, date: evt.date, venue: evt.venue,
         eventType: evt.eventType, eventTier: getEventTier(evt.eventType),
-        format: evt.format, rated: evt.rated, hero: evt.hero,
+        format: evt.format, rated: evt.rated, hero: evt.hero, heroText: evt.heroText,
         round: m.round, roundLabel: m.roundLabel,
         opponent: m.opponent, opponentGemId: m.opponentGemId,
         result: m.result, gemEventId: evt.gemEventId,
-        xpModifier: evt.xpModifier, extensionVersion: "bookmarklet-1.0",
+        xpModifier: evt.xpModifier, extensionVersion: "bookmarklet-1.1",
       });
     }
   }

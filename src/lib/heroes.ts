@@ -150,6 +150,17 @@ export function isLivingLegendHero(name: string): boolean {
   );
 }
 
+/** The first of these texts that is a hero's full name, ignoring case. For text
+ *  scraped off a page, where resolveHeroName's guesses would be wrong. */
+export function findHeroByText(texts: readonly string[]): string | null {
+  for (const text of texts) {
+    const lower = text.trim().toLowerCase();
+    const hero = allHeroes.find((h) => h.name.toLowerCase() === lower);
+    if (hero) return hero.name;
+  }
+  return null;
+}
+
 /**
  * Try to resolve an arbitrary string to a canonical hero name.
  * Handles case differences, partial names (e.g. "Briar" → "Briar, Warden of Thorns"),

@@ -11,6 +11,9 @@
  * runtime and heroes.ts still applies LL_OVERRIDES / FORMAT_ADD_OVERRIDES, so
  * the manifests are the PRE-sort, PRE-override arrays.
  *
+ * Also rewrites the hero names inside extension/content.js and
+ * public/bookmarklet.js, which run on GEM's pages and can't load the manifest.
+ *
  *   npx tsx scripts/gen-card-manifests.ts          # regenerate (every package bump)
  *   npx tsx scripts/gen-card-manifests.ts --check  # exit 1 if the committed files drift
  */
@@ -134,6 +137,28 @@ const CARD_FILE = "src/lib/generated/card-data.json";
 const heroOut = JSON.stringify({ packageVersion: pkgVersion, heroes });
 const cardOut = JSON.stringify({ packageVersion: pkgVersion, cards: cardPool });
 
+/** The hero names as the body of a JS array, packed into lines of up to 118 characters. */
+function heroNameLines(): string {
+  const lines = ["   "];
+  for (const name of heroes.map((h) => h.name).sort((a, b) => a.localeCompare(b, "en"))) {
+    const item = ` ${JSON.stringify(name)},`;
+    if (lines[lines.length - 1].length + item.length > 118) lines.push("   ");
+    lines[lines.length - 1] += item;
+  }
+  return lines.join("\n");
+}
+
+/** The importer script with today's hero names between its two marker comments. */
+function withHeroNames(file: string): { current: string; next: string } {
+  const current = readFileSync(file, "utf8");
+  const eol = current.includes("\r\n") ? "\r\n" : "\n";
+  const markers = /(\/\/ BEGIN hero names[^\n]*\n)[\s\S]*?(\n[ \t]*\/\/ END hero names)/;
+  if (!markers.test(current)) throw new Error(`${file} has lost its "BEGIN hero names" / "END hero names" comments`);
+  const names = heroNameLines().replaceAll("\n", eol);
+  return { current, next: current.replace(markers, (_, begin: string, end: string) => `${begin}${names}${eol === "\n" ? "" : "\r"}${end}`) };
+}
+const IMPORTERS = ["extension/content.js", "public/bookmarklet.js"].map((file) => ({ file, ...withHeroNames(file) }));
+
 if (process.argv.includes("--check")) {
   let drift = false;
   for (const [file, next] of [
@@ -146,11 +171,18 @@ if (process.argv.includes("--check")) {
       console.error(`DRIFT: ${file} does not match the installed package (${pkgVersion}). Re-run without --check.`);
     }
   }
+  for (const { file, current, next } of IMPORTERS) {
+    if (current !== next) {
+      drift = true;
+      console.error(`DRIFT: the hero names in ${file} are out of date. Re-run without --check.`);
+    }
+  }
   if (drift) process.exit(1);
   console.log(`manifests match package ${pkgVersion}: ${heroes.length} heroes, ${cardPool.length} cards`);
 } else {
   writeFileSync(HERO_FILE, heroOut);
   writeFileSync(CARD_FILE, cardOut);
+  for (const { file, next } of IMPORTERS) writeFileSync(file, next);
   console.log(
     `wrote ${HERO_FILE} (${heroes.length} heroes, ${heroOut.length} B) and ${CARD_FILE} (${cardPool.length} cards, ${cardOut.length} B) from package ${pkgVersion}`,
   );

@@ -8,56 +8,49 @@
   // Prevent double injection
   if (document.getElementById("fab-stats-exporter")) return;
 
-  const VERSION = "2.4.0";
+  const VERSION = "2.5.0";
   const FABSTATS_IMPORT_URL = "https://www.fabstats.net/import";
 
   // ── Known FaB Hero Names ──────────────────────────────────────
   const KNOWN_HEROES = new Set([
-    "Arakni","Arakni, 5L!p3d 7hRu 7h3 cR4X","Arakni, Huntsman","Arakni, Marionette","Arakni, Solitary Confinement","Arakni, Web of Deceit",
-    "Aurora","Aurora, Emissary of Lightning","Aurora, Legacy of Tempest","Aurora, Shooting Star",
-    "Azalea","Azalea, Ace in the Hole",
-    "Benji, the Piercing Wind","Betsy","Betsy, Skin in the Game","Blaze, Firemind",
-    "Bolfar, Bear Hands","Boltyn","Bravo","Bravo, Flattering Showman","Bravo, Showstopper","Bravo, Star of the Show",
-    "Brevant, Civic Protector","Briar","Briar, Warden of Thorns","Brutus, Summa Rudis",
-    "Chane","Chane, Bound by Shadow","Cindra","Cindra, Dracai of Retribution",
-    "Dash","Dash I/O","Dash, Database","Dash, Inventor Extraordinaire","Data Doll MKII",
-    "Dorinthea","Dorinthea Ironsong","Dorinthea, Quicksilver Prodigy",
-    "Dromai","Dromai, Ash Artist","Emperor, Dracai of Aesir",
-    "Enigma","Enigma, Ledger of Ancestry","Enigma, New Moon",
-    "Fai","Fai, Rising Rebellion","Fang","Fang, Dracai of Blades",
-    "Fightmaster Kox","Florian","Florian, Rotwood Harbinger","Frankie, Make Ends Meat",
-    "Genis Wotchuneed","Gravy Bones","Gravy Bones, Shipwrecked Looter","Groundbreaker Crix",
-    "Hala, Bladesaint of the Vow",
-    "Ira, Crimson Haze","Ira, Scarlet Revenger",
-    "Iyslander","Iyslander, Stormbind",
-    "Jarl Vetreiði",
-    "Kano","Kano, Dracai of Aether","Kavdaen, Trader of Skins",
-    "Kassai","Kassai of the Golden Sand","Kassai, Cintari Sellsword",
-    "Katsu","Katsu, the Wanderer",
-    "Kayo","Kayo, Armed and Dangerous","Kayo, Berserker Runt","Kayo, Strong-arm","Kayo, Underhanded Cheat",
-    "Levia","Levia, Shadowborn Abomination","Lexi","Lexi, Livewire",
-    "Lyath Goldmane","Lyath Goldmane, Vile Savant",
-    "Marlynn","Marlynn, Treasure Hunter","Maxx Nitro","Maxx 'The Hype' Nitro","Melody, Sing-along",
-    "Nuu","Nuu, Alluring Desire",
-    "Oldhim","Oldhim, Grandfather of Eternity",
-    "Olympia","Olympia, Prized Fighter",
-    "Oscilio","Oscilio, Constella Intelligence","Oscilio, Forked Continuum","Oscilio, Scion of the Third Age",
-    "Pleiades","Pleiades, Superstar","Professor Teklovossen",
-    "Prism","Prism, Advent of Thrones","Prism, Awakener of Sol","Prism, Sculptor of Arc Light",
-    "Puffin","Puffin, Hightail",
-    "Reya, the Unyielding","Rhinar","Rhinar, Reckless Rampage",
-    "Riptide","Riptide, Lurker of the Deep","Ruu'di, Gem Keeper",
-    "Scurv, Stowaway","Ser Boltyn, Breaker of Dawn","Shiyana, Diamond Gemini","Squizzy & Floof",
-    "Taipanis, Dracai of Judgement","Taylor","Teklovossen","Teklovossen, Esteemed Magnate",
-    "Terra","Theryon, Magister of Justice","Tuffnut","Tuffnut, Bumbling Hulkster",
-    "Uzuri","Uzuri, Switchblade",
-    "Valda Brightaxe","Valda, Seismic Impact",
-    "Verdance","Verdance, Thorn of the Rose",
-    "Victor Goldmane","Victor Goldmane, High and Mighty","Victor Goldmane, Match Fixer",
-    "Viserai","Viserai, Rune Blood",
-    "Vynnset","Vynnset, Iron Maiden",
-    "Yoji, Royal Protector","Yorick, Weaver of Tales",
-    "Zen","Zen, Tamer of Purpose","Zyggy","Zyggy Starlight",
+    // BEGIN hero names (written by scripts/gen-card-manifests.ts, don't edit by hand)
+    "Arakni", "Arakni, 5L!p3d 7hRu 7h3 cR4X", "Arakni, Huntsman", "Arakni, Marionette",
+    "Arakni, Solitary Confinement", "Arakni, Web of Deceit", "Aurora", "Aurora, Emissary of Lightning",
+    "Aurora, Legacy of Tempest", "Aurora, Shooting Star", "Azalea", "Azalea, Ace in the Hole",
+    "Azalea, Ace of Spades", "Azalea, Lone Vigilante", "Baalghor, Omen of the End", "Babaza",
+    "Babaza, Bloodbeat Heartfather", "Benji, the Piercing Wind", "Betsy", "Betsy, Skin in the Game",
+    "Blaze, Firemind", "Bolfar, Bear Hands", "Boltyn", "Bravo", "Bravo, Flattering Showman", "Bravo, Showstopper",
+    "Bravo, Star of the Show", "Brevant, Civic Protector", "Briar", "Briar, Warden of Thorns", "Brutus, Summa Rudis",
+    "Chane", "Chane, Bound by Shadow", "Cindra", "Cindra, Dracai of Retribution", "Dash", "Dash I/O",
+    "Dash, Database", "Dash, Inventor Extraordinaire", "Data Doll MKII", "Dorinthea", "Dorinthea Ironsong",
+    "Dorinthea, Quicksilver Prodigy", "Dr. Mortimer", "Dr. Mortimer, Blight of the Pits", "Dromai",
+    "Dromai, Ash Artist", "Emperor, Dracai of Aesir", "Enigma", "Enigma, Ledger of Ancestry", "Enigma, New Moon",
+    "Fai", "Fai, Rising Rebellion", "Fang", "Fang, Dracai of Blades", "Fightmaster Kox", "Florian",
+    "Florian, Rotwood Harbinger", "Frankie, Make Ends Meat", "Genis Wotchuneed", "Gravy Bones",
+    "Gravy Bones, Shipwrecked Looter", "Groundbreaker Crix", "Hala", "Hala, Bladesaint of the Vow", "Huxley",
+    "Huxley, Racketeer", "Ira, Crimson Haze", "Ira, Scarlet Revenger", "Iyslander", "Iyslander, Stormbind",
+    "Jarl Vetreiði", "Kano", "Kano, Dracai of Aether", "Kassai", "Kassai of the Golden Sand",
+    "Kassai, Cintari Sellsword", "Katsu", "Katsu, the Wanderer", "Kavdaen, Trader of Skins", "Kayo",
+    "Kayo, Armed and Dangerous", "Kayo, Berserker Runt", "Kayo, Strong-arm", "Kayo, Underhanded Cheat",
+    "Killjoy, the Crooked Blade", "Levia", "Levia, Shadowborn Abomination", "Lexi", "Lexi, Livewire",
+    "Lyath Goldmane", "Lyath Goldmane, Vile Savant", "Malice", "Malice, Domina of the Dead", "Marlynn",
+    "Marlynn, Treasure Hunter", "Maxx 'The Hype' Nitro", "Maxx Nitro", "Melody, Sing-along", "Min, Genius",
+    "Min, Half-Genius", "Min, Half-Mad", "Min, Mad", "Mortimer, Living Virus", "Nuu", "Nuu, Alluring Desire",
+    "Oldhim", "Oldhim, Grandfather of Eternity", "Olympia", "Olympia, Prized Fighter", "Oscilio",
+    "Oscilio, Constella Intelligence", "Oscilio, Forked Continuum", "Oscilio, Scion of the Third Age", "Pleiades",
+    "Pleiades, Superstar", "Prism", "Prism, Advent of Thrones", "Prism, Awakener of Sol",
+    "Prism, Sculptor of Arc Light", "Professor Teklovossen", "Puffin", "Puffin, Hightail", "Reya, the Unyielding",
+    "Rhinar", "Rhinar, Reckless Rampage", "Riptide", "Riptide, Lurker of the Deep", "Ruu'di, Gem Keeper",
+    "Scurv, Stowaway", "Ser Boltyn, Breaker of Dawn", "Shiyana, Diamond Gemini", "Squizzy & Floof",
+    "Taipanis, Dracai of Judgement", "Taylor", "Teklovossen", "Teklovossen, Esteemed Magnate", "Terra",
+    "The Librarian, Magister of History", "Theryon, Magister of Justice", "Tuffnut", "Tuffnut, Bumbling Hulkster",
+    "Uzuri", "Uzuri, Switchblade", "Valda Brightaxe", "Valda, Seismic Impact", "Verdance",
+    "Verdance, Thorn of the Rose", "Victor Goldmane", "Victor Goldmane, High and Mighty",
+    "Victor Goldmane, Match Fixer", "Viserai", "Viserai, Between Worlds", "Viserai, Rune Blood",
+    "Viserai, the Forsaken", "Viserai, Usurper", "Vyle", "Vyle, Catalyst of Collapse", "Vynnset",
+    "Vynnset, Iron Maiden", "Yoji, Royal Protector", "Yorick, Weaver of Tales", "Zane, Broadly Beloved", "Zen",
+    "Zen, Tamer of Purpose", "Zuul", "Zuul, Clubcaste", "Zyggy", "Zyggy Starlight", "α-01, First Cogwarden",
+    // END hero names
   ]);
 
   // ── Known Formats ─────────────────────────────────────────────
@@ -70,6 +63,8 @@
     "Clash",
     "Ultimate Pit Fight",
     "Living Legend",
+    "Golden Age",
+    "Commoner",
   ];
 
   // Aliases for format meta items that don't exactly match
@@ -98,6 +93,7 @@
 
   function guessEventType(text) {
     const lower = text.toLowerCase();
+    if (/super armory/i.test(lower)) return "Super Armory";
     if (/armory/i.test(lower)) return "Armory";
     if (/pre.?release/i.test(lower)) return "Pre-Release";
     if (/on demand/i.test(lower)) return "On Demand";
@@ -118,6 +114,7 @@
   function getEventTier(eventType) {
     switch (eventType) {
       case "Armory":
+      case "Super Armory":
       case "On Demand":
       case "Pre-Release":
         return "casual";
@@ -302,49 +299,33 @@
     return matches;
   }
 
-  // ── Hero Extraction from Decklists Section ────────────────────
+  // ── Hero Extraction from the Decklists ────────────────────────
 
-  function extractHeroFromDetails(detailsEl) {
-    // Look for "Decklists" heading
-    const headings = detailsEl.querySelectorAll("h5");
-    let decklistHeading = null;
-    for (const h of headings) {
-      if (h.textContent.trim() === "Decklists") {
-        decklistHeading = h;
-        break;
-      }
+  // Texts under the "Decklists" heading of an event's details
+  function decklistTexts(detailsEl) {
+    const texts = [];
+    const heading = [...detailsEl.querySelectorAll("h5")].find((h) => h.textContent.trim() === "Decklists");
+    for (let el = heading && heading.nextElementSibling; el; el = el.nextElementSibling) {
+      // Links, cells, spans, divs
+      for (const child of el.querySelectorAll("a, td, span, div, p")) texts.push(child.textContent.trim());
+      // The element's own text if it's a leaf
+      if (el.children.length <= 1) texts.push(el.textContent.trim());
     }
-    if (!decklistHeading) return "Unknown";
-
-    // Scan elements after the Decklists heading for known hero names
-    let el = decklistHeading.nextElementSibling;
-    while (el) {
-      // Check links, cells, spans, divs
-      for (const child of el.querySelectorAll("a, td, span, div, p")) {
-        const text = child.textContent.trim();
-        if (KNOWN_HEROES.has(text)) return text;
-      }
-      // Check the element's own text if it's a leaf
-      if (el.children.length <= 1) {
-        const text = el.textContent.trim();
-        if (KNOWN_HEROES.has(text)) return text;
-      }
-      el = el.nextElementSibling;
-    }
-
-    return "Unknown";
+    return texts;
   }
 
-  // ── Hero Extraction from Event Card (player page) ────────────
+  // Decklist links on an event card (player page)
+  function eventCardTexts(eventEl) {
+    return [...eventEl.querySelectorAll(".event__decklists a")].map((a) => a.textContent.trim());
+  }
 
-  function extractHeroFromEventCard(eventEl) {
-    const decklistsEl = eventEl.querySelector(".event__decklists");
-    if (!decklistsEl) return "Unknown";
-    for (const link of decklistsEl.querySelectorAll("a")) {
-      const text = link.textContent.trim();
-      if (KNOWN_HEROES.has(text)) return text;
-    }
-    return "Unknown";
+  // The hero played, or "Unknown" plus the texts themselves: the site always has
+  // the current hero list, so it can recognise a hero newer than this extension.
+  function findHero(texts) {
+    const hero = texts.find((t) => KNOWN_HEROES.has(t));
+    if (hero) return { hero };
+    const heroText = [...new Set(texts)].filter((t) => t.length >= 2 && t.length <= 60).slice(0, 12);
+    return heroText.length > 0 ? { hero: "Unknown", heroText } : { hero: "Unknown" };
   }
 
   // ── Fetch Report Page for In-Progress Events ────────────────
@@ -382,8 +363,6 @@
       const matches = parseMatchTable(details);
       if (matches.length === 0) return null;
 
-      const hero = extractHeroFromDetails(details);
-
       return {
         gemEventId,
         name: title,
@@ -393,7 +372,7 @@
         format: meta.format,
         rated: meta.rated,
         xpModifier: meta.xpModifier,
-        hero,
+        ...findHero(decklistTexts(details)),
         matches,
       };
     }
@@ -417,12 +396,6 @@
     const matches = parseMatchTable(reportDoc.body);
     if (matches.length === 0) return null;
 
-    // Extract hero: try event card decklists first, then report page
-    let hero = extractHeroFromEventCard(eventEl);
-    if (hero === "Unknown") {
-      hero = extractHeroFromDetails(reportDoc.body);
-    }
-
     return {
       gemEventId,
       name: title,
@@ -432,7 +405,8 @@
       format: meta.format,
       rated: meta.rated,
       xpModifier: meta.xpModifier,
-      hero,
+      // Event card decklists first, then the report page
+      ...findHero([...eventCardTexts(eventEl), ...decklistTexts(reportDoc.body)]),
       matches,
     };
   }
@@ -610,6 +584,7 @@
           format: event.format,
           rated: event.rated,
           hero: event.hero,
+          heroText: event.heroText,
           round: match.round,
           roundLabel: match.roundLabel,
           opponent: match.opponent,
