@@ -183,7 +183,8 @@ sequenceDiagram
 ## 8. Backups
 
 Firestore makes a weekly backup of the whole database by itself and keeps each one for four
-weeks. There is no code for it in this repo; the schedule belongs to the database:
+weeks. For the past seven days it can also go back to any minute (point-in-time recovery).
+There is no code for either in this repo; the settings belong to the database:
 
 ```bash
 firebase firestore:backups:schedules:list    # the schedule
@@ -197,6 +198,7 @@ A restore always goes into a **new** database, so nothing live is overwritten:
 
 ```bash
 firebase firestore:databases:restore --backup <name from the list> --database restored
+firebase firestore:databases:clone "(default)" restored --snapshot-time 2027-01-05T18:30:00Z
 ```
 
 Copy what is missing from there. Matches a player deleted by mistake don't need a backup: they
