@@ -24,6 +24,7 @@ import { readShardRows } from "@/lib/community-shards";
 import {
   MATCHUP_SNAPSHOT_VERSION,
   fromMatchupRow,
+  trustedMatchup,
   type MatchupManifest,
   type MatchupRow,
 } from "@/lib/matchup-snapshot-format";
@@ -130,7 +131,7 @@ async function queryMatchupDocs(months: string[]): Promise<HeroMatchupDoc[]> {
   // Firestore `in` supports up to 30 values; past that, fetch all and filter here
   const filtered = months.length > 0 && months.length <= 30;
   const snap = await getDocs(filtered ? query(col, where("month", "in", months)) : col);
-  const docs = snap.docs.map((d) => d.data() as HeroMatchupDoc);
+  const docs = snap.docs.map((d) => trustedMatchup(d.data() as HeroMatchupDoc));
   return months.length > 30 ? docs.filter((d) => months.includes(d.month)) : docs;
 }
 
@@ -154,7 +155,7 @@ async function readMatchupSnapshot(months: string[]): Promise<HeroMatchupDoc[] |
   const [live, ...shards] = await Promise.all([
     allTime
       ? getDocs(query(collection(db, "heroMatchups"), where("month", ">", through))).then((s) =>
-          s.docs.map((d) => d.data() as HeroMatchupDoc),
+          s.docs.map((d) => trustedMatchup(d.data() as HeroMatchupDoc)),
         )
       : missing.length > 0
         ? queryMatchupDocs(missing)

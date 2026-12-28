@@ -3,6 +3,28 @@
  * No imports, so the site and the server functions share these rules.
  */
 
+/** Every type an event can have, in the order menus show them */
+export const EVENT_TYPES = [
+  "Armory",
+  "Super Armory",
+  "Skirmish",
+  "ProQuest",
+  "Showdown",
+  "Battlegrounds",
+  "Road to Nationals",
+  "Battle Hardened",
+  "The Calling",
+  "Nationals",
+  "Path to Pro Tour",
+  "Pro Tour",
+  "Worlds",
+  "Pre-Release",
+  "On Demand",
+  "Practice",
+  "Championship",
+  "Other",
+] as const;
+
 /** Road to Nationals the way stores write it: "Roads to Nationals 2026", "ROAD TO
  *  THE NATIONALS", "Road 2 Nationals", "Road to Nats", "RtN2026", "Camino a Nacionales". */
 const ROAD_TO_NATIONALS = /\broad\w?\s*(?:to|2)\s*(?:\S+\s+){0,2}na[tci]|camino al? nacional|\brtn(?=\b|\d)/i;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HeroMatchupDoc } from "@/types";
 import { aggregateCommunityHeroMatchups } from "@/lib/hero-matchup-data";
-import { fromMatchupRow, toMatchupRows, type MatchupRow } from "@/lib/matchup-snapshot-format";
+import { fromMatchupRow, toMatchupRows, trustedMatchup, type MatchupRow } from "@/lib/matchup-snapshot-format";
 import { packShards } from "../netlify/functions/lib/pack-shards";
 
 const tally = (hero1Wins: number, hero2Wins: number, draws = 0) => ({
@@ -79,6 +79,28 @@ test("the matchup table is the same from the totals as from the months", () => {
     assert.deepEqual(fromTotals, aggregateCommunityHeroMatchups(docs, format, rated, eventType), label);
     assert.equal(fromTotals.length, pairs, label);
   }
+});
+
+test("a part that claims more than the whole doesn't count, a small miscount does", () => {
+  const huge = { ...tally(0, 0), hero1Wins: 9_000, total: 9_000 };
+  const stored = matchup("2026-11", 7, 5, {
+    byFormat: { "Classic Constructed": tally(8, 6), Blitz: huge, "Best Site": tally(1, 0), Draft: "x" as never },
+    byRated: { rated: huge, unrated: tally(7, 5), maybe: tally(1, 0) },
+    byEventType: { Armory: tally(7, 5), Skirmish: { ...tally(1, 0), draws: -5_000 }, Worlds: { ...tally(1, 0), total: "9" as never } },
+    byFormatEventType: { "Classic Constructed": { Armory: tally(7, 5), Party: tally(1, 0) }, Blitz: { Armory: huge } },
+  });
+  const read = trustedMatchup(stored);
+  assert.deepEqual(read.byFormat, { "Classic Constructed": tally(8, 6) });
+  assert.deepEqual(read.byRated, { unrated: tally(7, 5) });
+  assert.deepEqual(read.byEventType, { Armory: tally(7, 5) });
+  assert.deepEqual(read.byFormatEventType, { "Classic Constructed": { Armory: tally(7, 5) }, Blitz: {} });
+  assert.equal(read.total, 12);
+  assert.deepEqual(published([stored], "2026-11"), [{ ...read, updatedAt: "" }], "the daily totals and the live months agree");
+});
+
+test("a row too large for a shard is left out, the others are published", () => {
+  const small = { text: "a" };
+  assert.deepEqual(packShards([small, { text: "b".repeat(900_000) }, small]).flatMap((s) => JSON.parse(s)), [small, small]);
 });
 
 test("shards stay under Firestore's 1 MiB limit and lose nothing", () => {

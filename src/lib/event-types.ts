@@ -1,27 +1,9 @@
 import type { MatchRecord } from "@/types";
+import { EVENT_TYPES } from "./event-classification";
 import { MAJOR_EVENT_TYPES, refineEventType, guessEventTypeFromNotes } from "./stats";
 import { splitNotes } from "./match-notes";
 
-export const EVENT_TYPES = [
-  "Armory",
-  "Super Armory",
-  "Skirmish",
-  "ProQuest",
-  "Showdown",
-  "Battlegrounds",
-  "Road to Nationals",
-  "Battle Hardened",
-  "The Calling",
-  "Nationals",
-  "Path to Pro Tour",
-  "Pro Tour",
-  "Worlds",
-  "Pre-Release",
-  "On Demand",
-  "Practice",
-  "Championship",
-  "Other",
-] as const;
+export { EVENT_TYPES };
 
 export type EventType = (typeof EVENT_TYPES)[number];
 

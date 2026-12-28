@@ -8,7 +8,8 @@
 // <key> is a closed month ("2026-11") or "all": every month up to and
 // including `through`, added up. Later months are still filling and are read
 // from heroMatchups itself.
-import type { HeroMatchupDoc } from "@/types";
+import { GameFormat, type HeroMatchupDoc } from "../types/index";
+import { EVENT_TYPES } from "./event-classification";
 
 export const MATCHUP_SNAPSHOT_VERSION = 1;
 
@@ -27,6 +28,37 @@ export type MatchupRow = [hero1: string, hero2: string, tally: PackedTally, spli
 const SPLITS = ["byFormat", "byRated", "byEventType", "byFormatEventType"] as const;
 
 const isTally = (value: object): value is Tally => typeof (value as Tally).total === "number";
+
+const FORMATS: readonly string[] = Object.values(GameFormat);
+
+/** Mistakes in old counts made some parts larger than the whole, by four matches at most. */
+const MISCOUNT = 20;
+
+/**
+ * A stored doc without what can't be right. Browsers write these counters, and the
+ * security rules only follow the totals: a format or an event type counts as long as it
+ * exists and isn't larger than the whole.
+ */
+export function trustedMatchup(doc: HeroMatchupDoc): HeroMatchupDoc {
+  const most = (doc.total || 0) + MISCOUNT;
+  const fits = (n: unknown) => n === undefined || (typeof n === "number" && Math.abs(n) <= most);
+  const isPart = (value: unknown): value is Tally =>
+    !!value && isTally(value) && [value.hero1Wins, value.hero2Wins, value.draws, value.total].every(fits);
+  const partsOf = (map: Record<string, unknown> | undefined, names: readonly string[]) =>
+    map && (Object.fromEntries(names.filter((n) => isPart(map[n])).map((n) => [n, map[n]])) as Record<string, Tally>);
+  const { byFormat, byRated, byEventType, byFormatEventType } = doc;
+  return {
+    ...doc,
+    ...(byFormat && { byFormat: partsOf(byFormat, FORMATS) }),
+    ...(byRated && { byRated: partsOf(byRated, ["rated", "unrated"]) }),
+    ...(byEventType && { byEventType: partsOf(byEventType, EVENT_TYPES) }),
+    ...(byFormatEventType && {
+      byFormatEventType: Object.fromEntries(
+        FORMATS.filter((f) => byFormatEventType[f]).map((f) => [f, partsOf(byFormatEventType[f], EVENT_TYPES)!]),
+      ),
+    }),
+  };
+}
 
 function pack(value: object): PackedTally | Packed {
   if (isTally(value)) return [value.hero1Wins || 0, value.hero2Wins || 0, value.draws || 0, value.total];
@@ -55,7 +87,8 @@ function add(into: Packed, from: Packed): void {
 /** One row per hero pair, added up over all the given months. */
 export function toMatchupRows(docs: readonly HeroMatchupDoc[]): MatchupRow[] {
   const pairs = new Map<string, Packed>();
-  for (const doc of docs) {
+  for (const stored of docs) {
+    const doc = trustedMatchup(stored);
     if (!doc.hero1 || !doc.hero2) continue;
     const key = JSON.stringify([doc.hero1, doc.hero2]);
     // Round trip: add() writes into the first month's object.
