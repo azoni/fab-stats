@@ -912,7 +912,7 @@ function LeaderboardPageInner() {
         title={(
           <span className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span>Community leaderboards</span>
-            <span className="text-xs font-bold uppercase tracking-[0.12em] text-fab-muted">{ranked.length} ranked</span>
+            {ranked.length > 0 && <span className="text-xs font-bold uppercase tracking-[0.12em] text-fab-muted">{ranked.length} ranked</span>}
           </span>
         )}
         icon={<TrophyIcon className="h-4 w-4 text-fab-gold" />}
@@ -1204,10 +1204,10 @@ function LeaderboardPageInner() {
                     </div>
 
                     {/* Name */}
-                    <p className={`font-semibold text-fab-text truncate w-full flex items-center gap-1 ${isCenter ? "text-sm" : "text-xs"}`}>
+                    <p className={`font-semibold text-fab-text w-full flex items-center justify-center gap-1 ${isCenter ? "text-sm" : "text-xs"}`}>
                       {entry.teamName && <TeamBadge teamName={entry.teamName} teamIconUrl={entry.teamIconUrl} size="xs" isPrivate={entry.teamVisibility === "private"} isSiteAdmin={isAdmin} />}
                       {entry.leagueName && <LeagueBadge leagueName={entry.leagueName} leagueSlug={entry.leagueSlug} iconUrl={entry.leagueIconUrl} size="xs" />}
-                      {entry.displayName}
+                      <span className="min-w-0 truncate">{entry.displayName}</span>
                       <HeroShieldBadge pct={entry.heroCompletionPct ?? 0} />
                     </p>
                     <p className="text-[10px] text-fab-dim truncate w-full">

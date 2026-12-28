@@ -2,6 +2,7 @@ import type { MatchRecord } from "@/types";
 import { MatchResult, GameFormat } from "@/types";
 import { findHeroByText, resolveHeroName } from "@/lib/heroes";
 import { expandEventName } from "@/lib/event-name";
+import { localDateStr } from "@/lib/rolling-windows";
 
 export interface PasteImportEvent {
   eventName: string;
@@ -539,7 +540,7 @@ export function parseExtensionJson(json: string): PasteImportResult {
 
   for (const entry of raw) {
     const eventName = expandEventName(entry.event || "Unknown Event");
-    const eventDate = entry.date || new Date().toISOString().split("T")[0];
+    const eventDate = entry.date || localDateStr(0);
 
     // Use gemEventId as grouping key when available (more reliable), otherwise name+date
     const groupKey = entry.gemEventId

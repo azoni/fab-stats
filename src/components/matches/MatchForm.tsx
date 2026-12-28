@@ -6,6 +6,7 @@ import { useMatches } from "@/hooks/useMatches";
 import { normalizeOpponentName } from "@/lib/stats";
 import { MatchResult, GameFormat } from "@/types";
 import { EVENT_TYPES } from "@/lib/event-types";
+import { localDateStr } from "@/lib/rolling-windows";
 import { toast } from "sonner";
 
 export function MatchForm() {
@@ -19,7 +20,7 @@ export function MatchForm() {
   const [format, setFormat] = useState<GameFormat>(GameFormat.Blitz);
   const [eventType, setEventType] = useState("Practice");
   const [goingFirst, setGoingFirst] = useState<boolean | undefined>(undefined);
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(localDateStr(0));
   const [matchNotes, setMatchNotes] = useState("");
   const [error, setError] = useState("");
 

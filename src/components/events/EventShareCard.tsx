@@ -4,6 +4,7 @@ import { MatchResult, type EventStats } from "@/types";
 import { logActivity } from "@/lib/activity-log";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 import { getHeroByName } from "@/lib/heroes";
+import { localDate } from "@/lib/constants";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { FINISH_THEMES, type FinishTheme } from "@/components/profile/BestFinishCard";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
@@ -25,7 +26,7 @@ interface EventShareData {
 }
 
 function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = localDate(dateStr);
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
@@ -121,11 +122,11 @@ export function EventShareCardInner({ data, theme }: { data: EventShareData; the
         {/* Record */}
         <div className="text-center mb-3">
           <div className="inline-flex items-center gap-3">
-            <span style={{ color: isPositive ? "#4ade80" : "#f87171" }} className="text-4xl font-black">
+            <span style={{ color: "#4ade80" }} className="text-4xl font-black">
               {event.wins}
             </span>
             <span style={{ color: t.dim }} className="text-2xl font-light">-</span>
-            <span style={{ color: isPositive ? "#f87171" : "#4ade80" }} className="text-4xl font-black">
+            <span style={{ color: "#f87171" }} className="text-4xl font-black">
               {event.losses}
             </span>
             {event.draws > 0 && (

@@ -40,6 +40,10 @@ const BackgroundChooser = dynamic(() => import("@/components/profile/BackgroundC
 const TournamentShareModal = dynamic(() => import("@/components/tournament-stats/TournamentShareCard").then(m => ({ default: m.TournamentShareModal })), { ssr: false });
 const TrendsShareModal = dynamic(() => import("@/components/trends/TrendsShareCard").then(m => ({ default: m.TrendsShareModal })), { ssr: false });
 
+// The finish ornament along the bottom of the profile card is 10 to 32 px tall,
+// depending on the best placement, and would cover the buttons there.
+const UNDERLINE_ROOM = ["", "", "pb-5", "pb-7", "pb-9"];
+
 export default function Dashboard() {
   const router = useRouter();
   const { matches, isLoaded, error: matchesError, refreshMatches } = useMatches();
@@ -320,7 +324,7 @@ export default function Dashboard() {
                   )}
                 </div>
               </div>
-              <div className="p-3">
+              <div className={`p-3 ${UNDERLINE_ROOM[underlineConfig?.placement ?? 0]}`}>
                 <div className="flex items-center gap-3">
                   {profile ? (
                     <div className="relative shrink-0">

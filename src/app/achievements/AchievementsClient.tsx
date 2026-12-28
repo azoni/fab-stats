@@ -361,7 +361,7 @@ export function AchievementsClient() {
               </span>
             </div>
             <h1 className="text-lg font-black leading-tight text-fab-text sm:text-3xl">
-              {isAuthed
+              {isAuthed && isLoaded
                 ? `${earnedCount} of ${totalCount} unlocked`
                 : `${totalCount} achievements to chase`}
             </h1>
@@ -384,7 +384,7 @@ export function AchievementsClient() {
               <div className="mt-3 sm:mt-5">
                 <div className="flex items-center justify-between text-xs text-fab-muted mb-1.5">
                   <span className="font-bold tracking-wider uppercase text-[10px] text-fab-dim">Overall</span>
-                  <span className="font-bold tabular-nums text-fab-text">{completionPct}%</span>
+                  <span className="font-bold tabular-nums text-fab-text">{isLoaded ? `${completionPct}%` : "…"}</span>
                 </div>
                 <div className="h-2 rounded-full bg-fab-bg overflow-hidden">
                   <div
@@ -404,7 +404,7 @@ export function AchievementsClient() {
               return (
                 <div key={rarity} className={`rounded-lg border ${colors.border} ${colors.bg} px-1.5 py-2 text-center sm:px-2 sm:py-2.5`}>
                   <p className={`text-sm font-black tabular-nums sm:text-lg ${colors.text}`}>
-                    {isAuthed ? earned : total}
+                    {!isAuthed ? total : isLoaded ? earned : "–"}
                     {isAuthed && <span className="text-fab-dim font-bold text-[10px] sm:text-xs">/{total}</span>}
                   </p>
                   <p className={`mt-0.5 truncate text-[8px] font-bold uppercase tracking-normal sm:text-[9px] sm:tracking-wider ${colors.text}`}>
