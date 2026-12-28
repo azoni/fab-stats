@@ -168,3 +168,27 @@ sequenceDiagram
     B->>FS: if owner/admin, load private matches
     B->>B: compute stats in useMemo, render
 ```
+
+---
+
+## 8. Backups
+
+Firestore makes a weekly backup of the whole database by itself and keeps each one for four
+weeks. There is no code for it in this repo; the schedule belongs to the database:
+
+```bash
+firebase firestore:backups:schedules:list    # the schedule
+firebase firestore:backups:list              # the backups that exist
+```
+
+It bills storage only. (An export job used to do this from a Netlify function. It never had the
+permission to export, and an export also bills a read for every document.)
+
+A restore always goes into a **new** database, so nothing live is overwritten:
+
+```bash
+firebase firestore:databases:restore --backup <name from the list> --database restored
+```
+
+Copy what is missing from there. Matches a player deleted by mistake don't need a backup: they
+stay in the recycle bin in Settings for 30 days.
