@@ -7,4 +7,4 @@ Disallow: /notifications
 Disallow: /inbox
 Disallow: /matches/new
 
-Sitemap: https://fabstats.net/sitemap.xml
+Sitemap: https://www.fabstats.net/sitemap.xml

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Blade Dash — FaB Stats",
+  title: "Blade Dash",
   description: "Unscramble 8 ninja-themed words as fast as you can. A daily FaB puzzle.",
 };
 

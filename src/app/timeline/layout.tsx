@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "FaB Timeline \u2014 FaB Stats",
+  title: "FaB Timeline",
   description: "Place Flesh and Blood events in chronological order.",
 };
 

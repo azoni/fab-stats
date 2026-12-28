@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import StoresHub from "./StoresHub";
 
 export const metadata: Metadata = {
-  title: "Stores | FaB Stats",
+  title: "Stores",
   description:
     "Browse all Flesh and Blood game stores tracked by FaB Stats players. Stores appear automatically from imported match venues.",
 };

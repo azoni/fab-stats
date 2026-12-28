@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Hero Guesser — FaB Stats",
+  title: "Hero Guesser",
   description: "Guess the Flesh and Blood hero in 6 tries. Daily puzzle with class, talent, and stat clues.",
 };
 

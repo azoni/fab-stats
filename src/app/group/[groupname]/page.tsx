@@ -6,7 +6,10 @@ export async function generateStaticParams() {
 }
 
 export const metadata: Metadata = {
-  title: "Group Profile | FaB Stats",
+  // Whether search engines should list people's own pages is a separate decision;
+  // until then these keep pointing at the home page.
+  alternates: { canonical: "https://www.fabstats.net" },
+  title: "Group Profile",
   description:
     "View this group's combined stats and member roster on FaB Stats.",
   openGraph: {

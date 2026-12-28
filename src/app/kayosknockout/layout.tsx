@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Kayo's Knockout — FaB Stats",
+  title: "Kayo's Knockout",
   description: "Yahtzee-style daily dice game! Roll combos to knock out Kayo in 3 rounds.",
 };
 
