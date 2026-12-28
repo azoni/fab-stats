@@ -21,8 +21,9 @@ import {
   type User,
   type ActionCodeSettings,
 } from "firebase/auth";
+import { toast } from "sonner";
 import { auth } from "@/lib/firebase";
-import { getProfile, importMatchesFirestore } from "@/lib/firestore-storage";
+import { getProfile, importMatchesFirestore, waitForProfile } from "@/lib/firestore-storage";
 import { checkIsAdmin } from "@/lib/admin-check";
 import { setActivityUsername } from "@/lib/activity-log";
 import { getAllMatches, clearAllData } from "@/lib/storage";
@@ -54,19 +55,12 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-/** The player's profile, or null if there is none yet. Tries until there is an answer:
- *  a failed read must not pass for "no profile", which sends the player to set one up. */
-async function readProfile(uid: string): Promise<UserProfile | null> {
-  for (let wait = 1000; ; wait = Math.min(wait * 2, 30_000)) {
-    try {
-      return await getProfile(uid);
-    } catch (err) {
-      if (auth.currentUser?.uid !== uid) return null;
-      console.error("Couldn't read the profile, trying again:", err);
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
-  }
-}
+/** Stays on screen until the profile is there. */
+const showProfileTrouble = () =>
+  void toast.error("Your profile can't be loaded. Check your connection, we keep trying.", {
+    id: "profile-trouble",
+    duration: Infinity,
+  });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -96,6 +90,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (u) => {
       setUser(u);
+      // From here on "no profile" means "not read yet", also while guest data is moved
+      if (u) setProfileLoading(true);
 
       // Migrate guest data to Firestore when user signs in. This must NEVER throw
       // out of the auth callback: a failed import used to reject before the
@@ -133,15 +129,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfileLoading(false);
         setLoading(false);
         setActivityUsername(null);
+        toast.dismiss("profile-trouble");
         return;
       }
 
       // Run profile fetch + admin check concurrently (no extra render cycle)
-      setProfileLoading(true);
       const [p, admin] = await Promise.all([
-        readProfile(u.uid),
+        waitForProfile(u.uid, showProfileTrouble),
         u.email ? checkIsAdmin(u.email).catch(() => false) : false,
       ]);
+      toast.dismiss("profile-trouble");
       if (auth.currentUser?.uid !== u.uid) return; // signed out or switched while waiting
 
       setProfile(p);

@@ -18,7 +18,7 @@ import {
   deleteField,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { logActivity } from "./activity-log";
 import { logToEcosystem } from "./mcp-webhook";
 import { sanitizeVenueForWrite } from "./venue-normalize";
@@ -144,6 +144,21 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
   const snap = await getDoc(doc(db, "users", userId, "profile", "main"));
   if (!snap.exists()) return null;
   return snap.data() as UserProfile;
+}
+
+/** The signed-in player's profile, or null if there is none yet. Tries until there is an
+ *  answer: a failed read must not pass for "no profile", which sends the player to set one up. */
+export async function waitForProfile(userId: string, onTrouble?: () => void): Promise<UserProfile | null> {
+  for (let wait = 1000; ; wait = Math.min(wait * 2, 10_000)) {
+    try {
+      return await getProfile(userId);
+    } catch (err) {
+      if (auth.currentUser?.uid !== userId) return null; // signed out or switched while waiting
+      console.error("Couldn't read the profile, trying again:", err);
+      onTrouble?.();
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 export function subscribeToProfile(

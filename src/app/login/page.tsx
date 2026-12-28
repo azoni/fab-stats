@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { consumeReturnTo } from "@/lib/return-to";
 import { auth } from "@/lib/firebase";
-import { getProfile } from "@/lib/firestore-storage";
+import { waitForProfile } from "@/lib/firestore-storage";
 
 const ERROR_MAP: Record<string, string> = {
   "auth/invalid-email": "Invalid email address.",
@@ -74,7 +74,8 @@ export default function LoginPage() {
    */
   async function routeAfterAuth(knownNewAccount: boolean) {
     const uid = auth.currentUser?.uid;
-    const prof = knownNewAccount || !uid ? null : await getProfile(uid).catch(() => null);
+    const prof = knownNewAccount || !uid ? null : await waitForProfile(uid);
+    if (auth.currentUser?.uid !== uid) return; // signed out again while waiting
     if (!prof) {
       router.push("/setup");
       return;

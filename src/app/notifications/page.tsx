@@ -265,7 +265,7 @@ export default function NotificationsPage() {
 
     Promise.all(
       missing.map(async (uid) => {
-        const p = await getProfile(uid);
+        const p = await getProfile(uid).catch(() => null); // refused for private players
         return { uid, username: p?.username };
       })
     ).then((results) => {
