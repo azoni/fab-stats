@@ -47,7 +47,7 @@ const changelog: Entry[] = [
       { type: "fixed", text: "The daily games no longer bring back the last puzzles of December in the first days of January." },
       { type: "fixed", text: "Timeline and Trivia got their facts checked. Timeline now runs up to December 2026, and two events from the same day fit in either order." },
       { type: "improved", text: "Connections has 81 new puzzles built from the card data, so every word belongs to one group only. Crossword clues about cards now name real cards with the right class." },
-      { type: "fixed", text: "The newest heroes have their pictures in Matchup Mania, Hero Guesser, and FaBdoku." },
+      { type: "fixed", text: "The newest heroes have their pictures in Matchup Mania and Hero Guesser." },
       { type: "improved", text: "Docs describe the site as it is today: how win rate is counted, every way to import, leagues, stores, tier lists, daily games, and the Discord bot." },
       { type: "new", text: "Mastery Pack: Assassin and Armory Deck: Dr. Mortimer cards are in card search and the Tier List Maker, along with the Outbreak cards and heroes revealed so far." },
       { type: "improved", text: "Arakni, Marionette; Cindra, Dracai of Retribution; Dash I/O; Fai, Rising Rebellion; Kassai of the Golden Sand; and Oscilio, Constella Intelligence now count as Living Legends." },
