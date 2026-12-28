@@ -16,6 +16,7 @@ import {
   AccentTopBar,
   InnerVignette,
 } from "@/components/share/CardOrnaments";
+import { CardPreview } from "@/components/share/CardPreview";
 import { copyCardImage, downloadCardImage, type ShareResult } from "@/lib/share-image";
 import { logActivity } from "@/lib/activity-log";
 
@@ -188,14 +189,14 @@ export function AvatarShareModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Share your avatar card"
     >
       <div
-        className="w-full max-w-sm rounded-2xl border border-fab-border bg-fab-surface p-4"
+        className="w-full max-w-md rounded-2xl border border-fab-border bg-fab-surface p-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -207,11 +208,9 @@ export function AvatarShareModal({
           </button>
         </div>
 
-        <div className="grid place-items-center">
-          <div ref={cardRef}>
-            <ProfileAvatarShareCard profile={profile} stats={stats} cosmeticsCount={cosmeticsCount} />
-          </div>
-        </div>
+        <CardPreview ref={cardRef}>
+          <ProfileAvatarShareCard profile={profile} stats={stats} cosmeticsCount={cosmeticsCount} />
+        </CardPreview>
 
         <div className="mt-4 flex items-center gap-2">
           <button

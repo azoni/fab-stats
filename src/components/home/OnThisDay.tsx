@@ -5,6 +5,7 @@ import { localDate } from "@/lib/constants";
 import { getRoundNumber } from "@/lib/stats";
 import { CARD_THEMES } from "@/components/opponents/RivalryCard";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
+import { CardPreview } from "@/components/share/CardPreview";
 import { logActivity } from "@/lib/activity-log";
 import { buildOptimizedImageUrl } from "@/lib/profile-backgrounds";
 import { OnThisDayCard, type OnThisDayData } from "./OnThisDayCard";
@@ -493,10 +494,10 @@ function OnThisDayShareModal({
         </div>
 
         {/* Card preview */}
-        <div className="p-4 flex justify-center overflow-x-auto">
-          <div ref={cardRef}>
+        <div className="p-4">
+          <CardPreview ref={cardRef}>
             <OnThisDayCard data={data} theme={selectedTheme} hideOpponents={hideOpponents} />
-          </div>
+          </CardPreview>
         </div>
 
         {/* Theme picker */}

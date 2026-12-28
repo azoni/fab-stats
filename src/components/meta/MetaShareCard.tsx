@@ -6,6 +6,7 @@ import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 import { logActivity } from "@/lib/activity-log";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
 import { CornerFiligree, OrnamentalDivider, CardBackgroundPattern, AccentTopBar, InnerVignette } from "@/components/share/CardOrnaments";
+import { CardPreview } from "@/components/share/CardPreview";
 
 // ── Donut chart colors — distinct, vibrant palette for hero segments ──
 
@@ -263,10 +264,10 @@ export function MetaShareModal({ heroes, title, subtitle, onClose }: MetaShareMo
         </div>
 
         {/* Card preview */}
-        <div className="px-4 pt-3 pb-2 sm:p-4 flex justify-center overflow-x-auto">
-          <div ref={cardRef}>
+        <div className="px-4 pt-3 pb-2 sm:p-4">
+          <CardPreview ref={cardRef}>
             <MetaShareCard heroes={heroes} title={title} subtitle={subtitle} theme={selectedTheme} />
-          </div>
+          </CardPreview>
         </div>
 
         {/* Theme picker */}
