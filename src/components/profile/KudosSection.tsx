@@ -136,8 +136,8 @@ export function KudosSection({
         logActivity("kudos_given", kudosType);
 
         if (!isAdmin) {
-          const remaining = getRemainingKudos();
-          setHint(`${remaining} kudos left today`);
+          // The one just given is counted once it's saved
+          setHint(`${Math.max(0, getRemainingKudos() - 1)} kudos left today`);
           setTimeout(() => setHint(null), 2000);
         }
       }
