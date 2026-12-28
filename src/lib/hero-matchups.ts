@@ -12,7 +12,7 @@ import {
 import { db } from "@/lib/firebase";
 import { MatchResult, type MatchRecord, type HeroMatchupDoc } from "@/types";
 import { getHeroByName, resolveHeroName } from "@/lib/heroes";
-import { getEventType } from "@/lib/stats";
+import { getEventType, isRatedMatch } from "@/lib/stats";
 import {
   aggregateCommunityHeroMatchups,
   type CommunityMatchupCell,
@@ -171,7 +171,7 @@ export async function updateCommunityHeroMatchups(
     addTally(formatEventGroup, m.result, isHero1);
 
     // Rated breakdown
-    const ratedKey = m.rated ? "rated" : "unrated";
+    const ratedKey = isRatedMatch(m) ? "rated" : "unrated";
     let ratedGroup = group.byRated.get(ratedKey);
     if (!ratedGroup) {
       ratedGroup = { hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0 };

@@ -1,6 +1,6 @@
 import type { MatchRecord, HeroMastery } from "@/types";
 import { MatchResult } from "@/types";
-import { computeHeroStats, computeOverallStats, computeStreaks } from "./stats";
+import { byTimePlayed, computeHeroStats, computeOverallStats, computeStreaks } from "./stats";
 import { computeHeroMastery } from "./mastery";
 
 export interface SessionRecap {
@@ -74,16 +74,7 @@ export function computeSessionRecap(
   const winRate = total > 0 ? (wins / total) * 100 : 0;
 
   // Best win streak within session
-  let bestStreak = 0;
-  let current = 0;
-  for (const m of sessionMatches) {
-    if (m.result === MatchResult.Win) {
-      current++;
-      bestStreak = Math.max(bestStreak, current);
-    } else {
-      current = 0;
-    }
-  }
+  const bestStreak = computeStreaks([...sessionMatches].sort(byTimePlayed)).longestWinStreak;
 
   // Hero insights
   const beforeHeroStats = computeHeroStats(beforeMatches);
@@ -187,9 +178,7 @@ export function computeSessionRecap(
 
   // Overall stats after
   const afterOverall = computeOverallStats(afterMatches);
-  const afterStreaks = computeStreaks(
-    [...afterMatches].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-  );
+  const afterStreaks = computeStreaks([...afterMatches].sort(byTimePlayed));
 
   return {
     sessionMatches,

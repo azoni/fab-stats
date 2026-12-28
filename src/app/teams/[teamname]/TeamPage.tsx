@@ -18,7 +18,7 @@ import type { Team, TeamMember, LeaderboardEntry, EventStats, UserProfile } from
 import type { PlayoffFinish } from "@/lib/stats";
 import { DashboardFilters } from "@/components/home/DashboardFilters";
 import { getEventType } from "@/lib/stats";
-import { getEventTier } from "@/lib/events";
+import { matchesTierFilter } from "@/lib/events";
 import type { MatchRecord } from "@/types";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -213,9 +213,7 @@ export default function TeamPage() {
     for (const [uid, matches] of allMatches) {
       result.set(uid, matches.filter((m) => {
         if (filterFormat !== "all" && m.format !== filterFormat) return false;
-        if (filterTier === "rated" && m.rated !== true) return false;
-        if (filterTier === "unrated" && m.rated === true) return false;
-        if (filterTier !== "all" && filterTier !== "rated" && filterTier !== "unrated" && getEventTier(getEventType(m)) !== Number(filterTier)) return false;
+        if (!matchesTierFilter(m, filterTier)) return false;
         if (filterEventType !== "all" && getEventType(m) !== filterEventType) return false;
         if (filterHero !== "all" && m.heroPlayed !== filterHero) return false;
         return true;

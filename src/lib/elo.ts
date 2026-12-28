@@ -1,6 +1,6 @@
 import type { MatchRecord } from "@/types";
 import { MatchResult } from "@/types";
-import { getEventType } from "./stats";
+import { byTimePlayed, getEventType, isRatedMatch } from "./stats";
 import { isMajorEventType } from "./event-types";
 
 const DEFAULT_RATING = 1200;
@@ -20,10 +20,8 @@ function getKFactor(matchCount: number): number {
  * Major rated events weight more heavily.
  */
 function getEventWeight(match: MatchRecord): number {
-  const isMajor = isMajorEventType(getEventType(match));
-  if (isMajor && match.rated) return 1.5;
-  if (match.rated) return 1.2;
-  return 1.0;
+  if (!isRatedMatch(match)) return 1.0;
+  return isMajorEventType(getEventType(match)) ? 1.5 : 1.2;
 }
 
 /**
@@ -38,7 +36,7 @@ export function computeEloRating(matches: MatchRecord[]): number {
   // Sort chronologically
   const sorted = [...matches]
     .filter((m) => m.result !== MatchResult.Bye)
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    .sort(byTimePlayed);
 
   if (sorted.length === 0) return DEFAULT_RATING;
 
@@ -81,7 +79,7 @@ export interface EloHistoryPoint {
 export function computeEloHistory(matches: MatchRecord[]): EloHistoryPoint[] {
   const sorted = [...matches]
     .filter((m) => m.result !== MatchResult.Bye)
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    .sort(byTimePlayed);
 
   const points: EloHistoryPoint[] = [];
   let rating = DEFAULT_RATING;

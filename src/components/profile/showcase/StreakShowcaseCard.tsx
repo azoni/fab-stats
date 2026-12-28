@@ -1,6 +1,7 @@
 "use client";
 import type { MatchRecord, OverallStats } from "@/types";
 import { MatchResult } from "@/types";
+import { byTimePlayed } from "@/lib/stats";
 
 interface StreakShowcaseCardProps {
   overall: OverallStats;
@@ -11,9 +12,8 @@ export function StreakShowcaseCard({ overall, matches }: StreakShowcaseCardProps
   const { streaks } = overall;
   const last10 = [...matches]
     .filter((m) => m.result !== MatchResult.Bye)
-    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-    .slice(0, 10)
-    .reverse();
+    .sort(byTimePlayed)
+    .slice(-10);
 
   const current = streaks.currentStreak;
   const isHot = current && current.type === MatchResult.Win && current.count >= 3;

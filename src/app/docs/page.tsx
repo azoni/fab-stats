@@ -587,12 +587,17 @@ export default function DocsPage() {
                 <span className="font-medium text-fab-text">Event type classification</span> — Event types
                 are refined from the event name using pattern matching. Common abbreviations are recognized
                 (BH for Battle Hardened, PQ for ProQuest, RTN for Road to Nationals). If the event name
-                contains a known type, it overrides the default GEM classification.
+                contains a known type, it overrides the default GEM classification. Side events at a
+                Calling, Nationals, or another major stay On Demand, as GEM files them, so they don&apos;t
+                mix with results from the main event.
               </p>
               <p>
-                <span className="font-medium text-fab-text">Rated events</span> — Some events are flagged
-                as &quot;rated&quot; based on GEM data. Rated match stats are tracked separately and have
-                their own leaderboard tab with a minimum of 5 rated matches to appear.
+                <span className="font-medium text-fab-text">Rated events</span> — GEM marked events as
+                &quot;rated&quot; until it retired ELO in September 2026, then took the mark off past
+                events too. For matches imported since then, ProQuest, Showdown, Road to Nationals,
+                Battlegrounds, Battle Hardened, The Calling, Nationals, Pro Tour, and Worlds count as
+                rated. Rated match stats are tracked separately and have their own leaderboard tab with a
+                minimum of 5 rated matches to appear.
               </p>
             </div>
           </section>

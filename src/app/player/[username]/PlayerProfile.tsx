@@ -20,7 +20,7 @@ import { EmblemPicker } from "@/components/profile/EmblemPicker";
 import { BadgeStripPicker } from "@/components/profile/BadgeStripPicker";
 import { updateLeaderboardEntry, findUserIdByStaleUsername } from "@/lib/leaderboard";
 import { computeOverallStats, computeHeroStats, computeEventStats, computeOpponentStats, computeBestFinish, computePlayoffFinishes, computeMinorEventFinishes, getEventType, getRoundNumber } from "@/lib/stats";
-import { getEventTier, TIER_LABELS } from "@/lib/events";
+import { matchesTierFilter, TIER_LABELS } from "@/lib/events";
 import { DashboardFilters } from "@/components/home/DashboardFilters";
 import { evaluateAchievements, getAchievementProgress } from "@/lib/achievements";
 import { getUserBadgeIds } from "@/lib/badge-service";
@@ -198,9 +198,7 @@ export default function PlayerProfile() {
   const fm = useMemo(() => {
     return loadedMatches.filter((m) => {
       if (filterFormat !== "all" && m.format !== filterFormat) return false;
-      if (filterTier === "rated" && m.rated !== true) return false;
-      if (filterTier === "unrated" && m.rated === true) return false;
-      if (filterTier !== "all" && filterTier !== "rated" && filterTier !== "unrated" && getEventTier(getEventType(m)) !== Number(filterTier)) return false;
+      if (!matchesTierFilter(m, filterTier)) return false;
       if (filterEventType !== "all" && getEventType(m) !== filterEventType) return false;
       if (filterHero !== "all" && m.heroPlayed !== filterHero) return false;
       return true;

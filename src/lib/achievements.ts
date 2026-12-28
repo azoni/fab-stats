@@ -1,6 +1,6 @@
 import type { MatchRecord, HeroStats, OverallStats, OpponentStats, Achievement } from "@/types";
 import { MatchResult, GameFormat } from "@/types";
-import { computeEventStats, computePlayoffFinishes, getEventType, type PlayoffFinish } from "@/lib/stats";
+import { computeEventStats, computePlayoffFinishes, getAttendedEventType, isRatedMatch, type PlayoffFinish } from "@/lib/stats";
 import type { FaBdokuStats } from "@/lib/fabdoku/types";
 import type { HeroGuesserStats } from "@/lib/heroguesser/types";
 import type { MatchupManiaStats } from "@/lib/matchupmania/types";
@@ -38,6 +38,7 @@ interface DerivedCache {
   finishes?: PlayoffFinish[];
   eventTypeStats?: Map<string, { count: number; wins: number; distinct: Set<string> }>;
   coreEarned?: number;
+  ratedCount?: number;
 }
 
 interface CheckContext extends ExtraGameStats {
@@ -74,7 +75,7 @@ function eventTypeStats(ctx: CheckContext, type: string): { count: number; wins:
   if (!d.eventTypeStats) {
     const map = new Map<string, { count: number; wins: number; distinct: Set<string> }>();
     for (const m of ctx.matches) {
-      const t = getEventType(m);
+      const t = getAttendedEventType(m);
       let rec = map.get(t);
       if (!rec) {
         rec = { count: 0, wins: 0, distinct: new Set<string>() };
@@ -87,6 +88,12 @@ function eventTypeStats(ctx: CheckContext, type: string): { count: number; wins:
     d.eventTypeStats = map;
   }
   return d.eventTypeStats.get(type);
+}
+
+function ratedCount(ctx: CheckContext): number {
+  const d = derived(ctx);
+  d.ratedCount ??= ctx.matches.filter(isRatedMatch).length;
+  return d.ratedCount;
 }
 
 interface AchievementProgress {
@@ -1849,8 +1856,8 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     rarity: "uncommon",
     group: "rated",
     tier: 1,
-    check: (ctx) => ctx.matches.filter((m) => m.rated).length >= 10,
-    progress: (ctx) => ({ current: ctx.matches.filter((m) => m.rated).length, target: 10 }),
+    check: (ctx) => ratedCount(ctx) >= 10,
+    progress: (ctx) => ({ current: ratedCount(ctx), target: 10 }),
   },
   {
     id: "rated_50",
@@ -1861,8 +1868,8 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     rarity: "rare",
     group: "rated",
     tier: 2,
-    check: (ctx) => ctx.matches.filter((m) => m.rated).length >= 50,
-    progress: (ctx) => ({ current: ctx.matches.filter((m) => m.rated).length, target: 50 }),
+    check: (ctx) => ratedCount(ctx) >= 50,
+    progress: (ctx) => ({ current: ratedCount(ctx), target: 50 }),
   },
   {
     id: "rated_100",
@@ -1873,8 +1880,8 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     rarity: "epic",
     group: "rated",
     tier: 3,
-    check: (ctx) => ctx.matches.filter((m) => m.rated).length >= 100,
-    progress: (ctx) => ({ current: ctx.matches.filter((m) => m.rated).length, target: 100 }),
+    check: (ctx) => ratedCount(ctx) >= 100,
+    progress: (ctx) => ({ current: ratedCount(ctx), target: 100 }),
   },
   {
     id: "rated_250",
@@ -1885,8 +1892,8 @@ const CORE_ACHIEVEMENTS: AchievementDef[] = [
     rarity: "legendary",
     group: "rated",
     tier: 4,
-    check: (ctx) => ctx.matches.filter((m) => m.rated).length >= 250,
-    progress: (ctx) => ({ current: ctx.matches.filter((m) => m.rated).length, target: 250 }),
+    check: (ctx) => ratedCount(ctx) >= 250,
+    progress: (ctx) => ({ current: ratedCount(ctx), target: 250 }),
   },
   {
     id: "win_rate_60",
