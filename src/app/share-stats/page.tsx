@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { computeOverallStats, computeHeroStats, computeEventStats } from "@/lib/stats";
 import { computeEloRating, getEloTier } from "@/lib/elo";
 import { getHeroByName } from "@/lib/heroes";
+import { localDate } from "@/lib/constants";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { MatchResult } from "@/types";
 import { WinRateRing } from "@/components/charts/WinRateRing";
@@ -28,7 +29,7 @@ export default function ShareStatsPage() {
   // Weakest matchups (bottom 3 opponent heroes by win rate, min 3 matches)
   const weakestMatchups = useMemo(() => {
     const allMatchups = heroStats.flatMap((h) =>
-      h.matchups.filter((m) => m.totalMatches >= 3).map((m) => ({
+      h.matchups.filter((m) => m.totalMatches >= 3 && m.opponentHero !== "Unknown").map((m) => ({
         hero: h.heroName,
         opponent: m.opponentHero,
         winRate: m.winRate,
@@ -248,7 +249,9 @@ export default function ShareStatsPage() {
                     <span className="text-xs font-bold w-4 text-center text-fab-dim">{i + 1}</span>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-fab-text truncate">{e.eventName}</p>
-                      <p className="text-[10px] text-fab-dim">{e.eventDate} · {e.format}</p>
+                      <p className="text-[10px] text-fab-dim">
+                        {localDate(e.eventDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · {e.format}
+                      </p>
                     </div>
                     <span className={`text-xs font-semibold ${e.winRate >= 50 ? "text-fab-win" : "text-fab-loss"}`}>
                       {e.wins}-{e.losses}{e.draws > 0 ? `-${e.draws}` : ""}

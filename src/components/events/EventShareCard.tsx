@@ -4,6 +4,7 @@ import { MatchResult, type EventStats } from "@/types";
 import { logActivity } from "@/lib/activity-log";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 import { getHeroByName } from "@/lib/heroes";
+import { localDate } from "@/lib/constants";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { FINISH_THEMES, type FinishTheme } from "@/components/profile/BestFinishCard";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
@@ -25,7 +26,7 @@ interface EventShareData {
 }
 
 function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = localDate(dateStr);
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 

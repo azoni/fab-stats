@@ -2,6 +2,7 @@
 import { useMemo, useRef, useState } from "react";
 import { logActivity } from "@/lib/activity-log";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
+import { localDate } from "@/lib/constants";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
 import { CornerFiligree, OrnamentalDivider, CardBackgroundPattern, AccentTopBar, InnerVignette } from "@/components/share/CardOrnaments";
 import { useAuth } from "@/contexts/AuthContext";
@@ -142,7 +143,7 @@ interface BestFinishData {
 }
 
 function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = localDate(dateStr);
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 

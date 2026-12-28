@@ -3,6 +3,7 @@ import { useRef, useState, useEffect } from "react";
 import type { PlayoffFinish } from "@/lib/stats";
 import { logActivity } from "@/lib/activity-log";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
+import { localDate } from "@/lib/constants";
 import {
   TIER_MAP,
   PLACEMENT_TEXT,
@@ -22,7 +23,7 @@ interface PlacementCardData {
 }
 
 function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
+  const d = localDate(dateStr);
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
@@ -118,7 +119,7 @@ export function PlacementShareCard({ data, theme }: { data: PlacementCardData; t
         <div className="text-center">
           <p style={{ color: t.text }} className="text-sm font-bold leading-tight">{finish.eventName}</p>
           <p style={{ color: t.dim }} className="text-xs mt-1">
-            {finish.format}{finish.eventType ? ` \u00b7 ${finish.eventType}` : ""} \u00b7 {formatDate(finish.eventDate)}
+            {finish.format}{finish.eventType ? ` \u00b7 ${finish.eventType}` : ""}{" \u00b7 "}{formatDate(finish.eventDate)}
           </p>
         </div>
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { MatchResult } from "@/types";
 import type { MatchRecord } from "@/types";
 import { HeroImg } from "@/components/heroes/HeroImg";
+import { localDate } from "@/lib/constants";
 
 interface LatestMatchesProps {
   matches: MatchRecord[];
@@ -24,13 +25,13 @@ const resultLabel: Record<string, string> = {
 };
 
 function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  const now = new Date();
-  const diff = now.getTime() - d.getTime();
-  const days = Math.floor(diff / 86_400_000);
+  const d = localDate(dateStr);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((today.getTime() - d.getTime()) / 86_400_000);
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
-  if (days < 7) return `${days}d ago`;
+  if (days > 1 && days < 7) return `${days}d ago`;
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 

@@ -380,9 +380,9 @@ export default function PlayersPage() {
             </p>
           </div>
           <div className="grid grid-cols-3 gap-1.5 sm:min-w-[22rem] sm:gap-2">
-            <Metric label="Players" value={(players ? players.length : userCount || 0).toLocaleString()} />
-            <Metric label="With stats" value={activeCount.toLocaleString()} tone="green" />
-            <Metric label="With links" value={linkedCount.toLocaleString()} tone="blue" />
+            <Metric label="Players" value={(players?.length || userCount || "…").toLocaleString()} />
+            <Metric label="With stats" value={players ? activeCount.toLocaleString() : "…"} tone="green" />
+            <Metric label="With links" value={players ? linkedCount.toLocaleString() : "…"} tone="blue" />
           </div>
         </div>
       </section>

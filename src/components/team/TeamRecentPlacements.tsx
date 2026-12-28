@@ -1,6 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import Link from "next/link";
+import { localDate } from "@/lib/constants";
 import type { PlayoffFinish } from "@/lib/stats";
 import { TIER_MAP, EVENT_ABBR, PLACEMENT_TEXT, col, glowFilter } from "@/components/profile/TrophyCase";
 
@@ -36,7 +37,7 @@ function PlacementBadge({ type }: { type: PlayoffFinish["type"] }) {
 
 function formatDate(dateStr: string) {
   try {
-    return new Date(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    return localDate(dateStr).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   } catch {
     return dateStr;
   }
