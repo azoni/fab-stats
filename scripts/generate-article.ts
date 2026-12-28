@@ -42,8 +42,7 @@ async function persistDraft(article: import("@/types").ArticleRecord): Promise<v
   const db = getFirestore();
   db.settings({ ignoreUndefinedProperties: true });
   await db.collection("articles").doc(article.id).set(article);
-  // Mirror what the scheduled function records, so the SEO/health + content
-  // dashboards show this run.
+  // The SEO/health and content dashboards list these runs.
   await db.collection("meta-article-runs").add({
     ranAt: new Date().toISOString(),
     ok: true,
