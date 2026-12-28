@@ -8,11 +8,9 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { trackSupportClick } from "@/lib/analytics";
-import { Trophy, EyeOff, Activity, Zap, Grid3x3, Share2 } from "lucide-react";
+import { CalendarDays, EyeOff, Grid3x3, Pencil, Trophy, Zap } from "lucide-react";
 
-// "c": the milestone edition — matchup matrix + share rows and the fuller
-// thank-you CTA. Everyone sees this version once.
-const WHATS_NEW_VERSION = "2026-08c";
+const WHATS_NEW_VERSION = "2026-12";
 const LS_KEY = "fab-whatsnew-seen";
 
 const DISCORD_URL = "https://discord.gg/WPP5aqCUHY";
@@ -87,71 +85,63 @@ export function WhatsNewModal() {
 
   const rows: { icon: React.ReactNode; title: string; body: React.ReactNode }[] = [
     {
-      icon: <Trophy className="h-4 w-4" />,
-      title: "Leagues",
+      icon: <Zap className="h-4 w-4" />,
+      title: "Import again, get the rest",
       body: (
         <>
-          Community leagues are live — standings build from the matches you already import, with
-          seasons, recaps, and medals for podium finishes.{" "}
-          {go("/leagues/fab-santiago-temporada-0?season=latest", "FaB Santiago just wrapped its first season")}, and
-          anyone can {go("/leagues", "start or join one")}.
+          {go("/import", "Importing")} now fills in what older matches were missing: heroes, stores, and
+          playoff rounds. Matches you corrected no longer come in twice.
+        </>
+      ),
+    },
+    {
+      icon: <Trophy className="h-4 w-4" />,
+      title: "Your real finishes",
+      body: (
+        <>
+          Callings, Nationals, and Worlds since September count as majors again. Event cards show how
+          far you got instead of always &ldquo;Top 8&rdquo;, and{" "}
+          {go("/tournament-stats", "Tournament Stats")} has a Day 2 section.
+        </>
+      ),
+    },
+    {
+      icon: <CalendarDays className="h-4 w-4" />,
+      title: "Road to Nationals 2027",
+      body: (
+        <>
+          The season runs from January 2 to 24.{" "}
+          {go("/meta?period=season:road-to-nationals-2027&format=Classic+Constructed&eventType=Road+to+Nationals", "Follow its heroes on the Meta page")}.
         </>
       ),
     },
     {
       icon: <Grid3x3 className="h-4 w-4" />,
-      title: "Community matchup matrix",
+      title: "Matchups in seconds",
       body: (
         <>
-          The {go("/matchups", "matchup matrix")} shows hero-vs-hero win rates built from
-          everyone&apos;s imported matches. It fills in as you log your hero data, so every import
-          makes it better.
+          The {go("/matchups", "matchup matrix")} and the {go("/meta", "Meta page")} open much faster,
+          and the matrix follows when you edit or delete a match.
         </>
       ),
     },
     {
       icon: <EyeOff className="h-4 w-4" />,
-      title: "Hide opponent names",
+      title: "Privacy that holds everywhere",
       body: (
         <>
-          Streaming or recording an event recap? Flip &ldquo;Hide opponent names&rdquo; on your{" "}
-          {go("/matches", "Matches")} or Events page and opponents stay anonymous on screen.
+          Your {go("/settings", "privacy settings")} now apply to search, rankings, stores, and the feed
+          alike. Visitors see an opponent&apos;s name only if that player shows it.
         </>
       ),
     },
     {
-      icon: <Activity className="h-4 w-4" />,
-      title: "Activity feed",
+      icon: <Pencil className="h-4 w-4" />,
+      title: "Fix what's wrong",
       body: (
         <>
-          The {go("/activity", "Activity feed")} got a refresh — comments, reactions, and filters.
-          Top-8 placements can now include your decklist link.
-        </>
-      ),
-    },
-    {
-      icon: <Zap className="h-4 w-4" />,
-      title: "Faster GEM sync",
-      body: (
-        <>
-          The browser extension syncs faster: Quick Sync grabs just your newest GEM events, or
-          everything since a date you pick. Not using it yet?{" "}
-          {go(
-            "https://chromewebstore.google.com/detail/fab-stats-gem-exporter/kcaaaibikofempdbphoeeljdbjakhmjh",
-            "Get it on the Chrome Web Store",
-          )}{" "}
-          — importing your matches takes one click.
-        </>
-      ),
-    },
-    {
-      icon: <Share2 className="h-4 w-4" />,
-      title: "Tell a friend",
-      body: (
-        <>
-          If you enjoy FaB Stats, share it with your playgroup — screenshots of your stats, tier
-          lists, matchup grids, whatever lands. Every new player importing matches makes the
-          community data better for everyone.
+          Add a venue to an {go("/events", "event")}, or correct an opponent&apos;s name on matches you
+          logged by hand. And the white theme is easy to read now.
         </>
       ),
     },
@@ -175,8 +165,8 @@ export function WhatsNewModal() {
 
       <div className="mt-4 rounded-lg border border-fab-gold/30 bg-fab-gold/[0.06] p-3 text-center">
         <p className="text-xs leading-relaxed text-fab-muted">
-          Thanks to all the players who continue to use FaB Stats. A lot of what shipped above
-          started as a Discord suggestion — join and share what you&apos;d like to see next.
+          Thanks to everyone who wrote in. Many of these changes started with a player&apos;s message.
+          Join the Discord and share what you&apos;d like to see next.
         </p>
         <a
           href={DISCORD_URL}

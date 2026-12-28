@@ -65,12 +65,13 @@ export default function PrivacyPage() {
           <p>
             When you set your profile to public (the default), the following data becomes visible to all visitors:
             your username, display name, profile photo, and aggregated match statistics (win rate, streaks, heroes played, etc.).
-            Opponent names in your match history are hidden from other viewers.
+            Opponent names in your match history are hidden from other viewers, unless that opponent
+            turned on &quot;Show Name on Opponent Profiles&quot;.
           </p>
           <p className="mt-2">
-            You can set your profile to private at any time in{" "}
+            You can make your profile private, or open it for friends only, at any time in{" "}
             <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link>.
-            Private profiles are not shown on the leaderboard, in the activity feed or in search results.
+            Such profiles are not shown on the leaderboard, in the activity feed or in search results.
             Their matches still count in totals that name nobody, such as the number of matches played at a store.
           </p>
         </section>

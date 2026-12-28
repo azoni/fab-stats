@@ -3,7 +3,7 @@ import { SparklesIcon } from "@/components/icons/NavIcons";
 
 export const metadata: Metadata = {
   title: "Changelog",
-  description: "FaB Stats changelog with recent navigation, design, feature, and cleanup updates.",
+  description: "What's new on FaB Stats: new features, improvements, and fixes, month by month.",
 };
 
 type ChangeType = "new" | "improved" | "fixed";
@@ -32,6 +32,33 @@ const badgeLabels: Record<ChangeType, string> = {
 };
 
 const changelog: Entry[] = [
+  {
+    date: "Late December 2026",
+    id: "late-december-2026",
+    changes: [
+      { type: "fixed", text: "Importing again fills in what older matches were missing: heroes, stores, and playoff rounds. Matches you corrected or renamed no longer come in twice, and the import page marks the events you already have." },
+      { type: "fixed", text: "New matches show on your dashboard right after an import. It used to take a reload." },
+      { type: "fixed", text: "Event cards, brackets, and share images show how far you really got. Many of them called every finish a Top 8. Win streaks can change a little, because two events on the same day no longer get mixed up." },
+      { type: "new", text: "Tournament Stats has a Day 2 section, and majors you imported long ago show their Day 2 as well." },
+      { type: "fixed", text: "Road to Nationals counts as Road to Nationals and a qualifier as a qualifier, however the store spelled it. Some of them were filed under Nationals or Worlds." },
+      { type: "new", text: "You can add or correct the venue of an event, and the opponent's name on matches you logged by hand. The form suggests players you've met before." },
+      { type: "improved", text: "Opponents who renamed themselves count as one person, and you still find them under the old name." },
+      { type: "improved", text: "Visitors of your profile see an opponent's name only if that player turned on \"Show Name on Opponent Profiles\". Pinned rivalries and matches follow the same setting." },
+      { type: "fixed", text: "A change in your privacy settings takes effect everywhere: search, rankings, the Players page, store pages, and the activity feed. Profiles shared with friends open for friends." },
+      { type: "improved", text: "Deleting your account removes everything that belongs to it, from your ranking to your game results. Clearing all your matches takes you off the rankings." },
+      { type: "improved", text: "The store list only holds stores. Prizes, time slots, and event titles are gone from it, and stores with Chinese, Japanese, Korean, or Greek names have a page now." },
+      { type: "fixed", text: "FaBdoku's card mode saves your results, streak, and badge." },
+      { type: "fixed", text: "Daily game streaks work in New Zealand. During its summer, ten of the games started over at 1 every day. Shadow Strike and Blade Dash now change at midnight UTC like the others." },
+      { type: "improved", text: "The white theme is easier to read: no more pale text on white badges, charts, and cards." },
+      { type: "improved", text: "The hero and venue lists on Trends lead to the events behind them." },
+      { type: "improved", text: "The Meta page shows which season is running or coming up. Road to Nationals 2027 is ready for January 2." },
+      { type: "improved", text: "Community matchups follow your edits and deletions, and count the heroes your opponents shared." },
+      { type: "improved", text: "A new league shows up under \"My leagues\" right away, and its name can be in any script." },
+      { type: "fixed", text: "Team admins can rename their team and remove members whose profile is private." },
+      { type: "improved", text: "The Players page shows every player's links and tags, and you can search for a tag." },
+      { type: "improved", text: "The privacy page names the services that help run the site and says how long things are kept." },
+    ],
+  },
   {
     date: "December 2026",
     id: "december-2026",
