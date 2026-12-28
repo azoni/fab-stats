@@ -414,7 +414,7 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
           <select
             value={filterVenue}
             onChange={(e) => setFilterVenue(e.target.value)}
-            className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none"
+            className="max-w-full bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none"
           >
             <option value="all">All Venues</option>
             {allVenues.map((v) => (

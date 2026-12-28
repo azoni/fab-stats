@@ -901,6 +901,11 @@ html[data-profile-bg="on"] .transparent-cards [class*="bg-fab-surface"][class*="
   background-color: color-mix(in srgb, var(--color-fab-surface) 92%, transparent);
 }
 
+/* Lists that open over the page stay solid: the text under them made names unreadable */
+html .transparent-cards .absolute[class*="bg-fab-surface"][class*="border-fab-border"]:not(nav):not(td):not(tr) {
+  background-color: var(--color-fab-surface);
+}
+
 /* Card depth — universal shadow + inner highlight */
 [class*="bg-fab-surface"][class*="border-fab-border"]:not(nav):not(td):not(tr) {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04),
@@ -920,11 +925,12 @@ button[class*="bg-fab-surface"][class*="border-fab-border"]:not(nav):hover {
   border-color: rgba(240, 189, 85, 0.24);
 }
 
-/* Full-screen windows. A box that is moved, blurred or animated makes a `fixed`
-   window inside it fit that box instead of the screen. So a card holds still
-   while a window in it is open, and the entrance animations below use
+/* Full-screen windows and open lists. A box that is moved, blurred or animated
+   makes a `fixed` window inside it fit that box instead of the screen, and what
+   follows the box is drawn over a list that opens in it. So a card holds still
+   while a window or list in it is open, and the entrance animations below use
    `backwards`, not `both`: they stop having an effect once they are over. */
-[class*="bg-fab-surface"][class*="border-fab-border"]:has(.fixed.inset-0) {
+[class*="bg-fab-surface"][class*="border-fab-border"]:has(.fixed.inset-0, [role="listbox"]) {
   transform: none !important;
   transition: none !important;
   backdrop-filter: none !important;
@@ -2368,13 +2374,15 @@ button:active:not(:disabled) {
   display: none;
 }
 
-/* Native <select> popups follow the OS light theme unless told otherwise —
-   one rule instead of sprinkling [color-scheme:dark] per element. Light-ish
-   themes flip it back. */
-select {
+/* Native <select> popups, calendars and calendar icons follow the OS light theme
+   unless told otherwise — one rule instead of sprinkling [color-scheme:dark] per
+   element. Light-ish themes flip it back. */
+select,
+input[type="date"] {
   color-scheme: dark;
 }
-[data-theme="daylight"] select {
+[data-theme="daylight"] select,
+[data-theme="daylight"] input[type="date"] {
   color-scheme: light;
 }
 
