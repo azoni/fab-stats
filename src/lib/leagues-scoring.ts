@@ -185,9 +185,10 @@ export async function getLeagueWindowMatches(
   return (await getPlayerMatches(members.map((m) => ({ uid: m.uid, ...window })))).matches;
 }
 
-/** Compute the full standings for a league. Reads every member's matches.
- *  Members with private profiles return zero (silent skip). */
-export async function computeLeagueStandings(leagueId: string): Promise<LeagueStandingEntry[]> {
+/** Compute the full standings for a league from every member's matches. Throws when
+ *  they can't be loaded: an empty table must not replace the stored one.
+ *  `keepPrior: false` starts from nothing, for a new season. */
+export async function computeLeagueStandings(leagueId: string, { keepPrior = true } = {}): Promise<LeagueStandingEntry[]> {
   const league = await getLeague(leagueId);
   if (!league) throw new Error("League not found.");
 
@@ -202,20 +203,20 @@ export async function computeLeagueStandings(leagueId: string): Promise<LeagueSt
   const sessionKeys = league.sessions?.length ? buildSessionKeys(league.sessions, aliasIndex) : null;
 
   // Prior standings, keyed by uid. A member whose matches we CAN'T read (private
-  // profile — only the owner can read them — or a transient error) keeps their
-  // last-known score instead of being zeroed into the shared standings doc.
+  // profile — only the owner can read them) keeps their last-known score instead
+  // of being zeroed into the shared standings doc.
   // Without this, whenever a different member refreshes, private members flip to 0.
   const priorByUid = new Map<string, LeagueStandingEntry>();
   try {
-    const snap = await getDoc(doc(db, "leagues", leagueId, "standings", "current"));
-    if (snap.exists()) {
+    const snap = keepPrior ? await getDoc(doc(db, "leagues", leagueId, "standings", "current")) : null;
+    if (snap?.exists()) {
       for (const e of (snap.data().entries || []) as LeagueStandingEntry[]) priorByUid.set(e.uid, e);
     }
   } catch {
     /* no prior standings yet */
   }
 
-  const windowMatches = await getLeagueWindowMatches(league, members).catch(() => new Map<string, MatchRecord[]>());
+  const windowMatches = await getLeagueWindowMatches(league, members);
 
   const rawEntries: (LeagueStandingEntry | null)[] = members.map((member) => {
     const identity = {
@@ -225,10 +226,10 @@ export async function computeLeagueStandings(leagueId: string): Promise<LeagueSt
       photoUrl: member.photoUrl,
     };
     const matches = windowMatches.get(member.uid);
-    // Couldn't read this member's matches (private profile, or transient error):
-    // preserve their prior standing (with refreshed identity) rather than
-    // overwriting it with zeros. With NO prior, omit them entirely instead of
-    // fabricating a 0 that would pin them at zero until they refresh themselves.
+    // Couldn't read this member's matches (private profile): preserve their prior
+    // standing (with refreshed identity) rather than overwriting it with zeros.
+    // With NO prior, omit them entirely instead of fabricating a 0 that would pin
+    // them at zero until they refresh themselves.
     if (!matches) {
       const prior = priorByUid.get(member.uid);
       return prior ? { ...prior, ...identity } : null;
@@ -281,8 +282,11 @@ export async function computeLeagueStandings(leagueId: string): Promise<LeagueSt
 /** Compute standings and write them to leagues/{leagueId}/standings/current.
  *  Anyone in the league can call this; the rules permit league members to
  *  write the standings doc. */
-export async function recomputeAndStoreStandings(leagueId: string): Promise<LeagueStandingEntry[]> {
-  const entries = await computeLeagueStandings(leagueId);
+export async function recomputeAndStoreStandings(
+  leagueId: string,
+  options?: { keepPrior?: boolean },
+): Promise<LeagueStandingEntry[]> {
+  const entries = await computeLeagueStandings(leagueId, options);
   await setDoc(doc(db, "leagues", leagueId, "standings", "current"), {
     leagueId,
     entries,
@@ -344,8 +348,9 @@ export async function startNewSeason(
   if (next.scoringRules !== undefined) updates.scoringRules = next.scoringRules;
   await updateLeague(leagueId, updates);
 
-  // 3) Fresh standings for the new season.
-  await recomputeAndStoreStandings(leagueId);
+  // 3) Fresh standings for the new season, without anybody's score from the last
+  //    one. If this fails the season has still begun; the page catches up later.
+  await recomputeAndStoreStandings(leagueId, { keepPrior: false }).catch(() => {});
   return prevNumber + 1;
 }
 

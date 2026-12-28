@@ -15,7 +15,7 @@ import type { VersusResponse } from "./versus";
  */
 const ENDPOINT = "/api/player-matches";
 
-async function ask<T>(body: unknown): Promise<T> {
+async function post<T>(body: unknown): Promise<T> {
   const token = await auth.currentUser?.getIdToken();
   const send = () =>
     fetch(ENDPOINT, {
@@ -31,6 +31,19 @@ async function ask<T>(body: unknown): Promise<T> {
   }
   if (!res.ok) throw new Error(`Couldn't load matches (${res.status}).`);
   return res.json() as Promise<T>;
+}
+
+/** Questions on their way. A league page asks the same one twice at once, for its
+ *  standings and for its statistics; both get the one answer. */
+const underway = new Map<string, Promise<unknown>>();
+
+function ask<T>(body: unknown): Promise<T> {
+  const key = `${auth.currentUser?.uid ?? ""} ${JSON.stringify(body)}`;
+  const running = underway.get(key);
+  if (running) return running as Promise<T>;
+  const answer = post<T>(body).finally(() => underway.delete(key));
+  underway.set(key, answer);
+  return answer;
 }
 
 export interface PlayerMatches {

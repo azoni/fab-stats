@@ -187,6 +187,8 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
       setSuggestingHero(false);
       setSuggestedHeroValue("");
       toast.success(`Suggestion sent to ${opponentDisplayName}`);
+    } catch {
+      toast.error("That didn't work. Please try again.");
     } finally {
       setSendingCorrection(false);
     }

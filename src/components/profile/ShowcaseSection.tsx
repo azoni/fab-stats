@@ -208,7 +208,7 @@ export function ShowcaseSection({
             const isBeingEdited = editingIndex === i;
 
             return (
-              <div key={`${card.type}-${i}`} className={`relative group ${size === 2 ? "col-span-2" : "col-span-1"}`}>
+              <div key={`${card.type}-${i}`} className={`relative group empty:hidden ${size === 2 ? "col-span-2" : "col-span-1"}`}>
                 {/* Edit controls — always visible in edit mode */}
                 {isEditing && !isBeingEdited && (
                   <div className="absolute -top-1 -right-1 z-10 flex items-center gap-0.5">
@@ -522,38 +522,40 @@ function ShowcaseCardRenderer({ card, matches, heroStats, masteries, eventStats,
   card: ShowcaseCard; matches: MatchRecord[]; heroStats: HeroStats[]; masteries: HeroMastery[]; eventStats: EventStats[]; playoffFinishes: PlayoffFinishData[]; opponentStats: OpponentStats[]; visibleOpponents?: Set<string>; overall: OverallStats; achievements: Achievement[]; leaderboardRanks?: LeaderboardRank[];
 }) {
   const hidesName = (name: string | undefined) => !!visibleOpponents && !(name && visibleOpponents.has(name));
+  // Only the owner can do something about a card that points nowhere; visitors don't see it
+  const missing = (label: string) => (visibleOpponents ? null : <MissingCard label={label} />);
   switch (card.type) {
     case "featuredMatch": {
       const match = matches.find((m) => m.id === card.matchId);
-      if (!match) return <MissingCard label="Match not found" />;
+      if (!match) return missing("Match not found");
       return <FeaturedMatchCard match={match} hideOpponentName={hidesName(match.opponentName)} />;
     }
     case "heroSpotlight": {
       const hs = heroStats.find((h) => h.heroName === card.heroName);
-      if (!hs) return <MissingCard label="Hero not found" />;
+      if (!hs) return missing("Hero not found");
       const mastery = masteries.find((m) => m.heroName === card.heroName);
       return <HeroSpotlightCard heroStats={hs} mastery={mastery} />;
     }
     case "bestFinish": {
       const finish = playoffFinishes.find((f) => f.eventDate === card.eventDate && f.eventName === card.eventName);
-      if (!finish) return <MissingCard label="Finish not found" />;
+      if (!finish) return missing("Finish not found");
       return <BestFinishShowcase finish={finish} />;
     }
     case "rivalry": {
       // Pinned through one of the matches against them; older cards hold the name
       const opp = opponentStats.find((o) => (card.matchId ? o.matches.some((m) => m.id === card.matchId) : o.opponentName === card.opponentName));
-      if (!opp) return <MissingCard label="Opponent not found" />;
+      if (!opp) return missing("Opponent not found");
       return <RivalryShowcase opponent={opp} hideOpponentName={hidesName(opp.opponentName)} />;
     }
     case "eventRecap": {
       const ev = eventStats.find((e) => e.eventDate === card.eventDate && e.eventName === card.eventName);
-      if (!ev) return <MissingCard label="Event not found" />;
+      if (!ev) return missing("Event not found");
       const placement = playoffFinishes.find((f) => f.eventDate === card.eventDate && f.eventName === card.eventName);
       return <EventRecapCard event={ev} placementType={placement?.type} />;
     }
     case "achievements": {
       const achs = (card.achievementIds || []).map((id) => achievements.find((a) => a.id === id)).filter(Boolean) as Achievement[];
-      if (achs.length === 0) return <MissingCard label="Achievements not found" />;
+      if (achs.length === 0) return missing("Achievements not found");
       return <AchievementShowcaseCard achievements={achs} />;
     }
     case "statHighlight":
@@ -571,11 +573,11 @@ function ShowcaseCardRenderer({ card, matches, heroStats, masteries, eventStats,
     case "leaderboardRank":
       return leaderboardRanks && leaderboardRanks.length > 0
         ? <LeaderboardRankCard ranks={leaderboardRanks} />
-        : <MissingCard label="No rankings yet" />;
+        : missing("No rankings yet");
     case "customImage":
       return <CustomImageCard imageUrl={card.imageUrl} caption={card.caption} />;
     default:
-      return <MissingCard label="Unknown card type" />;
+      return missing("Unknown card type");
   }
 }
 
