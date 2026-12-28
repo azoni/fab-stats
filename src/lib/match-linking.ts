@@ -1,8 +1,6 @@
-import {
-  lookupGemId,
-  getMatchesByUserId,
-  updateOpponentHeroForUser,
-} from "@/lib/firestore-storage";
+import { lookupGemId, updateOpponentHeroForUser } from "@/lib/firestore-storage";
+import { getMatchesOfPlayer, getPlayerMatches } from "@/lib/player-matches";
+import { MAX_PLAYERS_PER_REQUEST } from "@/lib/public-matches";
 import { MatchResult, type MatchRecord } from "@/types";
 
 // The hero lookup is imported lazily: this module sits on the root layout's
@@ -10,16 +8,80 @@ import { MatchResult, type MatchRecord } from "@/types";
 // the async review pre-fill, so a static import would put it in every route.
 const loadHeroLookup = () => import("@/lib/heroes").then((m) => m.getHeroByName);
 
-// Cap an opponent's history read during review pre-fill. Their recent matches
-// (ordered by createdAt desc) include the event you just played, so a bound of
-// 1500 covers virtually everyone while keeping worst-case reads in check.
-const REVIEW_OPPONENT_MATCH_LIMIT = 1500;
-
 const OPPOSITE_RESULT: Record<string, string> = {
   [MatchResult.Win]: MatchResult.Loss,
   [MatchResult.Loss]: MatchResult.Win,
   [MatchResult.Draw]: MatchResult.Draw,
 };
+
+/** Group matches by the opponent's GEM ID (matches without one can't be linked). */
+function byOpponentGemId<T extends { opponentGemId?: string }>(matches: T[]): Map<string, T[]> {
+  const byGemId = new Map<string, T[]>();
+  for (const m of matches) {
+    if (!m.opponentGemId) continue;
+    const list = byGemId.get(m.opponentGemId);
+    if (list) list.push(m);
+    else byGemId.set(m.opponentGemId, [m]);
+  }
+  return byGemId;
+}
+
+/** An opponent who has an account, with our matches against them */
+interface LinkedOpponent<T> {
+  uid: string;
+  mine: T[];
+}
+
+/** Look up which of these opponents have an account, a few at a time. */
+async function findOpponents<T>(
+  selfUserId: string | null,
+  groups: [string, T[]][],
+  concurrency: number,
+): Promise<LinkedOpponent<T>[]> {
+  const found: LinkedOpponent<T>[] = [];
+  let cursor = 0;
+  async function worker() {
+    while (cursor < groups.length) {
+      const [gemId, mine] = groups[cursor++];
+      const uid = await lookupGemId(gemId).catch(() => null);
+      if (uid && uid !== selfUserId) found.push({ uid, mine });
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, groups.length) }, worker));
+  return found;
+}
+
+/**
+ * Their matches on the days we played them, indexed by matchKey. Only those
+ * days: linking an event used to read every opponent's whole career.
+ */
+async function loadTheirSide<T extends { date: string }>(
+  opponents: LinkedOpponent<T>[],
+): Promise<Map<string, Map<string, MatchRecord[]>>> {
+  const requests = opponents.map(({ uid, mine }) => {
+    const dates = mine.map((m) => m.date).sort();
+    return { uid, from: dates[0], to: dates[dates.length - 1] };
+  });
+  const { matches } = await getPlayerMatches(requests);
+  const byPlayer = new Map<string, Map<string, MatchRecord[]>>();
+  for (const [uid, theirs] of matches) {
+    const index = new Map<string, MatchRecord[]>();
+    for (const m of theirs) {
+      const key = matchKey(m);
+      const list = index.get(key);
+      if (list) list.push(m);
+      else index.set(key, [m]);
+    }
+    byPlayer.set(uid, index);
+  }
+  return byPlayer;
+}
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
 
 /**
  * Link matches across two players via opponentGemId.
@@ -36,76 +98,54 @@ export async function linkMatchesWithOpponents(
   userId: string,
   myMatches: MatchRecord[]
 ): Promise<{ linkedCount: number; heroesReceived: number; heroesShared: number }> {
-  // Group matches by opponentGemId to batch lookups
-  const byGemId = new Map<string, MatchRecord[]>();
-  for (const m of myMatches) {
-    if (!m.opponentGemId) continue;
-    const list = byGemId.get(m.opponentGemId) || [];
-    list.push(m);
-    byGemId.set(m.opponentGemId, list);
-  }
-
+  const byGemId = byOpponentGemId(myMatches);
   if (byGemId.size === 0) return { linkedCount: 0, heroesReceived: 0, heroesShared: 0 };
 
   let linkedCount = 0;
   let heroesReceived = 0;
   let heroesShared = 0;
 
-  // Process each unique opponent GEM ID
-  for (const [gemId, matches] of byGemId) {
-    // Look up opponent userId
-    const opponentUserId = await lookupGemId(gemId);
-    if (!opponentUserId || opponentUserId === userId) continue;
+  const opponents = await findOpponents(userId, [...byGemId], 6);
+  for (const group of chunk(opponents, MAX_PLAYERS_PER_REQUEST)) {
+    // Opponents with a private profile are missing here
+    const theirSide = await loadTheirSide(group).catch(() => new Map<string, Map<string, MatchRecord[]>>());
 
-    // Fetch opponent's matches
-    let opponentMatches: MatchRecord[];
-    try {
-      opponentMatches = await getMatchesByUserId(opponentUserId);
-    } catch {
-      continue;
-    }
+    for (const { uid: opponentUserId, mine } of group) {
+      const oppIndex = theirSide.get(opponentUserId);
+      if (!oppIndex) continue;
 
-    // Index opponent matches for fast lookup: key = "date|eventName|round"
-    const oppIndex = new Map<string, MatchRecord[]>();
-    for (const om of opponentMatches) {
-      const key = matchKey(om);
-      const list = oppIndex.get(key) || [];
-      list.push(om);
-      oppIndex.set(key, list);
-    }
+      // Match each of our matches against the opponent's
+      for (const myMatch of mine) {
+        const candidates = oppIndex.get(matchKey(myMatch)) || [];
 
-    // Match each of our matches against the opponent's
-    for (const myMatch of matches) {
-      const key = matchKey(myMatch);
-      const candidates = oppIndex.get(key) || [];
+        // Find the match with opposite result
+        const linked = candidates.find(
+          (om) => om.result === OPPOSITE_RESULT[myMatch.result]
+        );
+        if (!linked) continue;
 
-      // Find the match with opposite result
-      const linked = candidates.find(
-        (om) => om.result === OPPOSITE_RESULT[myMatch.result]
-      );
-      if (!linked) continue;
+        linkedCount++;
 
-      linkedCount++;
-
-      // Share hero info: set their opponentHero from my heroPlayed
-      const myHero = myMatch.heroPlayed;
-      if (myHero && myHero !== "Unknown" && (!linked.opponentHero || linked.opponentHero === "Unknown")) {
-        try {
-          await updateOpponentHeroForUser(opponentUserId, linked.id, myHero);
-          heroesShared++;
-        } catch {
-          // Cross-user write may fail if rules don't allow — skip
+        // Share hero info: set their opponentHero from my heroPlayed
+        const myHero = myMatch.heroPlayed;
+        if (myHero && myHero !== "Unknown" && (!linked.opponentHero || linked.opponentHero === "Unknown")) {
+          try {
+            await updateOpponentHeroForUser(opponentUserId, linked.id, myHero);
+            heroesShared++;
+          } catch {
+            // Cross-user write may fail if rules don't allow — skip
+          }
         }
-      }
 
-      // Receive hero info: set my opponentHero from their heroPlayed
-      const theirHero = linked.heroPlayed;
-      if (theirHero && theirHero !== "Unknown" && (!myMatch.opponentHero || myMatch.opponentHero === "Unknown")) {
-        try {
-          await updateOpponentHeroForUser(userId, myMatch.id, theirHero);
-          heroesReceived++;
-        } catch {
-          // Skip on failure
+        // Receive hero info: set my opponentHero from their heroPlayed
+        const theirHero = linked.heroPlayed;
+        if (theirHero && theirHero !== "Unknown" && (!myMatch.opponentHero || myMatch.opponentHero === "Unknown")) {
+          try {
+            await updateOpponentHeroForUser(userId, myMatch.id, theirHero);
+            heroesReceived++;
+          } catch {
+            // Skip on failure
+          }
         }
       }
     }
@@ -130,17 +170,7 @@ export async function propagateHeroToOpponent(
   const opponentUserId = await lookupGemId(match.opponentGemId);
   if (!opponentUserId || opponentUserId === userId) return;
 
-  let opponentMatches: MatchRecord[];
-  try {
-    opponentMatches = await getMatchesByUserId(opponentUserId);
-  } catch {
-    return;
-  }
-
-  const key = matchKey(match);
-  const linked = opponentMatches.find(
-    (om) => matchKey(om) === key && om.result === OPPOSITE_RESULT[match.result]
-  );
+  const linked = await findLinkedMatch(opponentUserId, match);
   if (!linked) return;
 
   try {
@@ -148,6 +178,15 @@ export async function propagateHeroToOpponent(
   } catch {
     // Cross-user write failed — skip silently
   }
+}
+
+/** The opponent's record of the same match, if their profile is open and they logged it. */
+export async function findLinkedMatch(opponentUserId: string, match: MatchRecord): Promise<MatchRecord | undefined> {
+  const theirs = await getMatchesOfPlayer({ uid: opponentUserId, from: match.date, to: match.date }).catch(
+    () => [] as MatchRecord[]
+  );
+  const key = matchKey(match);
+  return theirs.find((om) => matchKey(om) === key && om.result === OPPOSITE_RESULT[match.result]);
 }
 
 /** Build a lookup key from a match's date + notes: "date|eventName|round".
@@ -177,8 +216,7 @@ export interface ReviewMatchRef {
  * Designed to never block the preview: the caller runs this in the background
  * and applies results progressively via `onResolved`. Bounded by `maxOpponents`
  * and `concurrency` so a large import can't fan out into thousands of reads.
- * Opponents with private profiles simply fail the matches read and are skipped
- * (same constraint as the post-import linker).
+ * Opponents with private profiles are skipped (same as the post-import linker).
  */
 export async function resolveOpponentHeroesForReview(
   selfUserId: string | null,
@@ -193,70 +231,33 @@ export async function resolveOpponentHeroesForReview(
   const result = new Map<string, string>();
 
   // Group the missing-hero matches by opponent GEM ID (one lookup per opponent).
-  const byGemId = new Map<string, ReviewMatchRef[]>();
-  for (const m of matches) {
-    if (!m.opponentGemId) continue;
-    const list = byGemId.get(m.opponentGemId) || [];
-    list.push(m);
-    byGemId.set(m.opponentGemId, list);
-  }
+  const groups = [...byOpponentGemId(matches)].slice(0, opts?.maxOpponents ?? 60);
+  if (groups.length === 0) return result;
 
-  let gemIds = [...byGemId.keys()];
-  const maxOpponents = opts?.maxOpponents ?? 60;
-  if (gemIds.length > maxOpponents) gemIds = gemIds.slice(0, maxOpponents);
-  if (gemIds.length === 0) return result;
-
-  const concurrency = Math.max(1, Math.min(opts?.concurrency ?? 6, gemIds.length));
   const getHeroByName = await loadHeroLookup();
-  // Shared cursor. JS is single-threaded so `cursor++` between awaits is atomic,
-  // but a local read makes the per-worker claim explicit and bound-safe.
-  let cursor = 0;
+  const opponents = await findOpponents(selfUserId, groups, opts?.concurrency ?? 6);
 
-  async function worker() {
-    for (;;) {
+  // In groups, so the first heroes show up while the rest still load
+  await Promise.all(
+    chunk(opponents, MAX_PLAYERS_PER_REQUEST).map(async (group) => {
       if (opts?.signal?.aborted) return;
-      const idx = cursor++;
-      if (idx >= gemIds.length) return;
-      const gemId = gemIds[idx];
-      const myRefs = byGemId.get(gemId)!;
+      const theirSide = await loadTheirSide(group).catch(() => null);
+      if (!theirSide || opts?.signal?.aborted) return;
 
-      let opponentUserId: string | null;
-      try {
-        opponentUserId = await lookupGemId(gemId);
-      } catch {
-        continue;
+      for (const { uid, mine } of group) {
+        const oppIndex = theirSide.get(uid); // missing: private profile
+        if (!oppIndex) continue;
+        for (const ref of mine) {
+          const candidates = oppIndex.get(matchKey(ref)) || [];
+          const linked = candidates.find((om) => om.result === OPPOSITE_RESULT[ref.result]);
+          const hero = linked?.heroPlayed;
+          // Only accept a real, known hero — never "Unknown" or a corrupted name.
+          if (!hero || hero === "Unknown" || !getHeroByName(hero)) continue;
+          result.set(ref.key, hero);
+          if (!opts?.signal?.aborted) opts?.onResolved?.(ref.key, hero);
+        }
       }
-      if (!opponentUserId || opponentUserId === selfUserId) continue;
-      if (opts?.signal?.aborted) return;
-
-      let oppMatches: MatchRecord[];
-      try {
-        oppMatches = await getMatchesByUserId(opponentUserId, REVIEW_OPPONENT_MATCH_LIMIT);
-      } catch {
-        continue; // private profile / permission denied — skip
-      }
-      if (opts?.signal?.aborted) return;
-
-      const oppIndex = new Map<string, MatchRecord[]>();
-      for (const om of oppMatches) {
-        const k = matchKey(om);
-        const list = oppIndex.get(k) || [];
-        list.push(om);
-        oppIndex.set(k, list);
-      }
-
-      for (const ref of myRefs) {
-        const candidates = oppIndex.get(matchKey(ref)) || [];
-        const linked = candidates.find((om) => om.result === OPPOSITE_RESULT[ref.result]);
-        const hero = linked?.heroPlayed;
-        // Only accept a real, known hero — never "Unknown" or a corrupted name.
-        if (!hero || hero === "Unknown" || !getHeroByName(hero)) continue;
-        result.set(ref.key, hero);
-        if (!opts?.signal?.aborted) opts?.onResolved?.(ref.key, hero);
-      }
-    }
-  }
-
-  await Promise.all(Array.from({ length: concurrency }, worker));
+    }),
+  );
   return result;
 }

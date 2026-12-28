@@ -20,60 +20,11 @@ import { WinRateRing } from "@/components/charts/WinRateRing";
 import { SegmentedBar } from "@/components/charts/SegmentedBar";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
 
-import { getMatchesByUserId, getProfile } from "@/lib/firestore-storage";
-import { normalizeOpponentName, computeOpponentStats } from "@/lib/stats";
 import { getH2H } from "@/lib/h2h";
+import { getVersus } from "@/lib/player-matches";
+import type { CommonOpponent, HeadToHead, VersusResponse } from "@/lib/versus";
 import { getWeekStart, getMonthStart } from "@/lib/leaderboard";
-import { MatchResult, type LeaderboardEntry, type MatchRecord, type OpponentStats } from "@/types";
-
-// ── Common Opponents Algorithm ──
-
-interface CommonOpponent {
-  name: string;
-  p1Wins: number;
-  p1Losses: number;
-  p1Draws: number;
-  p1Total: number;
-  p1WinRate: number;
-  p2Wins: number;
-  p2Losses: number;
-  p2Draws: number;
-  p2Total: number;
-  p2WinRate: number;
-  edge: "p1" | "p2" | "both" | "none"; // who has the better record
-}
-
-function findCommonOpponents(p1Stats: OpponentStats[], p2Stats: OpponentStats[]): CommonOpponent[] {
-  // Build lookup by normalized name for p2
-  const p2Map = new Map<string, OpponentStats>();
-  for (const opp of p2Stats) {
-    p2Map.set(normalizeOpponentName(opp.opponentName), opp);
-  }
-
-  const common: CommonOpponent[] = [];
-  for (const p1Opp of p1Stats) {
-    const norm = normalizeOpponentName(p1Opp.opponentName);
-    const p2Opp = p2Map.get(norm);
-    if (!p2Opp) continue;
-
-    // Determine edge: who beats this opponent better?
-    const p1Better = p1Opp.winRate > p2Opp.winRate;
-    const p2Better = p2Opp.winRate > p1Opp.winRate;
-    const edge: CommonOpponent["edge"] = p1Better && !p2Better ? "p1" : p2Better && !p1Better ? "p2" : p1Better && p2Better ? "both" : "none";
-
-    common.push({
-      name: p1Opp.opponentName,
-      p1Wins: p1Opp.wins, p1Losses: p1Opp.losses, p1Draws: p1Opp.draws,
-      p1Total: p1Opp.totalMatches, p1WinRate: p1Opp.winRate,
-      p2Wins: p2Opp.wins, p2Losses: p2Opp.losses, p2Draws: p2Opp.draws,
-      p2Total: p2Opp.totalMatches, p2WinRate: p2Opp.winRate,
-      edge,
-    });
-  }
-
-  // Sort by total matches combined (most relevant first)
-  return common.sort((a, b) => (b.p1Total + b.p2Total) - (a.p1Total + a.p2Total));
-}
+import type { LeaderboardEntry } from "@/types";
 
 // ── Main Page ──
 
@@ -380,7 +331,7 @@ function ComparisonView({ p1, p2, allEntries }: { p1: LeaderboardEntry; p2: Lead
   const p2Rank = useMemo(() => getBestRank(computeUserRanks(allEntries, p2.userId)), [allEntries, p2.userId]);
 
   // Head-to-head record
-  const [h2h, setH2h] = useState<{ p1Wins: number; p2Wins: number; draws: number; total: number } | null>(null);
+  const [h2h, setH2h] = useState<HeadToHead | null>(null);
   const [h2hLoading, setH2hLoading] = useState(true);
 
   // Common opponents
@@ -396,20 +347,14 @@ function ComparisonView({ p1, p2, allEntries }: { p1: LeaderboardEntry; p2: Lead
 
     (async () => {
       try {
-        // Fetch H2H + matches for common opponents in parallel
-        const [precomputed, p1Matches, p2Matches, p1Profile, p2Profile] = await Promise.all([
+        const [precomputed, versus] = await Promise.all([
           getH2H(p1.userId, p2.userId),
-          getMatchesByUserId(p1.userId).catch(() => [] as MatchRecord[]),
-          getMatchesByUserId(p2.userId).catch(() => [] as MatchRecord[]),
-          getProfile(p1.userId).catch(() => null),
-          getProfile(p2.userId).catch(() => null),
+          getVersus(p2.userId).catch((): VersusResponse => ({ record: null, common: [] })),
         ]);
         if (cancelled) return;
 
-        // ── H2H calculation ──
         if (precomputed && precomputed.total > 0) {
-          const sorted = [p1.userId, p2.userId].sort();
-          const p1IsFirst = p1.userId === sorted[0];
+          const p1IsFirst = precomputed.p1 === p1.userId;
           setH2h({
             p1Wins: p1IsFirst ? precomputed.p1Wins : precomputed.p2Wins,
             p2Wins: p1IsFirst ? precomputed.p2Wins : precomputed.p1Wins,
@@ -417,55 +362,9 @@ function ComparisonView({ p1, p2, allEntries }: { p1: LeaderboardEntry; p2: Lead
             total: precomputed.total,
           });
         } else {
-          // Fallback: compute from match records
-          const p1GemId = p1Profile?.gemId;
-          const p2GemId = p2Profile?.gemId;
-          let p1VsP2: MatchRecord[] = [];
-          let p2VsP1: MatchRecord[] = [];
-
-          if (p2GemId) p1VsP2 = p1Matches.filter((m) => m.opponentGemId === p2GemId);
-          if (p1GemId) p2VsP1 = p2Matches.filter((m) => m.opponentGemId === p1GemId);
-
-          if (p1VsP2.length === 0 && p2VsP1.length === 0) {
-            const p2Names = new Set([normalizeOpponentName(p2.displayName), p2.username.toLowerCase()]);
-            const p1Names = new Set([normalizeOpponentName(p1.displayName), p1.username.toLowerCase()]);
-            if (p1Profile?.firstName && p1Profile?.lastName) {
-              p1Names.add(`${p1Profile.firstName} ${p1Profile.lastName}`.toLowerCase());
-              p1Names.add(`${p1Profile.lastName}, ${p1Profile.firstName}`.toLowerCase());
-            }
-            if (p2Profile?.firstName && p2Profile?.lastName) {
-              p2Names.add(`${p2Profile.firstName} ${p2Profile.lastName}`.toLowerCase());
-              p2Names.add(`${p2Profile.lastName}, ${p2Profile.firstName}`.toLowerCase());
-            }
-            p1VsP2 = p1Matches.filter((m) => m.opponentName && p2Names.has(normalizeOpponentName(m.opponentName)));
-            p2VsP1 = p2Matches.filter((m) => m.opponentName && p1Names.has(normalizeOpponentName(m.opponentName)));
-          }
-
-          let p1W = 0, p2W = 0, dr = 0;
-          if (p1VsP2.length >= p2VsP1.length) {
-            for (const m of p1VsP2) {
-              if (m.result === MatchResult.Win) p1W++;
-              else if (m.result === MatchResult.Loss) p2W++;
-              else if (m.result === MatchResult.Draw) dr++;
-            }
-          } else {
-            for (const m of p2VsP1) {
-              if (m.result === MatchResult.Win) p2W++;
-              else if (m.result === MatchResult.Loss) p1W++;
-              else if (m.result === MatchResult.Draw) dr++;
-            }
-          }
-
-          const total = p1W + p2W + dr;
-          if (total > 0) setH2h({ p1Wins: p1W, p2Wins: p2W, draws: dr, total });
+          setH2h(versus.record);
         }
-        setH2hLoading(false);
-
-        // ── Common opponents ──
-        const p1OppStats = computeOpponentStats(p1Matches);
-        const p2OppStats = computeOpponentStats(p2Matches);
-        const common = findCommonOpponents(p1OppStats, p2OppStats);
-        if (!cancelled) setCommonOpponents(common);
+        setCommonOpponents(versus.common);
       } catch { /* profiles might not be public */ }
       if (!cancelled) {
         setH2hLoading(false);
@@ -474,7 +373,7 @@ function ComparisonView({ p1, p2, allEntries }: { p1: LeaderboardEntry; p2: Lead
     })();
 
     return () => { cancelled = true; };
-  }, [p1.userId, p1.displayName, p1.username, p2.userId, p2.displayName, p2.username]);
+  }, [p1.userId, p2.userId]);
 
   // Current week/month for checking freshness
   const currentWeekStart = useMemo(() => getWeekStart(), []);

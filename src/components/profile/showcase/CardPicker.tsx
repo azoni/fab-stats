@@ -151,7 +151,7 @@ export function CardPicker({ onAdd, onCancel, matches, heroStats, eventStats, op
         {selectedType === "featuredMatch" && <MatchPicker matches={matches} search={search} onSelect={(matchId) => onAdd({ type: "featuredMatch", matchId })} />}
         {selectedType === "heroSpotlight" && <HeroPicker heroStats={heroStats} onSelect={(heroName) => onAdd({ type: "heroSpotlight", heroName })} />}
         {selectedType === "bestFinish" && <FinishPicker finishes={playoffFinishes} onSelect={(eventDate, eventName) => onAdd({ type: "bestFinish", eventDate, eventName })} />}
-        {selectedType === "rivalry" && <OpponentPicker opponents={opponentStats} search={search} onSelect={(opponentName) => onAdd({ type: "rivalry", opponentName })} />}
+        {selectedType === "rivalry" && <OpponentPicker opponents={opponentStats} search={search} onSelect={(matchId) => onAdd({ type: "rivalry", matchId })} />}
         {selectedType === "eventRecap" && <EventPicker events={eventStats} search={search} onSelect={(eventDate, eventName) => onAdd({ type: "eventRecap", eventDate, eventName })} />}
         {selectedType === "achievements" && <AchievementList achievements={achievements} selected={selectedAchievements} onToggle={toggleAchievement} />}
         {selectedType === "statHighlight" && <StatPicker onSelect={(stats) => onAdd({ type: "statHighlight", stats, stat: stats[0] })} />}
@@ -232,7 +232,8 @@ export function FinishPicker({ finishes, onSelect }: { finishes: PlayoffFinishDa
   );
 }
 
-export function OpponentPicker({ opponents, search, onSelect }: { opponents: OpponentStats[]; search: string; onSelect: (name: string) => void }) {
+/** Hands back a match against the chosen opponent: cards are public, so they don't hold the name. */
+export function OpponentPicker({ opponents, search, onSelect }: { opponents: OpponentStats[]; search: string; onSelect: (matchId: string) => void }) {
   const q = search.toLowerCase();
   const sorted = [...opponents].sort((a, b) => b.totalMatches - a.totalMatches);
   const filtered = q ? sorted.filter((o) => o.opponentName.toLowerCase().includes(q)) : sorted;
@@ -240,13 +241,14 @@ export function OpponentPicker({ opponents, search, onSelect }: { opponents: Opp
   return (
     <>
       {filtered.slice(0, 20).map((o) => (
-        <button key={o.opponentName} onClick={() => onSelect(o.opponentName)} className="w-full flex items-center gap-2 p-1.5 rounded hover:bg-fab-surface-hover text-left transition-colors">
+        <button key={o.opponentName} onClick={() => onSelect(o.matches[0].id)} className="w-full flex items-center gap-2 p-1.5 rounded hover:bg-fab-surface-hover text-left transition-colors">
           <span className="text-[10px] text-fab-text truncate flex-1">{o.opponentName}</span>
           <span className="text-[9px] text-fab-muted">{o.wins}W-{o.losses}L</span>
           <span className={`text-[9px] font-medium ${o.winRate >= 50 ? "text-fab-win" : "text-fab-loss"}`}>{o.winRate.toFixed(0)}%</span>
         </button>
       ))}
       {filtered.length === 0 && <p className="text-[10px] text-fab-dim text-center py-3">No opponents found</p>}
+      {filtered.length > 0 && <p className="text-[10px] text-fab-dim px-1.5 pt-1">Others see the name only if that player shows it on opponents&apos; profiles.</p>}
     </>
   );
 }

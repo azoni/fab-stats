@@ -54,6 +54,8 @@ interface ShowcaseSectionProps {
   overall: OverallStats;
   achievements: Achievement[];
   leaderboardRanks?: LeaderboardRank[];
+  /** Opponents whose name may be shown; leave out to show every name (the player's own view) */
+  visibleOpponents?: Set<string>;
   maxPoints?: number;
   storageField?: "showcase" | "showcaseSecondary";
   label?: string;
@@ -104,6 +106,7 @@ export function ShowcaseSection({
   overall,
   achievements,
   leaderboardRanks,
+  visibleOpponents,
   maxPoints = 12,
   storageField = "showcase",
   label = "Showcase",
@@ -256,7 +259,7 @@ export function ShowcaseSection({
                     achievements={achievements}
                   />
                 ) : (
-                  <ShowcaseCardRenderer card={card} matches={matches} heroStats={heroStats} masteries={masteries} eventStats={eventStats} playoffFinishes={playoffFinishes} opponentStats={opponentStats} overall={overall} achievements={achievements} leaderboardRanks={leaderboardRanks} />
+                  <ShowcaseCardRenderer card={card} matches={matches} heroStats={heroStats} masteries={masteries} eventStats={eventStats} playoffFinishes={playoffFinishes} opponentStats={opponentStats} visibleOpponents={visibleOpponents} overall={overall} achievements={achievements} leaderboardRanks={leaderboardRanks} />
                 )}
               </div>
             );
@@ -276,7 +279,7 @@ export function ShowcaseSection({
               Choose what to show on your profile — stats, achievements, event results, rivalries, and more.
             </p>
             <p className="text-[10px] text-fab-dim mb-4 max-w-xs mx-auto">
-              Your match data stays private. Only what you add here is visible to others.
+              On a public profile, others also see your events and results. Opponents&apos; names stay hidden.
             </p>
             <button
               onClick={() => { setIsEditing(true); setShowPicker(true); }}
@@ -377,7 +380,7 @@ function InlineCardEditor({ card, index, onReplace, onCancel, matches, heroStats
           <FinishPicker finishes={playoffFinishes} onSelect={(eventDate, eventName) => onReplace(index, { type: "bestFinish", eventDate, eventName })} />
         )}
         {card.type === "rivalry" && (
-          <OpponentPicker opponents={opponentStats} search={search} onSelect={(opponentName) => onReplace(index, { type: "rivalry", opponentName })} />
+          <OpponentPicker opponents={opponentStats} search={search} onSelect={(matchId) => onReplace(index, { type: "rivalry", matchId })} />
         )}
         {card.type === "eventRecap" && (
           <EventPicker events={eventStats} search={search} onSelect={(eventDate, eventName) => onReplace(index, { type: "eventRecap", eventDate, eventName })} />
@@ -515,14 +518,15 @@ function MasteryEditor({ card, matches, onSave }: {
 
 // ── Card Renderer ──
 
-function ShowcaseCardRenderer({ card, matches, heroStats, masteries, eventStats, playoffFinishes, opponentStats, overall, achievements, leaderboardRanks }: {
-  card: ShowcaseCard; matches: MatchRecord[]; heroStats: HeroStats[]; masteries: HeroMastery[]; eventStats: EventStats[]; playoffFinishes: PlayoffFinishData[]; opponentStats: OpponentStats[]; overall: OverallStats; achievements: Achievement[]; leaderboardRanks?: LeaderboardRank[];
+function ShowcaseCardRenderer({ card, matches, heroStats, masteries, eventStats, playoffFinishes, opponentStats, visibleOpponents, overall, achievements, leaderboardRanks }: {
+  card: ShowcaseCard; matches: MatchRecord[]; heroStats: HeroStats[]; masteries: HeroMastery[]; eventStats: EventStats[]; playoffFinishes: PlayoffFinishData[]; opponentStats: OpponentStats[]; visibleOpponents?: Set<string>; overall: OverallStats; achievements: Achievement[]; leaderboardRanks?: LeaderboardRank[];
 }) {
+  const hidesName = (name: string | undefined) => !!visibleOpponents && !(name && visibleOpponents.has(name));
   switch (card.type) {
     case "featuredMatch": {
       const match = matches.find((m) => m.id === card.matchId);
       if (!match) return <MissingCard label="Match not found" />;
-      return <FeaturedMatchCard match={match} />;
+      return <FeaturedMatchCard match={match} hideOpponentName={hidesName(match.opponentName)} />;
     }
     case "heroSpotlight": {
       const hs = heroStats.find((h) => h.heroName === card.heroName);
@@ -536,9 +540,10 @@ function ShowcaseCardRenderer({ card, matches, heroStats, masteries, eventStats,
       return <BestFinishShowcase finish={finish} />;
     }
     case "rivalry": {
-      const opp = opponentStats.find((o) => o.opponentName === card.opponentName);
+      // Pinned through one of the matches against them; older cards hold the name
+      const opp = opponentStats.find((o) => (card.matchId ? o.matches.some((m) => m.id === card.matchId) : o.opponentName === card.opponentName));
       if (!opp) return <MissingCard label="Opponent not found" />;
-      return <RivalryShowcase opponent={opp} />;
+      return <RivalryShowcase opponent={opp} hideOpponentName={hidesName(opp.opponentName)} />;
     }
     case "eventRecap": {
       const ev = eventStats.find((e) => e.eventDate === card.eventDate && e.eventName === card.eventName);

@@ -1,12 +1,12 @@
 /**
  * League insights layer.
  *
- * One windowed read of every member's in-window matches (getMatchesInDateRange)
+ * One windowed read of every member's in-window matches (getLeagueWindowMatches)
  * produces a "match pool" tagged with member + store + event metadata. Every
  * league view — filtered standings, hero meta, store/format splits, the matchup
  * matrix, streaks, activity timeline — is then derived from that pool IN MEMORY.
  * Filters (store / format / event type / sub-range) re-derive instantly with no
- * further Firestore reads. See getMatchesInDateRange for why the read is cheap.
+ * further Firestore reads.
  */
 import { getLeague, getLeagueMembers } from "./leagues";
 import { slugifyStoreName } from "./store-directory";
@@ -17,7 +17,6 @@ import {
   resolveCanonicalSlug,
   type StoreAliasIndex,
 } from "./store-aliases";
-import { getMatchesInDateRange } from "./firestore-storage";
 import { getEventType } from "./stats";
 import {
   matchQualifiesForLeague,
@@ -25,6 +24,7 @@ import {
   pointsForMatch,
   eventScore,
   compareStandings,
+  getLeagueWindowMatches,
   type LeagueMatchupData,
   type LeagueMatchupCell,
 } from "./leagues-scoring";
@@ -78,35 +78,33 @@ export async function getLeagueMatchPool(leagueId: string): Promise<LeagueMatchP
   const unreadableMemberUids: string[] = [];
   const matches: PooledMatch[] = [];
 
-  await Promise.all(
-    members.map(async (member) => {
-      let raw: MatchRecord[];
-      try {
-        raw = await getMatchesInDateRange(member.uid, league.startDate, league.endDate);
-      } catch {
-        unreadableMemberUids.push(member.uid);
-        return;
-      }
-      readableMemberUids.push(member.uid);
-      for (const m of raw) {
-        if (!matchQualifiesForLeague(m, league, storeSlugSet, sessionKeys)) continue;
-        const canonical = m.venue
-          ? resolveCanonicalSlug(slugifyStoreName(m.venue), aliasIndex)
-          : "";
-        matches.push({
-          ...m,
-          memberUid: member.uid,
-          memberName: member.displayName || member.username,
-          memberUsername: member.username,
-          memberPhotoUrl: member.photoUrl,
-          storeSlug: canonical,
-          storeName: nameFor(canonical),
-          eventName: m.notes?.split(" | ")[0]?.trim() || "",
-          eventTypeResolved: getEventType(m),
-        });
-      }
-    }),
-  );
+  const windowMatches = await getLeagueWindowMatches(league, members).catch(() => new Map<string, MatchRecord[]>());
+
+  for (const member of members) {
+    const raw = windowMatches.get(member.uid);
+    if (!raw) {
+      unreadableMemberUids.push(member.uid);
+      continue;
+    }
+    readableMemberUids.push(member.uid);
+    for (const m of raw) {
+      if (!matchQualifiesForLeague(m, league, storeSlugSet, sessionKeys)) continue;
+      const canonical = m.venue
+        ? resolveCanonicalSlug(slugifyStoreName(m.venue), aliasIndex)
+        : "";
+      matches.push({
+        ...m,
+        memberUid: member.uid,
+        memberName: member.displayName || member.username,
+        memberUsername: member.username,
+        memberPhotoUrl: member.photoUrl,
+        storeSlug: canonical,
+        storeName: nameFor(canonical),
+        eventName: m.notes?.split(" | ")[0]?.trim() || "",
+        eventTypeResolved: getEventType(m),
+      });
+    }
+  }
 
   return { league, members, matches, readableMemberUids, unreadableMemberUids, aliasIndex };
 }

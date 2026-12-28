@@ -49,6 +49,18 @@ service cloud.firestore {
       return data.isPublic == true || data.get('profileVisibility', '') == 'public';
     }
 
+    // Helper: accepted friends. The document id is the two uids in order; its
+    // participants have to agree, because the requester chooses the id.
+    function friendshipPath(a, b) {
+      return /databases/$(database)/documents/friendships/$(a < b ? a + '_' + b : b + '_' + a);
+    }
+    function isFriendOf(userId) {
+      return request.auth != null
+        && exists(friendshipPath(request.auth.uid, userId))
+        && get(friendshipPath(request.auth.uid, userId)).data.status == 'accepted'
+        && get(friendshipPath(request.auth.uid, userId)).data.participants.hasAll([request.auth.uid, userId]);
+    }
+
     // Profile background catalog validation guards
     function validBackgroundKind(kind) {
       return kind in ["key-art", "playmat", "hero-art"];
@@ -168,11 +180,12 @@ service cloud.firestore {
       // Authenticated users can read public profiles
       allow read: if isPublicProfileData(resource.data)
         && (request.auth != null || resource.data.get('hideFromGuests', false) == false);
+      // "Friends" profiles: accepted friends
+      allow get: if resource.data.get('profileVisibility', '') == 'friends' && isFriendOf(userId);
       // Admin can read all profiles
       allow read: if isAdmin();
     }
 
-    // ── Match records ──
     // Profile collection group reads for Discover. This mirrors the public profile read
     // rule above so collectionGroup(db, "profile") can return public profiles.
     match /{path=**}/profile/{docId} {
@@ -190,6 +203,10 @@ service cloud.firestore {
       allow read: if true;
     }
 
+    // ── Match records ──
+    // Only the owner and admins read the records: they hold opponents' names, GEM
+    // IDs and private notes. Everyone else gets the public part of them from
+    // netlify/functions/player-matches.mts.
     match /users/{userId}/matches/{matchId} {
       // Owner can read their own matches
       allow read: if request.auth != null && request.auth.uid == userId;
@@ -213,9 +230,6 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == userId;
       // Admin can update/delete any user's matches (for data fixes)
       allow update, delete: if isAdmin();
-      // Public read: if the user's profile is public (and not hidden from guests)
-      allow read: if isPublicProfileData(get(/databases/$(database)/documents/users/$(userId)/profile/main).data)
-        && (request.auth != null || get(/databases/$(database)/documents/users/$(userId)/profile/main).data.get('hideFromGuests', false) == false);
       // Admin can read all matches (for aggregate stats)
       allow read: if isAdmin();
       // Any authenticated user can update ONLY commentCount (and must be a valid increment)
@@ -759,8 +773,8 @@ service cloud.firestore {
 
     // ── Head-to-Head records (precomputed from match data) ──
     match /h2h/{pairId} {
-      // Anyone can read (public comparison data)
-      allow read: if true;
+      // The two players themselves: the Versus page always compares with yourself
+      allow get: if request.auth != null && request.auth.uid in pairId.split('_');
       // Only participants can write their own H2H records
       allow write: if request.auth != null
         && (request.resource.data.p1 == request.auth.uid

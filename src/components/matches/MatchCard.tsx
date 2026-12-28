@@ -8,7 +8,8 @@ import { HeroAvatar } from "@/components/heroes/HeroAvatar";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { MatchResult, GameFormat, type MatchRecord } from "@/types";
 import { localDate } from "@/lib/constants";
-import { lookupGemId, sendHeroCorrectionNotification, getMatchesByUserId } from "@/lib/firestore-storage";
+import { lookupGemId, sendHeroCorrectionNotification } from "@/lib/firestore-storage";
+import { findLinkedMatch } from "@/lib/match-linking";
 import { toast } from "sonner";
 
 interface MatchCardProps {
@@ -162,25 +163,13 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
     if (!user || !profile || !match.opponentGemId || !suggestedHeroValue) return;
     setSendingCorrection(true);
     try {
-      const opponentUserId = await lookupGemId(match.opponentGemId);
-      if (!opponentUserId) return;
-
       // Find the linked match on opponent's side
-      const oppMatches = await getMatchesByUserId(opponentUserId);
-      const myEvent = match.notes?.split(" | ")[0]?.toLowerCase() || "";
-      const myRound = match.notes?.split(" | ")[1]?.toLowerCase() || "";
-      const myKey = `${match.date}|${myEvent}|${myRound}`;
-      const oppositeResult: Record<string, string> = {
-        [MatchResult.Win]: MatchResult.Loss,
-        [MatchResult.Loss]: MatchResult.Win,
-        [MatchResult.Draw]: MatchResult.Draw,
-      };
-      const linked = oppMatches.find((om) => {
-        const omEvent = om.notes?.split(" | ")[0]?.toLowerCase() || "";
-        const omRound = om.notes?.split(" | ")[1]?.toLowerCase() || "";
-        return `${om.date}|${omEvent}|${omRound}` === myKey && om.result === oppositeResult[match.result];
-      });
-      if (!linked) return;
+      const opponentUserId = await lookupGemId(match.opponentGemId);
+      const linked = opponentUserId ? await findLinkedMatch(opponentUserId, match) : undefined;
+      if (!opponentUserId || !linked) {
+        toast.error("Can't send this: they haven't logged the match, or their profile isn't public.");
+        return;
+      }
 
       const summary = [eventName, roundInfo, dateStr].filter(Boolean).join(", ");
       await sendHeroCorrectionNotification(

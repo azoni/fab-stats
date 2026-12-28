@@ -6,9 +6,10 @@ import { MatchResult } from "@/types";
 
 interface RivalryShowcaseProps {
   opponent: OpponentStats;
+  hideOpponentName?: boolean;
 }
 
-export function RivalryShowcase({ opponent }: RivalryShowcaseProps) {
+export function RivalryShowcase({ opponent, hideOpponentName = false }: RivalryShowcaseProps) {
   const last10 = opponent.matches.slice(-10);
   const isWinning = opponent.winRate >= 50;
 
@@ -18,7 +19,7 @@ export function RivalryShowcase({ opponent }: RivalryShowcaseProps) {
       <div className="relative">
       <div className="flex items-center gap-1.5">
         <span className="text-[10px] text-red-400/70 font-bold uppercase tracking-wider shrink-0">Rivalry</span>
-        <span className="text-sm font-bold text-fab-text truncate">{opponent.opponentName}</span>
+        <span className="text-sm font-bold text-fab-text truncate">{hideOpponentName ? "Opponent" : opponent.opponentName}</span>
       </div>
       <div className="flex items-center gap-2 mt-1">
         <span className={`text-sm font-bold ${isWinning ? "text-fab-win" : "text-fab-loss"}`}>

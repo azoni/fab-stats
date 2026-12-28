@@ -7,9 +7,10 @@ import { MatchResult } from "@/types";
 
 interface FeaturedMatchCardProps {
   match: MatchRecord;
+  hideOpponentName?: boolean;
 }
 
-export function FeaturedMatchCard({ match }: FeaturedMatchCardProps) {
+export function FeaturedMatchCard({ match, hideOpponentName = false }: FeaturedMatchCardProps) {
   const heroInfo = getHeroByName(match.heroPlayed);
   const oppInfo = getHeroByName(match.opponentHero);
   const isWin = match.result === MatchResult.Win;
@@ -29,7 +30,7 @@ export function FeaturedMatchCard({ match }: FeaturedMatchCardProps) {
           <HeroImg name={match.heroPlayed} size="sm" />
           <span className="text-[11px] text-fab-dim">vs</span>
           <HeroImg name={match.opponentHero} size="sm" />
-          <span className="text-xs text-fab-text truncate">{match.opponentName || match.opponentHero}</span>
+          <span className="text-xs text-fab-text truncate">{(!hideOpponentName && match.opponentName) || match.opponentHero}</span>
         </div>
         <p className="text-[11px] text-fab-dim truncate mt-1">
           {eventName && <>{eventName} · </>}

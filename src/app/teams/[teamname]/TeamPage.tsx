@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { getTeamByName, getTeamMembers, joinTeam, leaveTeam } from "@/lib/teams";
-import { getMatchesByUserId } from "@/lib/firestore-storage";
+import { getPlayerMatches } from "@/lib/player-matches";
 import { computePlayoffFinishes, computeEventStats } from "@/lib/stats";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -118,27 +118,26 @@ export default function TeamPage() {
 
       // Fetch matches for each member (limited to first 20 members for perf)
       const fetchMembers = members.slice(0, 20);
-      await Promise.all(
-        fetchMembers.map(async (member) => {
-          try {
-            const matches = await getMatchesByUserId(member.uid);
-            if (cancelled) return;
-
-            memberMatches.set(member.uid, matches);
-
-            const es = computeEventStats(matches);
-            const pf = computePlayoffFinishes(es);
-            for (const f of pf) {
-              finishes.push({ ...f, memberName: member.displayName, memberUsername: member.username, memberPhotoUrl: member.photoUrl });
-            }
-
-            const armory = es.filter((e) => e.eventType === "Armory");
-            armoryStats.push(...armory);
-          } catch { /* skip inaccessible profiles */ }
-        })
-      );
-
+      const loaded = await getPlayerMatches(fetchMembers.map((member) => ({ uid: member.uid })))
+        .then((res) => res.matches)
+        .catch(() => new Map<string, MatchRecord[]>());
       if (cancelled) return;
+
+      for (const member of fetchMembers) {
+        const matches = loaded.get(member.uid);
+        if (!matches) continue; // private profile
+
+        memberMatches.set(member.uid, matches);
+
+        const es = computeEventStats(matches);
+        const pf = computePlayoffFinishes(es);
+        for (const f of pf) {
+          finishes.push({ ...f, memberName: member.displayName, memberUsername: member.username, memberPhotoUrl: member.photoUrl });
+        }
+
+        const armory = es.filter((e) => e.eventType === "Armory");
+        armoryStats.push(...armory);
+      }
 
       setAllMatches(memberMatches);
       setAllFinishes(finishes);

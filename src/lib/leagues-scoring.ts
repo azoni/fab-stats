@@ -3,7 +3,7 @@ import { db } from "./firebase";
 import { getLeague, getLeagueMembers, updateLeague, leagueSeasonsCollection } from "./leagues";
 import { slugifyStoreName } from "./store-directory";
 import { getStoreAliases, buildAliasIndex, expandSlugSet, resolveCanonicalSlug, type StoreAliasIndex } from "./store-aliases";
-import { getMatchesInDateRange } from "./firestore-storage";
+import { getPlayerMatches } from "./player-matches";
 import { getEventType } from "./stats";
 import { MatchResult, type League, type LeagueScoringRules, type LeagueStandingEntry, type LeagueEventBreakdown, type LeagueSession, type LeagueSeasonRecap, type MatchRecord } from "@/types";
 
@@ -175,6 +175,16 @@ export function compareStandings(a: LeagueStandingEntry, b: LeagueStandingEntry)
 export const TIEBREAKER_TEXT =
   "Tie-breakers: 1) Points, 2) Most wins, 3) Fewest losses, 4) Win rate, 5) Fewest games played.";
 
+/** Members' matches inside the league window, not their whole careers. Members
+ *  whose matches the viewer may not see (private profile) are missing. */
+export async function getLeagueWindowMatches(
+  league: Pick<League, "startDate" | "endDate">,
+  members: { uid: string }[],
+): Promise<Map<string, MatchRecord[]>> {
+  const window = { from: league.startDate, to: league.endDate };
+  return (await getPlayerMatches(members.map((m) => ({ uid: m.uid, ...window })))).matches;
+}
+
 /** Compute the full standings for a league. Reads every member's matches.
  *  Members with private profiles return zero (silent skip). */
 export async function computeLeagueStandings(leagueId: string): Promise<LeagueStandingEntry[]> {
@@ -205,64 +215,57 @@ export async function computeLeagueStandings(leagueId: string): Promise<LeagueSt
     /* no prior standings yet */
   }
 
-  const rawEntries: (LeagueStandingEntry | null)[] = await Promise.all(
-    members.map(async (member) => {
-      const identity = {
-        uid: member.uid,
-        username: member.username,
-        displayName: member.displayName,
-        photoUrl: member.photoUrl,
-      };
-      let matches: MatchRecord[] = [];
-      let readFailed = false;
-      try {
-        // Read only the league window, not the member's whole career.
-        matches = await getMatchesInDateRange(member.uid, league.startDate, league.endDate);
-      } catch {
-        readFailed = true;
-      }
-      // Couldn't read this member's matches (private profile, or transient error):
-      // preserve their prior standing (with refreshed identity) rather than
-      // overwriting it with zeros. With NO prior, omit them entirely instead of
-      // fabricating a 0 that would pin them at zero until they refresh themselves.
-      if (readFailed) {
-        const prior = priorByUid.get(member.uid);
-        return prior ? { ...prior, ...identity } : null;
-      }
-      const qualifying = matches.filter((m) => matchQualifiesForLeague(m, league, storeSlugSet, sessionKeys));
+  const windowMatches = await getLeagueWindowMatches(league, members).catch(() => new Map<string, MatchRecord[]>());
 
-      let wins = 0;
-      let losses = 0;
-      let draws = 0;
-      let byes = 0;
-      const storeSlugsPlayed = new Set<string>();
+  const rawEntries: (LeagueStandingEntry | null)[] = members.map((member) => {
+    const identity = {
+      uid: member.uid,
+      username: member.username,
+      displayName: member.displayName,
+      photoUrl: member.photoUrl,
+    };
+    const matches = windowMatches.get(member.uid);
+    // Couldn't read this member's matches (private profile, or transient error):
+    // preserve their prior standing (with refreshed identity) rather than
+    // overwriting it with zeros. With NO prior, omit them entirely instead of
+    // fabricating a 0 that would pin them at zero until they refresh themselves.
+    if (!matches) {
+      const prior = priorByUid.get(member.uid);
+      return prior ? { ...prior, ...identity } : null;
+    }
+    const qualifying = matches.filter((m) => matchQualifiesForLeague(m, league, storeSlugSet, sessionKeys));
 
-      for (const m of qualifying) {
-        if (m.result === MatchResult.Win) wins++;
-        else if (m.result === MatchResult.Loss) losses++;
-        else if (m.result === MatchResult.Draw) draws++;
-        else if (m.result === MatchResult.Bye) byes++;
-        // Canonicalize so two merged venues count as one distinct store.
-        if (m.venue) storeSlugsPlayed.add(resolveCanonicalSlug(slugifyStoreName(m.venue), aliasIndex));
-      }
-      const breakdown = buildEventBreakdown(qualifying, league, aliasIndex);
-      const points = breakdown.reduce((s, e) => s + e.points, 0);
-      const events = breakdown.length;
+    let wins = 0;
+    let losses = 0;
+    let draws = 0;
+    let byes = 0;
+    const storeSlugsPlayed = new Set<string>();
 
-      return {
-        ...identity,
-        matches: qualifying.length,
-        wins,
-        losses,
-        draws,
-        byes,
-        points,
-        storesPlayed: storeSlugsPlayed.size,
-        events,
-        breakdown,
-      };
-    }),
-  );
+    for (const m of qualifying) {
+      if (m.result === MatchResult.Win) wins++;
+      else if (m.result === MatchResult.Loss) losses++;
+      else if (m.result === MatchResult.Draw) draws++;
+      else if (m.result === MatchResult.Bye) byes++;
+      // Canonicalize so two merged venues count as one distinct store.
+      if (m.venue) storeSlugsPlayed.add(resolveCanonicalSlug(slugifyStoreName(m.venue), aliasIndex));
+    }
+    const breakdown = buildEventBreakdown(qualifying, league, aliasIndex);
+    const points = breakdown.reduce((s, e) => s + e.points, 0);
+    const events = breakdown.length;
+
+    return {
+      ...identity,
+      matches: qualifying.length,
+      wins,
+      losses,
+      draws,
+      byes,
+      points,
+      storesPlayed: storeSlugsPlayed.size,
+      events,
+      breakdown,
+    };
+  });
 
   // Drop omitted members (unreadable with no prior score — see above).
   const entries: LeagueStandingEntry[] = rawEntries.filter(
@@ -376,15 +379,9 @@ export async function computeLeagueMatchups(leagueId: string): Promise<LeagueMat
   const heroStat: Record<string, { played: number; wins: number }> = {};
   let totalMatches = 0;
 
-  const perMember = await Promise.all(
-    members.map((m) =>
-      getMatchesInDateRange(m.uid, league.startDate, league.endDate).catch(
-        () => [] as MatchRecord[],
-      ),
-    ),
-  );
+  const windowMatches = await getLeagueWindowMatches(league, members).catch(() => new Map<string, MatchRecord[]>());
 
-  for (const matches of perMember) {
+  for (const matches of windowMatches.values()) {
     for (const m of matches) {
       if (m.result === MatchResult.Bye) continue;
       if (!matchQualifiesForLeague(m, league, storeSlugSet, sessionKeys)) continue;

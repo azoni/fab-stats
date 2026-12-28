@@ -12,6 +12,9 @@ import type {
 } from "@/types";
 import { MatchResult } from "@/types";
 import { localDate } from "@/lib/constants";
+import { groupByOpponent, normalizeOpponentName } from "@/lib/opponent-groups";
+
+export { normalizeOpponentName };
 
 export const FORMAT_SHORT: Record<string, string> = {
   "Classic Constructed": "CC",
@@ -195,80 +198,9 @@ export function computeStreaks(sortedMatches: MatchRecord[]): StreakInfo {
   return { currentStreak, longestWinStreak, longestLossStreak };
 }
 
-/** Normalize an opponent name: trim, handle "Last, First" → "First Last" */
-export function normalizeOpponentName(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return "unknown";
-  const commaMatch = trimmed.match(/^(.+?),\s+(.+)$/);
-  if (commaMatch) {
-    return `${commaMatch[2]} ${commaMatch[1]}`.toLowerCase();
-  }
-  return trimmed.toLowerCase();
-}
-
 export function computeOpponentStats(matches: MatchRecord[]): OpponentStats[] {
-  // Exclude byes — they aren't real opponents
-  matches = matches.filter((m) => m.result !== MatchResult.Bye && !/^bye$/i.test(m.opponentName?.trim() || ""));
-
-  // Build gemId → most recent display name
-  const gemIdToName = new Map<string, { name: string; date: string }>();
-  for (const match of matches) {
-    if (match.opponentGemId) {
-      const name = match.opponentName?.trim() || "Unknown";
-      const existing = gemIdToName.get(match.opponentGemId);
-      if (!existing || match.date > existing.date) {
-        gemIdToName.set(match.opponentGemId, { name, date: match.date });
-      }
-    }
-  }
-
-  // Build normalized name → best display name (most recent, for name-only matches)
-  const normalizedToDisplay = new Map<string, { name: string; date: string }>();
-  for (const match of matches) {
-    if (!match.opponentGemId) {
-      const raw = match.opponentName?.trim() || "Unknown";
-      const norm = normalizeOpponentName(raw);
-      const existing = normalizedToDisplay.get(norm);
-      if (!existing || match.date > existing.date) {
-        normalizedToDisplay.set(norm, { name: raw, date: match.date });
-      }
-    }
-  }
-
-  // Cross-reference: normalized name → gemId (so name-only matches merge with gemId matches)
-  const nameToGemId = new Map<string, string>();
-  for (const match of matches) {
-    if (match.opponentGemId && match.opponentName) {
-      const norm = normalizeOpponentName(match.opponentName.trim());
-      nameToGemId.set(norm, match.opponentGemId);
-    }
-  }
-
-  // Group matches by key (gemId or normalized name, with cross-reference)
-  const oppMap = new Map<string, MatchRecord[]>();
-  for (const match of matches) {
-    let key: string;
-    if (match.opponentGemId) {
-      key = `gemid:${match.opponentGemId}`;
-    } else {
-      const norm = normalizeOpponentName(match.opponentName?.trim() || "Unknown");
-      const linkedGemId = nameToGemId.get(norm);
-      key = linkedGemId ? `gemid:${linkedGemId}` : `name:${norm}`;
-    }
-    const existing = oppMap.get(key) ?? [];
-    existing.push(match);
-    oppMap.set(key, existing);
-  }
-
-  return Array.from(oppMap.entries())
-    .map(([key, oppMatches]) => {
-      let opponentName: string;
-      if (key.startsWith("gemid:")) {
-        opponentName = gemIdToName.get(key.slice(6))?.name || "Unknown";
-      } else {
-        opponentName = normalizedToDisplay.get(key.slice(5))?.name || "Unknown";
-      }
-
+  return groupByOpponent(matches)
+    .map(({ name: opponentName, matches: oppMatches }) => {
       const { wins, losses, draws } = countResults(oppMatches);
       const heroesPlayed = [...new Set(oppMatches.map((m) => m.heroPlayed))];
       const opponentHeroes = [...new Set(oppMatches.map((m) => m.opponentHero))];

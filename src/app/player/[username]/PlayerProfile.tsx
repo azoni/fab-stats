@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { getProfileByUsername, getMatchesByUserId, updateProfile, searchUsernames, getProfile, registerGemId, deleteGemId } from "@/lib/firestore-storage";
 import { syncFeedEventsVisibility } from "@/lib/feed";
+import { getPlayerMatches } from "@/lib/player-matches";
 import { BadgeStrip } from "@/components/profile/BadgeStrip";
 import { EquippedAvatar, NameWithPlate } from "@/components/cosmetics/EquippedAvatar";
 import { VisitorsRow } from "@/components/profile/VisitorsRow";
@@ -92,7 +93,14 @@ type PageState =
   | { status: "not_found" }
   | { status: "private" }
   | { status: "error"; message?: string }
-  | { status: "loaded"; profile: UserProfile; matches: MatchRecord[]; isOwner: boolean };
+  | {
+      status: "loaded";
+      profile: UserProfile;
+      matches: MatchRecord[];
+      isOwner: boolean;
+      /** Opponents in `matches` who show their name (set for other players' profiles) */
+      namedOpponents?: Set<string>;
+    };
 
 export default function PlayerProfile() {
   const pathname = usePathname();
@@ -167,16 +175,18 @@ export default function PlayerProfile() {
     }
   }, [state.status]);
 
-  // Build set of opponent display names that have opted in to being visible
+  // Opponents who show their name. For other players' profiles the server says
+  // who; the community list covers "Preview as visitor" on your own.
+  const namedOpponents = state.status === "loaded" ? state.namedOpponents : undefined;
   const visibleOpponents = useMemo(() => {
-    const names = new Set<string>();
+    const names = new Set<string>(namedOpponents);
     for (const entry of lbEntries) {
       if (entry.showNameOnProfiles) {
         names.add(entry.displayName);
       }
     }
     return names;
-  }, [lbEntries]);
+  }, [lbEntries, namedOpponents]);
 
   const loadedMatches = state.status === "loaded" ? state.matches : [];
 
@@ -290,16 +300,24 @@ export default function PlayerProfile() {
           return;
         }
 
-        // Load matches separately — show profile even if matches fail
+        // Load matches separately — show profile even if matches fail. Only the
+        // owner and admins can read the records; everyone else gets the public part.
         let matches: MatchRecord[] = [];
+        let named: Set<string> | undefined;
         try {
-          matches = await getMatchesByUserId(profile.uid);
+          if (isOwner || viewerIsAdmin) {
+            matches = await getMatchesByUserId(profile.uid);
+          } else {
+            const shared = await getPlayerMatches([{ uid: profile.uid }]);
+            matches = shared.matches.get(profile.uid) ?? [];
+            named = shared.named;
+          }
         } catch (matchErr) {
           console.error("Failed to load matches for profile:", matchErr);
         }
 
         if (!cancelled) {
-          setState({ status: "loaded", profile, matches, isOwner });
+          setState({ status: "loaded", profile, matches, isOwner, namedOpponents: named });
 
           // Sync leaderboard entry when the owner views their profile
           if (isOwner && matches.length > 0) {
@@ -955,6 +973,7 @@ export default function PlayerProfile() {
             eventStats={eventStats}
             playoffFinishes={playoffFinishes}
             opponentStats={allOpponentStats}
+            visibleOpponents={isOwner || isAdmin ? undefined : visibleOpponents}
             overall={overall}
             achievements={achievements}
             leaderboardRanks={userRanks}
@@ -975,6 +994,7 @@ export default function PlayerProfile() {
             eventStats={eventStats}
             playoffFinishes={playoffFinishes}
             opponentStats={allOpponentStats}
+            visibleOpponents={isOwner || isAdmin ? undefined : visibleOpponents}
             overall={overall}
             achievements={achievements}
             leaderboardRanks={userRanks}
