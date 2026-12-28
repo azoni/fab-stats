@@ -246,13 +246,10 @@ export async function loadGivenKudos(
   giverId: string,
   recipientId: string,
 ): Promise<Set<string>> {
-  const given = new Set<string>();
-  for (const kt of KUDOS_TYPES) {
-    const docId = kudosDocId(recipientId, giverId, kt.id);
-    const snap = await getDoc(doc(db, "kudos", docId));
-    if (snap.exists()) given.add(kt.id);
-  }
-  return given;
+  const found = await Promise.all(
+    KUDOS_TYPES.map((kt) => getDoc(doc(db, "kudos", kudosDocId(recipientId, giverId, kt.id)))),
+  );
+  return new Set(KUDOS_TYPES.filter((_, i) => found[i].exists()).map((kt) => kt.id));
 }
 
 /** Load aggregated kudos given counts for a player. */

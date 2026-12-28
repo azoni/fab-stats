@@ -135,7 +135,7 @@ export default function PlayerProfile() {
   const [friendCount, setFriendCount] = useState<number | null>(null);
   const [kudosCounts, setKudosCounts] = useState<Record<string, number>>({});
   const [kudosGivenCounts, setKudosGivenCounts] = useState<Record<string, number>>({});
-  const [kudosGivenByMe, setKudosGivenByMe] = useState<Set<string>>(new Set());
+  const [kudosGivenByMe, setKudosGivenByMe] = useState<{ to: string; types: Set<string> } | null>(null);
   const [adminKudosGiven, setAdminKudosGiven] = useState<Set<string>>(new Set());
   const [fabdokuScore, setFabdokuScore] = useState<number | null>(null);
 
@@ -367,15 +367,25 @@ export default function PlayerProfile() {
   // Load kudos counts + given counts + which ones the current user has given + admin kudos
   useEffect(() => {
     if (!profileUid) return;
-    loadKudosCounts(profileUid).then(setKudosCounts).catch(() => {});
+    let current = true;
     loadKudosGivenCounts(profileUid).then(setKudosGivenCounts).catch(() => {});
-    if (currentUser?.uid && currentUser.uid !== profileUid) {
-      loadGivenKudos(currentUser.uid, profileUid).then(setKudosGivenByMe).catch(() => {});
-    }
+    // These two together: the buttons work once both are there, so that neither
+    // arrives late and takes back a click.
+    const mine = currentUser?.uid && currentUser.uid !== profileUid
+      ? loadGivenKudos(currentUser.uid, profileUid).catch(() => new Set<string>())
+      : new Set<string>();
+    Promise.all([loadKudosCounts(profileUid).catch(() => ({})), mine]).then(([counts, types]) => {
+      if (!current) return;
+      setKudosCounts(counts);
+      setKudosGivenByMe({ to: profileUid, types });
+    });
     // Load admin's kudos for this player (for special border)
     getAdminUid().then((adminUid) => {
       if (adminUid) loadGivenKudos(adminUid, profileUid).then(setAdminKudosGiven).catch(() => {});
     }).catch(() => {});
+    return () => {
+      current = false;
+    };
   }, [profileUid, currentUser?.uid]);
 
   // Load today's fabdoku score + feedback immediately; defer game stats to idle time
@@ -802,10 +812,10 @@ export default function PlayerProfile() {
                   currentDisplayName={currentUser?.displayName || myProfile?.username || currentUser?.email?.split("@")[0] || undefined}
                   counts={kudosCounts}
                   givenCounts={kudosGivenCounts}
-                  givenByMe={kudosGivenByMe}
+                  givenByMe={kudosGivenByMe?.to === profile.uid ? kudosGivenByMe.types : null}
                   onUpdate={(newCounts, newGiven) => {
                     setKudosCounts(newCounts);
-                    setKudosGivenByMe(newGiven);
+                    setKudosGivenByMe({ to: profile.uid, types: newGiven });
                   }}
                   inline
                   adminGiven={adminKudosGiven}

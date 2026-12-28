@@ -45,7 +45,8 @@ interface KudosSectionProps {
   currentDisplayName?: string;
   counts: Record<string, number>;
   givenCounts?: Record<string, number>;
-  givenByMe: Set<string>;
+  /** Which kudos the reader gave this player, or null until that's known */
+  givenByMe: Set<string> | null;
   onUpdate: (newCounts: Record<string, number>, newGiven: Set<string>) => void;
   /** When true, renders without its own card wrapper (for embedding inside another card) */
   inline?: boolean;
@@ -71,7 +72,7 @@ export function KudosSection({
 
   const handleToggle = useCallback(
     (kudosType: KudosId) => {
-      if (!currentUserId || !currentDisplayName) return;
+      if (!currentUserId || !currentDisplayName || !givenByMe) return;
       if (currentUserId === recipientId) return;
 
       const isGiven = givenByMe.has(kudosType);
@@ -164,14 +165,14 @@ export function KudosSection({
         {KUDOS_TYPES.map((kt) => {
           const count = counts[kt.id] || 0;
           const given = givenCounts?.[kt.id] || 0;
-          const isGiven = givenByMe.has(kt.id);
+          const isGiven = !!givenByMe?.has(kt.id);
           const hasAdminKudos = adminGiven?.has(kt.id);
 
           return (
             <button
               key={kt.id}
               type="button"
-              disabled={!canInteract}
+              disabled={!canInteract || !givenByMe}
               onClick={() => handleToggle(kt.id)}
               title={`${kt.label}: ${kt.description}${isGiven ? " (click to remove)" : ""}${hasAdminKudos ? " ✦ Endorsed by admin" : ""}${given > 0 ? ` · ${given} given` : ""}`}
               className={`flex flex-col items-center gap-0.5 w-10 sm:w-[52px] py-1 sm:py-1.5 rounded-lg transition-all ${
