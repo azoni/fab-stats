@@ -24,8 +24,9 @@
 import {
   collection,
   doc,
-  getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   query,
   where,
   writeBatch,
@@ -89,6 +90,9 @@ async function commitInChunks<T>(items: T[], apply: (batch: ReturnType<typeof wr
  * Copies stored matches into the recycle bin with restore metadata, THEN deletes
  * them. The copy runs first and its failure propagates BEFORE any delete, so a
  * denied/failed backup never loses data (worst case: nothing is deleted).
+ *
+ * Everything here reads from the server or fails: without a connection getDocs()
+ * answers with what this device has kept, and the rest would be missed.
  */
 async function moveToBin(
   userId: string,
@@ -108,16 +112,16 @@ async function moveToBin(
       communityDecremented: true,
     });
   });
-  await commitInChunks(docs, (batch, d) => batch.delete(d.ref));
+  // Each group leaves the community's numbers as soon as it is gone, because its copies say
+  // so and a restore adds them again. Best-effort.
+  for (let i = 0; i < docs.length; i += BATCH_SIZE) {
+    const group = docs.slice(i, i + BATCH_SIZE);
+    await commitInChunks(group, (batch, d) => batch.delete(d.ref));
+    const matches = group.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
+    await decrementCommunityHeroMatchups(userId, matches).catch(() => {});
+  }
 
   return { batchId, count: docs.length };
-}
-
-/** Takes deleted matches out of the shared community hero-matchup counters. Best-effort —
- *  their copies are tagged communityDecremented:true so a restore re-increments them. */
-async function discount(userId: string, deleted: DocumentSnapshot[]): Promise<void> {
-  const matches = deleted.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
-  await decrementCommunityHeroMatchups(userId, matches).catch(() => {});
 }
 
 /** Soft "clear all matches": every live match goes to the bin. */
@@ -125,7 +129,7 @@ export async function softClearAllMatches(
   userId: string,
   via: ClearOrigin,
 ): Promise<{ batchId: string; count: number }> {
-  const snap = await getDocs(matchesCollection(userId));
+  const snap = await getDocsFromServer(matchesCollection(userId));
   if (snap.empty) return { batchId: "", count: 0 };
 
   let moved: { batchId: string; count: number };
@@ -136,7 +140,6 @@ export async function softClearAllMatches(
   }
   // Without matches there's nothing to rank
   await removeLeaderboardEntry(userId).catch(() => {});
-  await discount(userId, snap.docs);
   return moved;
 }
 
@@ -150,11 +153,8 @@ export async function softDeleteMatches(
   matchIds: string[],
   via: DeleteOrigin,
 ): Promise<{ batchId: string; count: number }> {
-  const found = await Promise.all(matchIds.map((id) => getDoc(doc(matchesCollection(userId), id))));
-  const stored = found.filter((d) => d.exists());
-  const moved = await moveToBin(userId, stored, via);
-  await discount(userId, stored);
-  return moved;
+  const found = await Promise.all(matchIds.map((id) => getDocFromServer(doc(matchesCollection(userId), id))));
+  return moveToBin(userId, found.filter((d) => d.exists()), via);
 }
 
 /** Group the recycle bin into restorable batches, newest first. */
@@ -185,7 +185,7 @@ export async function restoreDeletedMatches(
   profile: UserProfile | null,
   batchId?: string,
 ): Promise<{ restored: number; skipped: number }> {
-  const snap = await getDocs(deletedMatchesCollection(userId));
+  const snap = await getDocsFromServer(deletedMatchesCollection(userId));
   const docs = snap.docs.filter(
     (d) => !batchId || (d.data() as { deleteBatchId?: string }).deleteBatchId === batchId,
   );
@@ -202,7 +202,8 @@ export async function restoreDeletedMatches(
   // deleted one (it's a distinct match, and skipping would drop it).
   // A match that is still live under its own id was never deleted (its copy is from a
   // clear that stopped halfway): it stays as it is now, and covers no other.
-  const current = await getMatchesByUserId(userId);
+  const live = await getDocsFromServer(matchesCollection(userId));
+  const current = live.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
   const originalIdOf = (d: (typeof docs)[number]) => {
     const id = (d.data() as { originalId?: unknown }).originalId;
     return typeof id === "string" ? id : d.id;
