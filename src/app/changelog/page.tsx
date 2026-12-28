@@ -37,7 +37,7 @@ const changelog: Entry[] = [
     id: "late-december-2026",
     changes: [
       { type: "fixed", text: "Importing again fills in what older matches were missing: heroes, stores, and playoff rounds. Matches you corrected or renamed no longer come in twice, and the import page marks the events you already have." },
-      { type: "fixed", text: "New matches show on your dashboard right after an import. It used to take a reload." },
+      { type: "fixed", text: "New matches show on your dashboard right after an import. It used to take a reload. On a bad connection, an import stops instead of adding matches twice." },
       { type: "fixed", text: "Event cards, brackets, and share images show how far you really got. Many of them called every finish a Top 8. Win streaks can change a little, because two events on the same day no longer get mixed up." },
       { type: "new", text: "Tournament Stats has a Day 2 section, and majors you imported long ago show their Day 2 as well." },
       { type: "fixed", text: "Road to Nationals counts as Road to Nationals and a qualifier as a qualifier, however the store spelled it. Some of them were filed under Nationals or Worlds." },
@@ -54,7 +54,7 @@ const changelog: Entry[] = [
       { type: "improved", text: "The Meta page shows which season is running or coming up. Road to Nationals 2027 is ready for January 2." },
       { type: "improved", text: "Community matchups follow your edits and deletions, and count the heroes your opponents shared." },
       { type: "improved", text: "A new league shows up under \"My leagues\" right away, and its name can be in any script." },
-      { type: "fixed", text: "The sign-in page keeps what you type, or what your password manager fills in, while it is still loading." },
+      { type: "fixed", text: "Signing in on a bad connection, or after trying the site as a guest, no longer asks you to set up your profile again. The sign-in page also keeps what you type, or what your password manager fills in, while it is still loading." },
       { type: "fixed", text: "Team admins can rename their team and remove members whose profile is private." },
       { type: "improved", text: "The Players page shows every player's links and tags, and you can search for a tag." },
       { type: "improved", text: "The privacy page names the services that help run the site and says how long things are kept." },
