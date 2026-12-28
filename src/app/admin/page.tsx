@@ -1286,38 +1286,14 @@ export default function AdminPage() {
               </div>
             </div>
             <div className="p-4 space-y-3">
-              <p className="text-xs text-fab-dim">Define competitive seasons to aggregate Top 8 data across weeks on the Meta page and homepage spotlight.</p>
+              <p className="text-xs text-fab-dim">Seasons can be picked on the Meta page. Their dates decide when they show as &quot;Soon&quot; and &quot;Live&quot;.</p>
               {seasonsList.map((s, i) => (
                 <div key={i} className="bg-fab-bg border border-fab-border rounded-lg p-3">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-fab-dim font-medium">Season {i + 1}</span>
-                      {s.active && <span className="text-[10px] text-fab-win font-medium">(Active)</span>}
-                      {s.showResults && <span className="text-[10px] text-fab-gold font-medium">(Results)</span>}
                     </div>
                     <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] text-fab-dim">Active</span>
-                        <button
-                          type="button"
-                          onClick={() => setSeasonsList((prev) => prev.map((s2, j) => j === i ? { ...s2, active: !s2.active } : s2))}
-                          className={`relative w-8 h-4.5 rounded-full transition-colors ${s.active ? "bg-fab-win" : "bg-fab-border"}`}
-                          title={s.active ? "Deactivate" : "Activate"}
-                        >
-                          <span className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-full bg-white transition-transform ${s.active ? "translate-x-3.5" : ""}`} />
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] text-fab-dim">Results</span>
-                        <button
-                          type="button"
-                          onClick={() => setSeasonsList((prev) => prev.map((s2, j) => j === i ? { ...s2, showResults: !s2.showResults } : s2))}
-                          className={`relative w-8 h-4.5 rounded-full transition-colors ${s.showResults ? "bg-fab-gold" : "bg-fab-border"}`}
-                          title={s.showResults ? "Hide results" : "Show donut chart on homepage"}
-                        >
-                          <span className={`absolute top-0.5 left-0.5 w-3.5 h-3.5 rounded-full bg-white transition-transform ${s.showResults ? "translate-x-3.5" : ""}`} />
-                        </button>
-                      </div>
                       <button
                         onClick={() => setSeasonsList((prev) => prev.filter((_, j) => j !== i))}
                         className="text-xs text-fab-loss hover:text-fab-loss/80 transition-colors"
@@ -1372,23 +1348,6 @@ export default function AdminPage() {
                         <option key={t} value={t}>{t}</option>
                       ))}
                     </select>
-                  </div>
-                  <div className="mt-2">
-                    <label className="text-[10px] text-fab-dim uppercase tracking-wider mb-0.5 block">Background Image URL</label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        placeholder="proquest-lasvegas.jpg"
-                        value={s.backgroundImage || ""}
-                        onChange={(e) => setSeasonsList((prev) => prev.map((s2, j) => j === i ? { ...s2, backgroundImage: e.target.value } : s2))}
-                        className="flex-1 bg-fab-surface border border-fab-border text-fab-text text-sm rounded px-2 py-1.5 focus:outline-none focus:border-fab-gold"
-                      />
-                      {s.backgroundImage && (
-                        <div className="w-10 h-10 rounded border border-fab-border overflow-hidden shrink-0 bg-fab-surface">
-                          <img src={s.backgroundImage.startsWith("http") || s.backgroundImage.startsWith("/") ? s.backgroundImage : `/seasons/${s.backgroundImage}`} alt="" className="w-full h-full object-cover" />
-                        </div>
-                      )}
-                    </div>
                   </div>
                   {s.id && <p className="text-[10px] text-fab-dim mt-1.5">ID: {s.id}</p>}
                 </div>

@@ -5,7 +5,8 @@ import { useLeaderboard } from "@/hooks/useLeaderboard";
 import { useSeasons } from "@/hooks/useSeasons";
 import { computeMetaStats, getAvailableFormats, getAvailableEventTypes, computeTop8HeroMeta, type HeroMetaStats } from "@/lib/meta-stats";
 import { getWeekStart, getMonthStart, getWindowEnd, localDateStr } from "@/lib/rolling-windows";
-import { getSeasonWeeks } from "@/lib/seasons";
+import { seasonRange, seasonState, seasonWeekCount } from "@/lib/season-dates";
+import { localDate } from "@/lib/constants";
 import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { MetaShareModal } from "@/components/meta/MetaShareCard";
@@ -18,11 +19,22 @@ import { WinRateRing } from "@/components/charts/WinRateRing";
 import { SegmentedBar } from "@/components/charts/SegmentedBar";
 import { StatCard } from "@/components/ui/StatCard";
 import { FilterToolbar } from "@/components/ui/PageHero";
+import type { Season } from "@/types";
 import { Users, Swords, Shield, Trophy, Grid3X3, CalendarDays } from "lucide-react";
 
 type SortKey = "usage" | "winrate";
 type PeriodSelection = "all" | "weekly" | "monthly" | `season:${string}` | "custom";
 const HERO_PAGE_SIZE = 10;
+
+function SeasonBadge({ season }: { season: Season }) {
+  const state = seasonState(season);
+  if (state === "over") return null;
+  return (
+    <span className={`text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded shrink-0 ${state === "live" ? "bg-fab-win/15 text-fab-win" : "bg-fab-gold/15 text-fab-gold"}`}>
+      {state === "live" ? "Live" : "Soon"}
+    </span>
+  );
+}
 
 const BASE_PERIOD_TABS: { id: PeriodSelection; label: string }[] = [
   { id: "all", label: "All Time" },
@@ -95,6 +107,9 @@ function MetaPageInner() {
     return tabs;
   }, []);
 
+  // The newest season first
+  const seasonList = useMemo(() => [...seasons].sort((a, b) => b.startDate.localeCompare(a.startDate)), [seasons]);
+
   // Resolve the currently selected season (if any)
   const activeSeason = useMemo(() => {
     if (!periodSelection.startsWith("season:")) return null;
@@ -108,16 +123,8 @@ function MetaPageInner() {
   const effectiveEventType = filterEventType !== "all" ? filterEventType : undefined;
 
   // Derive the date range everything below is filtered by
-  // Season dates are padded ±1 day to account for timezone differences in GEM event dates
   const { sinceDate, untilDate } = useMemo(() => {
-    if (activeSeason) {
-      const pad = (d: string, days: number) => {
-        const dt = new Date(d + "T00:00:00");
-        dt.setDate(dt.getDate() + days);
-        return dt.toISOString().slice(0, 10);
-      };
-      return { sinceDate: pad(activeSeason.startDate, -1), untilDate: pad(activeSeason.endDate, 1) };
-    }
+    if (activeSeason) return seasonRange(activeSeason);
     if (periodSelection === "custom") return { sinceDate: customStart || getMonthStart(), untilDate: customEnd || getWindowEnd() };
     if (periodSelection === "weekly") return { sinceDate: getWeekStart(), untilDate: getWindowEnd() };
     if (periodSelection === "monthly") return { sinceDate: getMonthStart(), untilDate: getWindowEnd() };
@@ -223,6 +230,10 @@ function MetaPageInner() {
     return <ErrorState title="Couldn't load the community meta" onRetry={reload} />;
   }
 
+  const seasonStart = activeSeason && seasonState(activeSeason) === "soon"
+    ? localDate(activeSeason.startDate).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+    : null;
+
   // The page and its filters stay in place while the numbers load.
   const shown = (n: number) => (loading ? "…" : n.toLocaleString());
 
@@ -237,7 +248,9 @@ function MetaPageInner() {
               <span className="rounded bg-fab-gold/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-fab-gold">Beta</span>
             </div>
             <p className="mt-1 text-[11px] text-fab-muted sm:text-xs">
-              {loading
+              {seasonStart
+                ? `Starts on ${seasonStart}`
+                : loading
                 ? "Loading matches…"
                 : `${overview.totalPlayers} public players · ${overview.totalMatches.toLocaleString()} matches · ${overview.totalHeroes} heroes`}
             </p>
@@ -272,7 +285,7 @@ function MetaPageInner() {
               <>
                 <div className="fixed inset-0 z-20" onClick={() => setSeasonDropdownOpen(false)} />
                 <div className="absolute left-0 top-full mt-1 z-30 bg-fab-surface border border-fab-border rounded-lg shadow-xl py-1 min-w-[220px] max-h-[300px] overflow-y-auto">
-                  {seasons.map((s) => (
+                  {seasonList.map((s) => (
                     <button
                       key={s.id}
                       onClick={() => { setPeriodWithUrl(`season:${s.id}`); setSeasonDropdownOpen(false); }}
@@ -283,9 +296,7 @@ function MetaPageInner() {
                       }`}
                     >
                       <span className="flex-1 truncate">{s.name}</span>
-                      {s.active && (
-                        <span className="text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-fab-win/15 text-fab-win shrink-0">Live</span>
-                      )}
+                      <SeasonBadge season={s} />
                     </button>
                   ))}
                 </div>
@@ -327,7 +338,7 @@ function MetaPageInner() {
               <>
                 <div className="fixed inset-0 z-20" onClick={() => setSeasonDropdownOpen(false)} />
                 <div className="absolute left-0 top-full mt-1 z-30 bg-fab-surface border border-fab-border rounded-lg shadow-xl py-1 min-w-[220px] max-h-[300px] overflow-y-auto">
-                  {seasons.map((s) => (
+                  {seasonList.map((s) => (
                     <button
                       key={s.id}
                       onClick={() => { setPeriodWithUrl(`season:${s.id}`); setSeasonDropdownOpen(false); }}
@@ -338,9 +349,7 @@ function MetaPageInner() {
                       }`}
                     >
                       <span className="flex-1 truncate">{s.name}</span>
-                      {s.active && (
-                        <span className="text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-fab-win/15 text-fab-win shrink-0">Live</span>
-                      )}
+                      <SeasonBadge season={s} />
                     </button>
                   ))}
                 </div>
@@ -375,7 +384,7 @@ function MetaPageInner() {
 
       {/* Season info bar */}
       {activeSeason && (() => {
-        const weeks = getSeasonWeeks(activeSeason);
+        const weeks = seasonWeekCount(activeSeason);
         return (
           <div className="mb-4 bg-fab-surface border border-fab-border rounded-lg px-4 py-2.5">
             <div className="flex items-center gap-2 flex-wrap">
@@ -383,10 +392,10 @@ function MetaPageInner() {
               <span className="text-[10px] text-fab-dim">{activeSeason.startDate} — {activeSeason.endDate}</span>
               <span className="text-[10px] text-fab-dim">·</span>
               <span className="text-[10px] text-fab-dim">{activeSeason.eventType} · {activeSeason.format === "Classic Constructed" ? "CC" : activeSeason.format}</span>
-              {weeks.length > 1 && (
+              {weeks > 1 && (
                 <>
                   <span className="text-[10px] text-fab-dim">·</span>
-                  <span className="text-[10px] text-fab-dim">{weeks.length} weeks</span>
+                  <span className="text-[10px] text-fab-dim">{weeks} weeks</span>
                 </>
               )}
             </div>
@@ -687,11 +696,17 @@ function MetaPageInner() {
         </div>
       ) : sortedHeroes.length === 0 ? (
         <div className="text-center py-16">
-          <p className="text-fab-muted">No hero data available yet.</p>
+          <p className="text-fab-muted">
+            {seasonStart ? `This season starts on ${seasonStart}.` : search.trim() ? "No hero with this name." : "No matches here yet."}
+          </p>
           <p className="text-fab-dim text-sm mt-1">
-            {effectiveFormat || effectiveEventType
-              ? "No data for the selected filters. Players need to re-import matches for filtered stats."
-              : "Players need to import matches for meta data to appear."}
+            {seasonStart
+              ? "Its heroes appear here as soon as players import their matches."
+              : search.trim()
+              ? "Only heroes played in this period are listed."
+              : effectiveFormat || effectiveEventType
+              ? "No public player has matches that fit these filters."
+              : "Heroes appear as soon as public players import matches from this period."}
           </p>
         </div>
       ) : (

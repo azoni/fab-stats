@@ -272,14 +272,10 @@ export function computeTrends(
 
   for (const match of sorted) {
     const d = localDate(match.date);
-    let key: string;
-    if (granularity === "weekly") {
-      const startOfWeek = new Date(d);
-      startOfWeek.setDate(d.getDate() - d.getDay());
-      key = startOfWeek.toISOString().split("T")[0];
-    } else {
-      key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    }
+    if (Number.isNaN(d.getTime())) continue;
+    if (granularity === "weekly") d.setDate(d.getDate() - d.getDay()); // the Sunday before
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const key = granularity === "weekly" ? `${month}-${String(d.getDate()).padStart(2, "0")}` : month;
     const existing = groups.get(key) ?? [];
     existing.push(match);
     groups.set(key, existing);
