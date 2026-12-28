@@ -54,6 +54,7 @@ const changelog: Entry[] = [
       { type: "improved", text: "The Meta page shows which season is running or coming up. Road to Nationals 2027 is ready for January 2." },
       { type: "improved", text: "Community matchups follow your edits and deletions, and count the heroes your opponents shared." },
       { type: "improved", text: "A new league shows up under \"My leagues\" right away, and its name can be in any script." },
+      { type: "fixed", text: "The sign-in page keeps what you type, or what your password manager fills in, while it is still loading." },
       { type: "fixed", text: "Team admins can rename their team and remove members whose profile is private." },
       { type: "improved", text: "The Players page shows every player's links and tags, and you can search for a tag." },
       { type: "improved", text: "The privacy page names the services that help run the site and says how long things are kept." },
