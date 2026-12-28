@@ -1128,13 +1128,19 @@ function StandingsTable({
             >
               <td className="px-3 py-2 font-bold text-fab-dim tabular-nums">{i + 1}</td>
               <td className="px-3 py-2">
-                <Link
-                  href={`/player/${e.username}`}
-                  className="font-bold text-fab-text hover:text-fab-gold"
-                >
-                  {e.displayName}
-                </Link>
-                <p className="text-[11px] text-fab-dim">@{e.username}</p>
+                {e.username ? (
+                  <>
+                    <Link
+                      href={`/player/${e.username}`}
+                      className="font-bold text-fab-text hover:text-fab-gold"
+                    >
+                      {e.displayName}
+                    </Link>
+                    <p className="text-[11px] text-fab-dim">@{e.username}</p>
+                  </>
+                ) : (
+                  <span className="font-bold text-fab-muted">{e.displayName}</span>
+                )}
               </td>
               <td className="px-2 py-2 text-right font-black text-fab-gold tabular-nums">{e.points}</td>
               <td className="px-2 py-2 text-right text-emerald-300 tabular-nums">{e.wins}</td>

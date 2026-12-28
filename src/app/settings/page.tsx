@@ -3,7 +3,8 @@ import { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMatches } from "@/hooks/useMatches";
-import { updateProfile, uploadProfilePhoto, deleteAccountData, getMatchesByUserId, registerGemId, deleteGemId } from "@/lib/firestore-storage";
+import { updateProfile, uploadProfilePhoto, getMatchesByUserId, registerGemId, deleteGemId } from "@/lib/firestore-storage";
+import { deleteAccount } from "@/lib/delete-account";
 import { storeProfilePhoto } from "@/lib/profile-photo";
 import { getWrappedYears } from "@/lib/wrapped";
 import { MatchResult } from "@/types";
@@ -16,7 +17,6 @@ import {
   type DeletedMatchBatch,
 } from "@/lib/match-recycle-bin";
 import {
-  deleteUser,
   reauthenticateWithPopup,
   GoogleAuthProvider,
   EmailAuthProvider,
@@ -1145,9 +1145,10 @@ export default function SettingsPage() {
                   This will permanently delete:
                 </p>
                 <ul className="text-xs text-fab-muted mb-3 space-y-1 list-disc list-inside">
-                  <li>All your match history</li>
-                  <li>Your profile and username</li>
-                  <li>Your leaderboard entry</li>
+                  <li>All your matches, notes and goals</li>
+                  <li>Your profile, username and leaderboard entry</li>
+                  <li>Your activity, game results, comments, messages and friends</li>
+                  <li>Your team, group and league memberships. A club you own passes to another member, or is deleted if there is none</li>
                   <li>Your account login</li>
                 </ul>
                 <p className="text-xs text-fab-muted mb-2">
@@ -1200,11 +1201,9 @@ export default function SettingsPage() {
                           return;
                         }
 
-                        // Step 2: Delete Firestore data (while auth is still valid)
-                        await deleteAccountData(user.uid);
-
-                        // Step 3: Delete Firebase Auth account
-                        await deleteUser(user);
+                        // Step 2: Delete the data and the sign-in
+                        await deleteAccount(user);
+                        await signOut();
                       } catch (err: unknown) {
                         const code = (err as { code?: string })?.code;
                         if (code === "auth/requires-recent-login") {

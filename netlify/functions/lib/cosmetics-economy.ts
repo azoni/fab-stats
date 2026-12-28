@@ -331,13 +331,3 @@ export async function gachaPull(db: Firestore, uid: string, poolId: string): Pro
     };
   });
 }
-
-/**
- * Remove a user's economy docs (used only during account deletion). Deletes
- * inventory FIRST, then the wallet — so a partial failure leaves the items gone
- * rather than a wallet that reconcile would "refund" while items still exist.
- */
-export async function purgeWallet(db: Firestore, uid: string): Promise<void> {
-  await db.collection("users").doc(uid).collection("inventory").doc("main").delete();
-  await db.collection("users").doc(uid).collection("wallet").doc("main").delete();
-}

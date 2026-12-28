@@ -20,6 +20,8 @@ import { getAdminApp } from "./firebase-admin.ts";
 export interface FirebaseAuthResult {
   uid: string;
   email: string | null;
+  /** When the player last signed in, in seconds. Unknown on the REST fallback. */
+  signedInAt?: number;
 }
 
 export async function verifyFirebaseToken(req: Request): Promise<FirebaseAuthResult | null> {
@@ -44,7 +46,7 @@ export async function verifyFirebaseToken(req: Request): Promise<FirebaseAuthRes
       // fail locally before any network call).
       const decoded = await getAuth(app).verifyIdToken(idToken, true);
       if (!decoded.uid) return null;
-      return { uid: decoded.uid, email: decoded.email || null };
+      return { uid: decoded.uid, email: decoded.email || null, signedInAt: decoded.auth_time };
     } catch {
       return null; // invalid, expired, revoked, disabled, or wrong-project token
     }

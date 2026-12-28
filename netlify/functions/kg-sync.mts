@@ -8,6 +8,8 @@
  *   - Matchups     from `heroMatchups/*`  (Hero -[MATCHUP_WITH]- Hero with weights)
  *   - Articles     from `articles/*`      (status: published)
  *
+ * Players who left, went private or hid from spotlights are taken out again.
+ *
  * Not synced yet (intentional — too much data for v1):
  *   - Individual Match nodes (would be ~millions of nodes)
  *   - Event nodes (will add when we wire up event entity pages)
@@ -23,6 +25,7 @@ import type { Config } from "@netlify/functions";
 import { getAdminDb } from "./firebase-admin.ts";
 import {
   ensureSchema,
+  runCypher,
   upsertNodes,
   upsertRelation,
   upsertRelations,
@@ -111,6 +114,12 @@ async function syncPlayers(players: PlayerRow[]): Promise<{ count: number; heroe
   await upsertRelations("Player", "MEMBER_OF_TEAM", "Team", memberships);
 
   return { count: players.length, heroes };
+}
+
+/** The sync only adds and updates, so players missing from the list are removed here. */
+async function dropAbsentPlayers(players: PlayerRow[]): Promise<void> {
+  if (players.length === 0) return; // a failed read, not an empty site
+  await runCypher("MATCH (p:Player) WHERE NOT p.id IN $ids DETACH DELETE p", { ids: players.map((p) => p.id) });
 }
 
 interface MatchupDoc {
@@ -261,6 +270,7 @@ const handler = async (): Promise<Response> => {
 
     const players = await loadPlayers();
     const playerResult = await syncPlayers(players);
+    await dropAbsentPlayers(players);
     stats.players = playerResult.count;
     console.log(`[kg-sync] Synced ${stats.players} players`);
 

@@ -15,7 +15,6 @@ import {
   limit,
   writeBatch,
   runTransaction,
-  increment,
   deleteField,
   type Unsubscribe,
 } from "firebase/firestore";
@@ -24,7 +23,6 @@ import { logActivity } from "./activity-log";
 import { logToEcosystem } from "./mcp-webhook";
 import { sanitizeVenueForWrite } from "./venue-normalize";
 import { expandEventName } from "./event-name";
-import { COSMETICS_ENABLED } from "./cosmetics/flags";
 import type { MatchRecord, UserProfile } from "@/types";
 
 /** Normalize an event's notes ("EventName | Round") for dedup fingerprints so the
@@ -709,72 +707,6 @@ export async function updateOpponentHeroForUser(
 ): Promise<void> {
   const matchRef = doc(db, "users", targetUserId, "matches", matchId);
   await updateDoc(matchRef, { opponentHero });
-}
-
-export async function deleteAccountData(userId: string): Promise<void> {
-  // Get profile to find username
-  const profile = await getProfile(userId);
-
-  // Delete all matches
-  await clearAllMatchesFirestore(userId);
-
-  // Delete all feed events for this user
-  const { deleteAllFeedEventsForUser } = await import("./feed");
-  await deleteAllFeedEventsForUser(userId);
-
-  // Delete notifications
-  const notifSnap = await getDocs(collection(db, "users", userId, "notifications"));
-  if (notifSnap.docs.length > 0) {
-    const batch = writeBatch(db);
-    notifSnap.docs.forEach((d) => batch.delete(d.ref));
-    await batch.commit();
-  }
-
-  // Delete profile
-  await deleteDoc(doc(db, "users", userId, "profile", "main"));
-
-  // Delete username reservation
-  if (profile?.username) {
-    await deleteDoc(doc(db, "usernames", profile.username));
-  }
-
-  // Delete GEM ID reservation
-  if (profile?.gemId) {
-    try {
-      await deleteGemId(profile.gemId);
-    } catch { /* may not exist */ }
-  }
-
-  // Delete leaderboard entry
-  try {
-    await deleteDoc(doc(db, "leaderboard", userId));
-  } catch { /* may not exist */ }
-
-  // Delete friendships
-  try {
-    const friendshipsSnap = await getDocs(
-      query(collection(db, "friendships"), where("participants", "array-contains", userId))
-    );
-    if (friendshipsSnap.docs.length > 0) {
-      const friendBatch = writeBatch(db);
-      friendshipsSnap.docs.forEach((d) => friendBatch.delete(d.ref));
-      await friendBatch.commit();
-    }
-  } catch { /* may not exist */ }
-
-  // Purge cosmetics economy docs (write-locked, so server-side). Best-effort and
-  // flag-gated — a no-op while the cosmetics feature is dormant.
-  if (COSMETICS_ENABLED) {
-    try {
-      const { purgeWalletOnDelete } = await import("./cosmetics/wallet-client");
-      await purgeWalletOnDelete();
-    } catch { /* non-critical; docs are unreadable once the account is gone */ }
-  }
-
-  // Track deletion count for admin stats
-  try {
-    await setDoc(doc(db, "admin", "stats"), { deletedAccounts: increment(1) }, { merge: true });
-  } catch { /* non-critical */ }
 }
 
 /** Send a hero correction request notification to a linked opponent. */

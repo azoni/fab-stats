@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         <h1 className="text-lg font-bold text-fab-text leading-tight">Privacy Policy</h1>
       </div>
       <div className="space-y-6 text-sm text-fab-muted leading-relaxed">
-        <p className="text-fab-text">Last updated: February 2026</p>
+        <p className="text-fab-text">Last updated: December 2026</p>
 
         <section>
           <h2 className="text-lg font-semibold text-fab-text mb-2">1. What We Collect</h2>
@@ -125,7 +125,7 @@ export default function PrivacyPage() {
             <li><strong className="text-fab-text">Export / Portability:</strong> you can download your data in JSON format from the{" "}
               <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link> page</li>
             <li><strong className="text-fab-text">Rectification:</strong> you can edit your profile information and match records at any time</li>
-            <li><strong className="text-fab-text">Erasure:</strong> you can delete your account and all associated data from the Settings page; this is immediate and irreversible</li>
+            <li><strong className="text-fab-text">Erasure:</strong> you can delete your account and all associated data from the Settings page; this is immediate and irreversible. Lists that were calculated earlier drop your name within a day. Other players&apos; own match records, which name their opponents, stay with them</li>
             <li><strong className="text-fab-text">Restriction:</strong> you can set your profile to private to restrict public processing of your data</li>
             <li><strong className="text-fab-text">Objection:</strong> you may object to processing by contacting us or deleting your account</li>
           </ul>

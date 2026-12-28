@@ -487,6 +487,7 @@ export interface LeagueJoinRequest {
 
 export interface LeagueStandingEntry {
   uid: string;
+  /** Empty in a past season when the player has deleted their account. */
   username: string;
   displayName: string;
   photoUrl?: string;

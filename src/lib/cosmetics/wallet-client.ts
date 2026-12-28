@@ -105,12 +105,6 @@ export async function gachaPull(poolId: string): Promise<GachaOutcome> {
   };
 }
 
-/** Purge the caller's wallet + inventory (account-deletion cleanup). Best-effort:
- *  the economy docs are write-locked, so only the server can remove them. */
-export async function purgeWalletOnDelete(): Promise<void> {
-  await callWallet("deleteAccount");
-}
-
 /** Live subscription to the caller's own wallet doc (owner-readable). */
 export function subscribeWallet(uid: string, cb: (w: Wallet | null) => void): Unsubscribe {
   return onSnapshot(

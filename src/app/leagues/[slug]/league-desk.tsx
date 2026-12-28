@@ -720,10 +720,16 @@ export function BroadcastStandings({
                       <CrestedAvatar photoUrl={e.photoUrl} name={e.displayName} hero={signatureHeroes[e.uid]} size={30} />
                       {/* Cap the name on mobile so a long name can't widen the table and push Pts/Form off-screen. */}
                       <div className="min-w-0 max-w-[104px] sm:max-w-none">
-                        <Link href={`/player/${e.username}`} onClick={(ev) => ev.stopPropagation()} className="block truncate font-bold text-fab-text hover:text-fab-gold">
-                          {e.displayName}
-                        </Link>
-                        <p className="truncate text-[10px] text-fab-dim">@{e.username}</p>
+                        {e.username ? (
+                          <>
+                            <Link href={`/player/${e.username}`} onClick={(ev) => ev.stopPropagation()} className="block truncate font-bold text-fab-text hover:text-fab-gold">
+                              {e.displayName}
+                            </Link>
+                            <p className="truncate text-[10px] text-fab-dim">@{e.username}</p>
+                          </>
+                        ) : (
+                          <span className="block truncate font-bold text-fab-muted">{e.displayName}</span>
+                        )}
                       </div>
                       <SeasonMedals medals={medals?.[e.uid]} />
                       {hasBreakdown && (
@@ -1164,12 +1170,16 @@ export function SeasonRecap({
               <p className={`inline-flex items-center gap-1.5 ${EYEBROW_CLS}`}>
                 <Crown className="h-3.5 w-3.5 text-fab-gold" /> {inProgress ? "Leading" : "Season champion"}
               </p>
-              <Link
-                href={`/player/${champ.username}`}
-                className="mt-0.5 block truncate text-xl font-black text-fab-text hover:text-fab-gold sm:text-2xl"
-              >
-                {champ.displayName}
-              </Link>
+              {champ.username ? (
+                <Link
+                  href={`/player/${champ.username}`}
+                  className="mt-0.5 block truncate text-xl font-black text-fab-text hover:text-fab-gold sm:text-2xl"
+                >
+                  {champ.displayName}
+                </Link>
+              ) : (
+                <p className="mt-0.5 truncate text-xl font-black text-fab-text sm:text-2xl">{champ.displayName}</p>
+              )}
               <p className="mt-0.5 truncate text-[11px] text-fab-dim">
                 {meta.name} · {formatDateRange(meta.startDate, meta.endDate)} · {meta.players}{" "}
                 {meta.players === 1 ? "player" : "players"}

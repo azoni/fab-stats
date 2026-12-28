@@ -6,7 +6,7 @@
  */
 import { getAdminDb } from "./firebase-admin.ts";
 import { verifyFirebaseToken } from "./verify-auth.ts";
-import { reconcileWallet, purgeWallet, purchaseCosmetic, gachaPull } from "./lib/cosmetics-economy.ts";
+import { reconcileWallet, purchaseCosmetic, gachaPull } from "./lib/cosmetics-economy.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -67,12 +67,6 @@ export default async function handler(req: Request) {
         const poolId = typeof body.poolId === "string" ? body.poolId.trim() : "";
         if (!poolId || poolId.length > 40) return json({ ok: false, error: "invalid_pool" }, 400);
         return json(await gachaPull(db, auth.uid, poolId));
-      }
-      case "deleteAccount": {
-        // Called during account deletion; the caller can only purge their OWN
-        // economy docs (uid comes from the verified token, never the body).
-        await purgeWallet(db, auth.uid);
-        return json({ ok: true });
       }
       default:
         return json({ error: "Unsupported action" }, 400);
