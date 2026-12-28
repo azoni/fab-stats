@@ -43,7 +43,9 @@ const nunito = Nunito({
 const cinzel = Cinzel({
   variable: "--font-cinzel",
   subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+  // No list of weights: for those, Google now and then sends addresses that
+  // Next.js before 16.5 can't read ("queries have exactly one entry"), and the
+  // build fails. The variable font has every weight.
   // Only the profile customize drawer heading uses it — no reason to preload
   // 26 KB at font priority on every page; the @font-face still loads on use.
   preload: false,
