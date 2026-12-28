@@ -5,6 +5,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useMatches } from "@/hooks/useMatches";
 import { updateProfile, uploadProfilePhoto, deleteAccountData, getMatchesByUserId, registerGemId, deleteGemId } from "@/lib/firestore-storage";
 import { storeProfilePhoto } from "@/lib/profile-photo";
+import { getWrappedYears } from "@/lib/wrapped";
+import { MatchResult } from "@/types";
 import {
   softClearAllMatches,
   restoreDeletedMatches,
@@ -166,15 +168,7 @@ function Field({
 function YearInReview() {
   const { matches } = useMatches();
 
-  const years = useMemo(() => {
-    const currentYear = new Date().getFullYear().toString();
-    const yearSet = new Set<string>();
-    for (const m of matches) {
-      const y = m.date?.split("-")[0];
-      if (y && y.length === 4 && y !== currentYear) yearSet.add(y);
-    }
-    return Array.from(yearSet).sort((a, b) => b.localeCompare(a));
-  }, [matches]);
+  const years = useMemo(() => getWrappedYears(matches), [matches]);
 
   if (years.length === 0) return null;
 
@@ -190,7 +184,7 @@ function YearInReview() {
       >
         <div className="space-y-2 mt-4">
           {years.map((year) => {
-            const count = matches.filter((m) => m.date.startsWith(year)).length;
+            const count = matches.filter((m) => m.date.startsWith(year) && m.result !== MatchResult.Bye).length;
             return (
               <Link
                 key={year}
