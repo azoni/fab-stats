@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { CONNECTIONS_PUZZLES } from "../src/lib/connections/puzzle-bank";
 import { fitsAt } from "../src/lib/timeline/placement";
 import { TIMELINE_ITEMS } from "../src/lib/timeline/item-bank";
 import { TRIVIA_QUESTIONS } from "../src/lib/trivia/question-bank";
+import { ruleFor } from "./connections-rules";
 
 test("Timeline takes events of the same day in either order", () => {
   const placed = ["2020-03-27", "2021-05-07", "2021-05-07", "2024-02-02"];
@@ -24,5 +26,21 @@ test("Trivia questions have four different answers, one of them marked right", (
   for (const { id, options, correctIndex } of TRIVIA_QUESTIONS) {
     assert.equal(new Set(options).size, 4, `question ${id}`);
     assert.ok(correctIndex >= 0 && correctIndex < 4, `question ${id}`);
+  }
+});
+
+test("Every Connections word fits its own group and none of the others", () => {
+  assert.equal(new Set(CONNECTIONS_PUZZLES.map((puzzle) => puzzle.id)).size, CONNECTIONS_PUZZLES.length);
+  for (const { id, groups } of CONNECTIONS_PUZZLES) {
+    assert.equal(new Set(groups.flatMap((group) => group.words)).size, 16, `puzzle ${id} repeats a word`);
+    for (const group of groups) {
+      const rule = ruleFor(group.name);
+      assert.ok(rule, `puzzle ${id}: no rule for "${group.name}"`);
+      for (const word of group.words) assert.ok(rule.fits(word), `puzzle ${id}: ${word} is not one of "${group.name}"`);
+      for (const other of groups) {
+        if (other === group) continue;
+        for (const word of other.words) assert.ok(!rule.touches(word), `puzzle ${id}: ${word} could also be one of "${group.name}"`);
+      }
+    }
   }
 });
