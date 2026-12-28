@@ -7,6 +7,7 @@ import {
   updateDoc,
   deleteDoc,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   query,
   orderBy,
@@ -69,7 +70,9 @@ export async function importMatchesFirestore(
   userId: string,
   matches: Omit<MatchRecord, "id" | "createdAt">[]
 ): Promise<ImportOutcome> {
-  const existing = await getDocs(query(matchesCollection(userId)));
+  // From the server or not at all: without a connection getDocs() answers with whatever this
+  // device has kept, and every other match would be added a second time
+  const existing = await getDocsFromServer(matchesCollection(userId));
   const stored = existing.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
   const { fresh, completions } = planImport(stored, matches);
   const toCount = completions.filter(completesHeroes).map((c) => ({ ...c.stored, ...c.details }));

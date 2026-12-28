@@ -1023,8 +1023,14 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
       }
     }
 
-    // Quick Sync lists only what's new. The full preview has the stored matches in it already.
-    const toSave = quickMode ? [...matches, ...completions] : matches;
+    // Quick Sync lists only what's new. The stored matches go along as in the full preview:
+    // they get what they were missing, and tell which event a match belongs to.
+    const toSave =
+      quickMode && pasteResult
+        ? filteredEvents.flatMap(({ event, origIdx }) =>
+            excludedEventIdxs.has(origIdx) ? [] : event.matches.map((m, j) => applyImportOverrides(m, origIdx, j))
+          )
+        : matches;
     let outcome: { imported: number; completed: number };
     let toCount: MatchRecord[] = [];
     if (sandbox) {

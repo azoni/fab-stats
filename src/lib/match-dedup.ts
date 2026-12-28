@@ -127,7 +127,9 @@ export function findCopies<S extends MatchIdentity, I extends MatchIdentity>(
   // the same people would pass for the first one.
   const recognised = new Set([...copies.keys()].map((m) => identify(m).event));
   const taken = new Set(copies.values());
-  for (const m of open) {
+  // Matches of the cut fit any round, so those with a round of their own choose first
+  const isCut = (m: I) => identify(m).round === "P";
+  for (const m of [...open.filter((o) => !isCut(o)), ...open.filter(isCut)]) {
     if (!recognised.has(identify(m).event)) continue;
     const s = findOpponent(m, (c) => !taken.has(c) && couldBe(c, m) && readsDifferently(c, m));
     if (!s) continue;

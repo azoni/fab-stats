@@ -154,6 +154,12 @@ test("a CSV counts on through the cut, the pages start over", () => {
   assert.deepEqual(planImport(pages, csv).fresh, []);
   // Same opponent in the Swiss rounds and in the cut, nothing from a CSV: two matches
   assert.equal(planImport([swiss], pages).fresh.length, 1);
+  // The round the player corrected is that round, not the cut, also when the cut comes first
+  const other = match({ round: "Round 1", opponentName: "Sample, Kim", opponentGemId: "10000002" });
+  const corrected = match({ round: "Round 2 | Rating: -8", editedAt: "2026-07-20T00:00:00.000Z" });
+  const cutFirst = planImport([other, corrected, csv[1]], [pages[1], match({ round: "Round 2", result: MatchResult.Loss }), { ...other }]);
+  assert.deepEqual(cutFirst.fresh, []);
+  assert.deepEqual(cutFirst.completions.map((c) => c.stored), [csv[1]]);
 });
 
 // ── Different matches ───────────────────────────────────────────

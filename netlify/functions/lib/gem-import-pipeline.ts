@@ -12,6 +12,7 @@
  * are deferred to the client side — triggered when the user next opens the app
  * and sees the needsRecompute flag.
  */
+import type { WriteBatch } from "firebase-admin/firestore";
 import { getAdminDb } from "../firebase-admin.ts";
 import { expandEventName } from "../../../src/lib/event-name.ts";
 import { isNoticeable, planImport } from "../../../src/lib/match-dedup.ts";
@@ -69,16 +70,14 @@ export async function processServerImport(
   // Max 500 per batch
   const BATCH_SIZE = 500;
   const now = new Date().toISOString();
-  const writes = [
-    ...completions.map((c) => () => ({ ref: matchesCol.doc(c.stored.id), data: { ...c.details } as Record<string, unknown> })),
-    ...fresh.map((m) => () => ({ ref: matchesCol.doc(), data: { ...m, createdAt: now } as Record<string, unknown> })),
+  const writes: ((batch: WriteBatch) => void)[] = [
+    // update() fails for a match the player has deleted in the meantime: the next sync tries again
+    ...completions.map((c) => (batch: WriteBatch) => void batch.update(matchesCol.doc(c.stored.id), { ...c.details })),
+    ...fresh.map((m) => (batch: WriteBatch) => void batch.set(matchesCol.doc(), { ...m, createdAt: now })),
   ];
   for (let i = 0; i < writes.length; i += BATCH_SIZE) {
     const batch = db.batch();
-    for (const write of writes.slice(i, i + BATCH_SIZE)) {
-      const { ref, data } = write();
-      batch.set(ref, data, { merge: true });
-    }
+    writes.slice(i, i + BATCH_SIZE).forEach((write) => write(batch));
     await batch.commit();
   }
 
