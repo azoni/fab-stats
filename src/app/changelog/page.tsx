@@ -43,6 +43,7 @@ const changelog: Entry[] = [
       { type: "fixed", text: "Your streaks, rating, and recent form are the same on every page. Matches from one day now count in the order you played them." },
       { type: "improved", text: "Season Wrapped opens with your newest year, lists every year with at least 5 matches, and names your Rival and Nemesis the same way as the rest of the site." },
       { type: "fixed", text: "Dates no longer show a day early on share cards, finishes, and recent matches if you live in the Americas." },
+      { type: "fixed", text: "Sharing an event result opens a full window again. It used to be cut down to the size of the event's row." },
       { type: "improved", text: "Docs describe the site as it is today: how win rate is counted, every way to import, leagues, stores, tier lists, daily games, and the Discord bot." },
       { type: "new", text: "Mastery Pack: Assassin and Armory Deck: Dr. Mortimer cards are in card search and the Tier List Maker, along with the Outbreak cards and heroes revealed so far." },
       { type: "improved", text: "Arakni, Marionette; Cindra, Dracai of Retribution; Dash I/O; Fai, Rising Rebellion; Kassai of the Golden Sand; and Oscilio, Constella Intelligence now count as Living Legends." },
