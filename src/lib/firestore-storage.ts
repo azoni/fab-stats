@@ -157,13 +157,17 @@ export async function isUsernameTaken(username: string): Promise<boolean> {
   return snap.exists();
 }
 
+/** Returns false, and changes nothing, when the player has a profile already. */
 export async function createProfile(
   userId: string,
   profile: Omit<UserProfile, "uid" | "createdAt">
-): Promise<void> {
+): Promise<boolean> {
   const username = profile.username.toLowerCase();
 
-  await runTransaction(db, async (transaction) => {
+  return runTransaction(db, async (transaction) => {
+    const profileRef = doc(db, "users", userId, "profile", "main");
+    if ((await transaction.get(profileRef)).exists()) return false;
+
     const usernameRef = doc(db, "usernames", username);
     const usernameSnap = await transaction.get(usernameRef);
 
@@ -188,7 +192,8 @@ export async function createProfile(
     for (const [k, v] of Object.entries(profile)) {
       if (v !== undefined) profileData[k] = v;
     }
-    transaction.set(doc(db, "users", userId, "profile", "main"), profileData);
+    transaction.set(profileRef, profileData);
+    return true;
   });
 }
 

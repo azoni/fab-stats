@@ -54,6 +54,20 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
+/** The player's profile, or null if there is none yet. Tries until there is an answer:
+ *  a failed read must not pass for "no profile", which sends the player to set one up. */
+async function readProfile(uid: string): Promise<UserProfile | null> {
+  for (let wait = 1000; ; wait = Math.min(wait * 2, 30_000)) {
+    try {
+      return await getProfile(uid);
+    } catch (err) {
+      if (auth.currentUser?.uid !== uid) return null;
+      console.error("Couldn't read the profile, trying again:", err);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -124,15 +138,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // Run profile fetch + admin check concurrently (no extra render cycle)
       setProfileLoading(true);
-      const [profileResult, adminResult] = await Promise.allSettled([
-        getProfile(u.uid),
-        u.email ? checkIsAdmin(u.email) : Promise.resolve(false),
+      const [p, admin] = await Promise.all([
+        readProfile(u.uid),
+        u.email ? checkIsAdmin(u.email).catch(() => false) : false,
       ]);
+      if (auth.currentUser?.uid !== u.uid) return; // signed out or switched while waiting
 
-      const p = profileResult.status === "fulfilled" ? profileResult.value : null;
       setProfile(p);
       setActivityUsername(p?.username ?? null);
-      setIsAdmin(adminResult.status === "fulfilled" ? (adminResult.value as boolean) : false);
+      setIsAdmin(admin);
       setProfileLoading(false);
       setLoading(false);
     });
