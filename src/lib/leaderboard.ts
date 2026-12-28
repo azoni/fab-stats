@@ -8,7 +8,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db, auth } from "./firebase";
-import { byTimePlayed, computeOverallStats, computeEventStats, computeOpponentStats, computePlayoffFinishes, computeMinorEventFinishes, getEventType, isRatedMatch } from "./stats";
+import { inOrderPlayed, computeOverallStats, computeEventStats, computeOpponentStats, computePlayoffFinishes, computeMinorEventFinishes, getEventType, isRatedMatch } from "./stats";
 import { computeEloRating } from "./elo";
 import { isBlockedUser } from "./blocked-users";
 import { normalizeVenueName } from "./venue-normalize";
@@ -52,7 +52,7 @@ export async function updateLeaderboardEntry(
   // Rated stats (exclude byes)
   const ratedMatches = matches.filter((m) => isRatedMatch(m) && m.result !== MatchResult.Bye);
   const ratedWins = ratedMatches.filter((m) => m.result === MatchResult.Win).length;
-  const ratedSorted = [...ratedMatches].sort(byTimePlayed);
+  const ratedSorted = inOrderPlayed(ratedMatches);
   let ratedWinStreak = 0;
   let currentRatedStreak = 0;
   for (const m of ratedSorted) {
@@ -247,7 +247,7 @@ export async function updateLeaderboardEntry(
   }
 
   // Longest loss streak
-  const sortedForStreaks = [...matches].sort(byTimePlayed);
+  const sortedForStreaks = inOrderPlayed(matches);
   let longestLossStreak = 0;
   let currentLossStreak = 0;
   for (const m of sortedForStreaks) {

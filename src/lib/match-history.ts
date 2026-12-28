@@ -4,7 +4,7 @@ import {
   getEventName,
   getEventType,
   getMatchVenue,
-  getRoundNumber,
+  inOrderPlayed,
   getVenueOptions,
   normalizeOpponentName,
 } from "@/lib/stats";
@@ -230,11 +230,6 @@ function matchesHero(hero: string, selected: string): boolean {
   return !selected || (selected === "none" ? unknownHero(hero) : hero === selected);
 }
 
-function timestamp(value: string): number {
-  const time = Date.parse(value);
-  return Number.isFinite(time) ? time : 0;
-}
-
 /** Filters all records before pagination. Result can be omitted to calculate contextual pills. */
 export function filterMatchHistory(
   matches: MatchRecord[],
@@ -277,12 +272,6 @@ export function filterMatchHistory(
     }
     return true;
   });
-  return filtered.sort((a, b) => {
-    const newestFirst =
-      timestamp(b.date) - timestamp(a.date) ||
-      getRoundNumber(b) - getRoundNumber(a) ||
-      timestamp(b.createdAt) - timestamp(a.createdAt) ||
-      a.id.localeCompare(b.id);
-    return active.sort === "oldest" ? -newestFirst : newestFirst;
-  });
+  const ordered = inOrderPlayed(filtered);
+  return active.sort === "oldest" ? ordered : ordered.reverse();
 }

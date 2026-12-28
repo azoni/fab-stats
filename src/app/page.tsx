@@ -7,7 +7,7 @@ import { ExternalLink, PlusCircle, UploadCloud } from "lucide-react";
 import { useMatches } from "@/hooks/useMatches";
 import { useCommunityStats } from "@/hooks/useCommunityStats";
 import { useAuth } from "@/contexts/AuthContext";
-import { computeOverallStats, computeHeroStats, computeEventStats, computeOpponentStats, computeBestFinish, computePlayoffFinishes, computeMinorEventFinishes, computeTournamentAnalytics, getRoundNumber, getEventType, getMatchVenue, isTournamentEvent, dateMs, type TournamentAnalytics } from "@/lib/stats";
+import { computeOverallStats, computeHeroStats, computeEventStats, computeOpponentStats, computeBestFinish, computePlayoffFinishes, computeMinorEventFinishes, computeTournamentAnalytics, inOrderPlayed, getEventType, getMatchVenue, isTournamentEvent, type TournamentAnalytics } from "@/lib/stats";
 import { matchesTierFilter, TIER_LABELS } from "@/lib/events";
 import { cardBorderFor } from "@/lib/event-borders";
 import { updateLeaderboardEntry } from "@/lib/leaderboard";
@@ -177,9 +177,7 @@ export default function Dashboard() {
   }, [heroStats]);
 
   const sortedByDateDesc = useMemo(() =>
-    [...deferredMatches].sort((a, b) => dateMs(b.date) - dateMs(a.date)
-      || getRoundNumber(b) - getRoundNumber(a)
-      || dateMs(b.createdAt) - dateMs(a.createdAt)),
+    inOrderPlayed(deferredMatches).reverse(),
     [deferredMatches]
   );
   const last30 = useMemo(() => sortedByDateDesc.slice(0, 30).reverse(), [sortedByDateDesc]);

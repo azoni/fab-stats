@@ -20,6 +20,7 @@ import {
 } from "@/lib/event-classification";
 import { groupByOpponent, normalizeOpponentName } from "@/lib/opponent-groups";
 import { splitNotes } from "@/lib/match-notes";
+import { cutFinish, FINISH_LABEL, type Finish } from "@/lib/placements";
 
 export { normalizeOpponentName, MAJOR_EVENT_TYPES, guessEventTypeFromNotes, refineEventType };
 
@@ -42,7 +43,7 @@ export function formatShortLabel(format?: string): string {
 }
 
 /** Count wins/losses/draws in a single pass over a match array. */
-function countResults(matches: MatchRecord[]): { wins: number; losses: number; draws: number; byes: number } {
+function countResults(matches: Pick<MatchRecord, "result">[]): { wins: number; losses: number; draws: number; byes: number } {
   let wins = 0, losses = 0, draws = 0, byes = 0;
   for (const m of matches) {
     switch (m.result) {
@@ -66,7 +67,6 @@ const dateMsCache = new Map<string, number>();
 const roundCache = new Map<string, number>();
 const eventTypeCache = new Map<string, string>();
 const venueCache = new Map<string, string | null>();
-const playoffRoundCache = new Map<string, boolean>();
 
 function cacheSet<K, V>(cache: Map<K, V>, key: K, value: V): V {
   if (cache.size >= CACHE_LIMIT) cache.clear();
@@ -82,16 +82,48 @@ export function dateMs(str: string | undefined | null): number {
   return cacheSet(dateMsCache, key, new Date(key).getTime());
 }
 
-/** Sort order for matches: the order they were played in, oldest first. A date
- *  alone isn't enough for anything about streaks, as all rounds of an event share it. */
-export function byTimePlayed(a: MatchRecord, b: MatchRecord): number {
-  return dateMs(a.date) - dateMs(b.date)
-    || getRoundNumber(a) - getRoundNumber(b)
-    || dateMs(a.createdAt) - dateMs(b.createdAt);
+/** What makes matches one event: the same name, day and venue. */
+function eventKey(match: MatchRecord): string {
+  return `${getEventName(match)}|${match.date}|${(match.venue || "").trim().toLowerCase()}`;
 }
 
+/** Where a match comes within its event. GEM often doesn't number the rounds of the cut;
+ *  whoever loses there is out, so that match comes last. */
+function placeInEvent(match: MatchRecord): number {
+  const round = getRoundNumber(match);
+  const lost = match.result === MatchResult.Loss || match.result === MatchResult.Draw;
+  return round === UNNUMBERED_CUT && lost ? round + 0.5 : round;
+}
+
+/**
+ * The matches in the order they were played, oldest first. All rounds of an event share
+ * one date, and one day in nine has two events on it, so anything about streaks has to
+ * keep those apart. Nothing says which of the two came first; the one saved first does.
+ */
+export function inOrderPlayed<T extends MatchRecord>(matches: T[]): T[] {
+  const rows = matches.map((match) => ({
+    match,
+    day: dateMs(match.date) || 0,
+    event: eventKey(match),
+    place: placeInEvent(match),
+    saved: dateMs(match.createdAt) || 0,
+  }));
+  const firstSaved = new Map<string, number>();
+  for (const { event, saved } of rows) firstSaved.set(event, Math.min(firstSaved.get(event) ?? saved, saved));
+  rows.sort((a, b) =>
+    a.day - b.day
+    || firstSaved.get(a.event)! - firstSaved.get(b.event)!
+    || compareText(a.event, b.event)
+    || a.place - b.place
+    || a.saved - b.saved
+    || compareText(a.match.id, b.match.id));
+  return rows.map((row) => row.match);
+}
+
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 export function computeOverallStats(matches: MatchRecord[]): OverallStats {
-  const sorted = [...matches].sort(byTimePlayed);
+  const sorted = inOrderPlayed(matches);
   const { wins: totalWins, losses: totalLosses, draws: totalDraws, byes: totalByes } = countResults(sorted);
   const totalMatches = totalWins + totalLosses + totalDraws;
   const overallWinRate = totalMatches > 0 ? (totalWins / totalMatches) * 100 : 0;
@@ -221,7 +253,7 @@ export function computeOpponentStats(matches: MatchRecord[]): OpponentStats[] {
         winRate: oppMatches.length > 0 ? (wins / oppMatches.length) * 100 : 0,
         heroesPlayed,
         opponentHeroes,
-        matches: oppMatches.sort((a, b) => byTimePlayed(b, a)),
+        matches: inOrderPlayed(oppMatches).reverse(),
       };
     })
     .sort((a, b) => b.totalMatches - a.totalMatches);
@@ -231,7 +263,7 @@ export function computeTrends(
   matches: MatchRecord[],
   granularity: "weekly" | "monthly" = "weekly"
 ): TrendDataPoint[] {
-  const sorted = [...matches].sort(byTimePlayed);
+  const sorted = inOrderPlayed(matches);
 
   if (sorted.length === 0) return [];
 
@@ -270,9 +302,7 @@ export function computeRollingWinRate(
 ): { index: number; winRate: number; date: string }[] {
   if (windowSize <= 0) return [];
 
-  const sorted = [...matches]
-    .filter((m) => m.result !== MatchResult.Bye)
-    .sort(byTimePlayed);
+  const sorted = inOrderPlayed(matches.filter((m) => m.result !== MatchResult.Bye));
 
   const results: { index: number; winRate: number; date: string }[] = [];
   let windowWins = 0;
@@ -478,14 +508,12 @@ export function isTournamentEvent(event: { rated?: boolean; eventType?: string }
 
 export function computeBestFinish(
   eventStats: EventStats[],
-  overrides?: Record<string, PlayoffFinish["type"]>,
 ): { label: string; eventName: string; eventDate: string; hero?: string } | null {
   // Use playoff finish data for best finish (reuses same logic)
-  const finishes = computePlayoffFinishes(eventStats, overrides);
+  const finishes = computePlayoffFinishes(eventStats);
   if (finishes.length === 0) return null;
 
   const rankMap: Record<string, number> = { top8: 1, top4: 2, finalist: 3, champion: 4 };
-  const labelMap: Record<string, string> = { top8: "Top 8", top4: "Top 4", finalist: "Finalist", champion: "Champion" };
 
   let best = finishes[0];
   for (const f of finishes) {
@@ -517,11 +545,11 @@ export function computeBestFinish(
     if (sorted.length > 0) hero = sorted[0][0];
   }
 
-  return { label: labelMap[best.type] || best.type, eventName: best.eventName, eventDate: best.eventDate, hero };
+  return { label: FINISH_LABEL[best.type], eventName: best.eventName, eventDate: best.eventDate, hero };
 }
 
 export interface PlayoffFinish {
-  type: "champion" | "finalist" | "top4" | "top8";
+  type: Finish;
   eventName: string;
   eventDate: string;
   format: string;
@@ -529,126 +557,34 @@ export interface PlayoffFinish {
   hero?: string;
 }
 
-function isPlayoffRound(roundInfo: string): boolean {
-  const hit = playoffRoundCache.get(roundInfo);
-  if (hit !== undefined) return hit;
-  return cacheSet(
-    playoffRoundCache,
-    roundInfo,
-    /^Round P/i.test(roundInfo) ||
-      /^P\d/i.test(roundInfo) ||
-      /Top\s*8/i.test(roundInfo) ||
-      /Top\s*4/i.test(roundInfo) ||
-      /Finals?$/i.test(roundInfo) ||
-      /Semi/i.test(roundInfo) ||
-      /Playoff/i.test(roundInfo) ||
-      /Quarter/i.test(roundInfo),
-  );
+/** The finish of one event as every page shows it: how far the player got in the cut,
+ *  or a win at a Skirmish that was too small for one. */
+export function eventFinish(event: { eventType?: string; matches: Pick<MatchRecord, "notes" | "result">[] }): Finish | null {
+  const finish = cutFinish(event.matches);
+  if (finish || event.eventType !== "Skirmish") return finish;
+  const { wins, losses } = countResults(event.matches);
+  return wins > 0 && losses === 0 ? "champion" : null;
 }
 
-export function computePlayoffFinishes(
-  eventStats: EventStats[],
-  overrides?: Record<string, PlayoffFinish["type"]>,
-): PlayoffFinish[] {
+export function computePlayoffFinishes(eventStats: EventStats[]): PlayoffFinish[] {
   const finishes: PlayoffFinish[] = [];
 
   for (const event of eventStats) {
+    const type = eventFinish(event);
+    if (!type) continue;
     // Trust the eventType from computeEventStats — it already applied eventTypeOverride
     // and refineEventType. Don't re-refine or overrides get undone.
     const raw = event.eventType || "Other";
     // Non-competitive event types with a Top 8 get shown as "Other" (marble icons)
     // Unrated events with major event types get downgraded to "Other" too
     const isMajorType = MAJOR_EVENT_TYPES.has(raw);
-    const refinedEventType = (raw === "Armory" || raw === "Pre-Release" || raw === "On Demand" || (isMajorType && !event.rated)) ? "Other" : raw;
-
-    // Check for manual override first
-    const overrideKey = `${event.eventName}::${event.eventDate}`;
-    if (overrides?.[overrideKey]) {
-      finishes.push({
-        type: overrides[overrideKey],
-        eventName: event.eventName,
-        eventDate: event.eventDate,
-        format: event.format,
-        eventType: refinedEventType,
-        hero: event.matches[0]?.heroPlayed,
-      });
-      continue;
-    }
-
-    const playoffMatches: MatchRecord[] = [];
-
-    for (const match of event.matches) {
-      const roundInfo = splitNotes(match.notes).round;
-      if (isPlayoffRound(roundInfo)) {
-        playoffMatches.push(match);
-      }
-    }
-
-    if (playoffMatches.length === 0) {
-      // For Skirmish events without playoffs (not enough players for top cut),
-      // an undefeated record means the player won the event
-      if (refinedEventType === "Skirmish") {
-        const { wins, losses } = countResults(event.matches);
-        if (wins > 0 && losses === 0) {
-          finishes.push({
-            type: "champion",
-            eventName: event.eventName,
-            eventDate: event.eventDate,
-            format: event.format,
-            eventType: refinedEventType,
-            hero: event.matches[0]?.heroPlayed,
-          });
-        }
-      }
-      continue;
-    }
-
-    const { wins: playoffWins, losses: playoffLosses } = countResults(playoffMatches);
-
-    // Detect which rounds were played from explicit round names
-    const roundInfos = playoffMatches.map((m) => splitNotes(m.notes).round.toLowerCase());
-    const playedFinals = roundInfos.some((r) => /finals?$/i.test(r) || /\bfinal\b/i.test(r));
-    const playedSemis = roundInfos.some((r) => /semi/i.test(r) || /top\s*4/i.test(r));
-
-    // Check if the last playoff match was a loss (lost in the final round they played)
-    const lastPlayoffResult = playoffMatches[playoffMatches.length - 1]?.result;
-    const lostLastPlayoff = lastPlayoffResult === MatchResult.Loss;
-
-    let finishType: PlayoffFinish["type"];
-
-    // No losses in playoffs = won the whole bracket
-    if (playoffLosses === 0 && playoffWins > 0) {
-      finishType = "champion";
-    } else if (playedFinals) {
-      // Played in finals but has a loss → lost the finals
-      finishType = "finalist";
-    } else if (playedSemis) {
-      // Played in semis but not finals → lost in semis
-      finishType = "top4";
-    } else if (lostLastPlayoff) {
-      // Lost their last playoff match — they were eliminated at that round
-      // Use total playoff rounds played to determine bracket depth
-      const totalPlayoffRounds = playoffMatches.length;
-      if (totalPlayoffRounds >= 3) finishType = "finalist"; // Lost in round 3+ = at least finalist
-      else if (totalPlayoffRounds === 2) finishType = "top4";
-      else finishType = "top8";
-    } else if (playoffWins >= 3) {
-      // Won 3+ with no loss at the end — champion
-      finishType = "champion";
-    } else if (playoffWins === 2) {
-      finishType = "finalist";
-    } else if (playoffWins === 1) {
-      finishType = "top4";
-    } else {
-      finishType = "top8";
-    }
-
+    const eventType = (raw === "Armory" || raw === "Pre-Release" || raw === "On Demand" || (isMajorType && !event.rated)) ? "Other" : raw;
     finishes.push({
-      type: finishType,
+      type,
       eventName: event.eventName,
       eventDate: event.eventDate,
       format: event.format,
-      eventType: refinedEventType,
+      eventType,
       hero: event.matches[0]?.heroPlayed,
     });
   }
@@ -656,16 +592,8 @@ export function computePlayoffFinishes(
   return finishes.sort((a, b) => dateMs(b.eventDate) - dateMs(a.eventDate));
 }
 
-/** Whether one event's worth of matches produces a playoff placement — i.e. would
- *  generate a placement feed card. Use this (not a raw "Round P" note check) to
- *  gate placement-only UI, so it also catches cases like an undefeated Skirmish
- *  champion that has no explicit playoff rounds. */
-export function hasPlayoffFinish(matches: MatchRecord[]): boolean {
-  return computePlayoffFinishes(computeEventStats(matches)).length > 0;
-}
-
 export interface MinorEventFinish {
-  type: "undefeated" | "champion" | "finalist" | "top4" | "top8";
+  type: "undefeated" | Finish;
   eventName: string;
   eventDate: string;
   format: string;
@@ -679,66 +607,20 @@ export function computeMinorEventFinishes(eventStats: EventStats[]): MinorEventF
   const finishes: MinorEventFinish[] = [];
 
   for (const event of eventStats) {
-    const raw = event.eventType || "Other";
-    if (!MINOR_EVENT_TYPES.has(raw)) continue;
-
-    const hero = event.matches[0]?.heroPlayed;
-
-    // Armory: only "undefeated" (wins > 0, losses === 0)
-    if (raw === "Armory") {
-      if (event.wins > 0 && event.losses === 0) {
-        finishes.push({
-          type: "undefeated",
-          eventName: event.eventName,
-          eventDate: event.eventDate,
-          format: event.format,
-          eventType: raw,
-          hero,
-        });
-      }
-      continue;
-    }
-
-    // Skirmish, RTN, PQ: use playoff detection
-    const playoffMatches: MatchRecord[] = [];
-    for (const match of event.matches) {
-      const roundInfo = splitNotes(match.notes).round;
-      if (isPlayoffRound(roundInfo)) {
-        playoffMatches.push(match);
-      }
-    }
-
-    if (playoffMatches.length === 0) {
-      // Skirmish without top cut: undefeated = champion
-      if (raw === "Skirmish" && event.wins > 0 && event.losses === 0) {
-        finishes.push({ type: "champion", eventName: event.eventName, eventDate: event.eventDate, format: event.format, eventType: raw, hero });
-      }
-      continue;
-    }
-
-    const { wins: playoffWins, losses: playoffLosses } = countResults(playoffMatches);
-    const roundInfos = playoffMatches.map((m) => splitNotes(m.notes).round.toLowerCase());
-    const playedFinals = roundInfos.some((r) => /finals?$/i.test(r) || /\bfinal\b/i.test(r));
-    const playedSemis = roundInfos.some((r) => /semi/i.test(r) || /top\s*4/i.test(r));
-    const lastPlayoffResult = playoffMatches[playoffMatches.length - 1]?.result;
-    const lostLastPlayoff = lastPlayoffResult === MatchResult.Loss;
-
-    let finishType: MinorEventFinish["type"];
-    if (playoffLosses === 0 && playoffWins > 0) finishType = "champion";
-    else if (playedFinals) finishType = "finalist";
-    else if (playedSemis) finishType = "top4";
-    else if (lostLastPlayoff) {
-      const totalPlayoffRounds = playoffMatches.length;
-      if (totalPlayoffRounds >= 3) finishType = "finalist";
-      else if (totalPlayoffRounds === 2) finishType = "top4";
-      else finishType = "top8";
-    }
-    else if (playoffWins >= 3) finishType = "champion";
-    else if (playoffWins === 2) finishType = "finalist";
-    else if (playoffWins === 1) finishType = "top4";
-    else finishType = "top8";
-
-    finishes.push({ type: finishType, eventName: event.eventName, eventDate: event.eventDate, format: event.format, eventType: raw, hero });
+    const eventType = event.eventType || "Other";
+    if (!MINOR_EVENT_TYPES.has(eventType)) continue;
+    // Armories rarely have a cut: there it's about going undefeated
+    const undefeated = event.wins > 0 && event.losses === 0 ? "undefeated" : null;
+    const type = eventType === "Armory" ? undefeated : eventFinish(event);
+    if (!type) continue;
+    finishes.push({
+      type,
+      eventName: event.eventName,
+      eventDate: event.eventDate,
+      format: event.format,
+      eventType,
+      hero: event.matches[0]?.heroPlayed,
+    });
   }
 
   return finishes.sort((a, b) => dateMs(b.eventDate) - dateMs(a.eventDate));
@@ -757,6 +639,9 @@ export function getRoundNumber(match: MatchRecord): number {
   return cacheSet(roundCache, match.notes, computeRoundNumber(match.notes));
 }
 
+/** A round of the cut that carries no number ("Playoff"): after Swiss, before "Round P1". */
+const UNNUMBERED_CUT = 1000;
+
 function computeRoundNumber(notes: string): number {
   // Only the round part when there is one: an event can be called "Round 9 Games"
   const round = splitNotes(notes).round || notes;
@@ -766,7 +651,7 @@ function computeRoundNumber(notes: string): number {
   const roundMatch = round.match(/Round\s+(\d+)/i);
   if (roundMatch) return parseInt(roundMatch[1], 10);
   // Descriptive playoff labels sort after swiss
-  if (/Playoff|Skirmish/i.test(round)) return 1000;
+  if (/Playoff|Skirmish/i.test(round)) return UNNUMBERED_CUT;
   if (/Quarter|Top\s*8/i.test(round)) return 1001;
   if (/Semi|Top\s*4/i.test(round)) return 1002;
   if (/Finals?(?:\s|$|\|)/i.test(round)) return 1003;
@@ -835,24 +720,21 @@ export function suggestedManualDay2Round(eventMatches: MatchRecord[]): number {
   return Math.max(2, Math.ceil(maxSwiss / 2) + 1);
 }
 
-/** Check if the match has an explicit event name (from GEM/notes) vs a generated fallback. */
-function hasExplicitEventName(match: MatchRecord): boolean {
-  return splitNotes(match.notes).event !== "";
+/** Marks the matches of day two in events that were imported before imports did that. */
+function withDay2(matches: MatchRecord[]): MatchRecord[] {
+  if (matches.some((m) => m.day2 !== undefined)) return matches;
+  const start = computeDay2Boundary(matches);
+  return start === null ? matches : matches.map((m) => (isDay2Match(m, start) ? { ...m, day2: true } : m));
 }
 
 export function computeEventStats(matches: MatchRecord[]): EventStats[] {
   const map = new Map<string, MatchRecord[]>();
 
   for (const match of matches) {
-    const name = getEventName(match);
-    // Named events (from GEM import): group by name+date+venue so editing
-    // format on individual rounds doesn't split the event.
-    // Unnamed events (manual entry): the fallback name already includes format,
-    // so format is implicitly part of the key.
-    const normalizedVenue = (match.venue || "").trim().toLowerCase();
-    const key = hasExplicitEventName(match)
-      ? `${name}|${match.date}|${normalizedVenue}`
-      : `${name}|${match.date}|${normalizedVenue}|${match.format}`;
+    // Named events (from GEM import) go by name, day and venue, so editing the format
+    // of individual rounds doesn't split one. Unnamed events (manual entry) carry the
+    // format in the name they are given.
+    const key = eventKey(match);
     const existing = map.get(key) ?? [];
     existing.push(match);
     map.set(key, existing);
@@ -861,7 +743,7 @@ export function computeEventStats(matches: MatchRecord[]): EventStats[] {
   return Array.from(map.values())
     .map((group) => {
       const eventName = getEventName(group[0]);
-      const sorted = [...group].sort((a, b) => getRoundNumber(a) - getRoundNumber(b));
+      const sorted = [...group].sort((a, b) => placeInEvent(a) - placeInEvent(b));
       const first = sorted[0];
       const { wins, losses, draws } = countResults(group);
 
@@ -889,7 +771,7 @@ export function computeEventStats(matches: MatchRecord[]): EventStats[] {
         losses,
         draws,
         winRate: played > 0 ? (wins / played) * 100 : 0,
-        matches: sorted,
+        matches: withDay2(sorted),
       };
     })
     .sort((a, b) => dateMs(b.eventDate) - dateMs(a.eventDate));
@@ -924,6 +806,13 @@ export interface HeroTournamentRecord {
   eventWinRate: number; // % of events with positive record
 }
 
+export interface Tally {
+  wins: number;
+  losses: number;
+  draws: number;
+  winRate: number;
+}
+
 export interface TournamentAnalytics {
   // First round
   r1Wins: number;
@@ -952,6 +841,16 @@ export interface TournamentAnalytics {
   closerTotal: number;
   bestRound: RoundRecord | null;
   worstRound: RoundRecord | null;
+
+  /** Events that went into a second day; null when there were none. Its matches include the top 8. */
+  day2: {
+    events: number;
+    top8s: number;
+    first: Tally;
+    second: Tally;
+    /** Of the events that always have a second day: how many the player got into it */
+    majors: { played: number; reached: number };
+  } | null;
 
   // Tournament outcomes
   totalEvents: number;
@@ -1005,6 +904,29 @@ export interface TournamentAnalytics {
     losses: number;
     draws: number;
   }[];
+}
+
+function recordOf(matches: MatchRecord[]): Tally {
+  const { wins, losses, draws } = countResults(matches);
+  const played = wins + losses + draws;
+  return { wins, losses, draws, winRate: played > 0 ? (wins / played) * 100 : 0 };
+}
+
+/** Their rules give these a second day whatever the attendance; Nationals can be over in one. */
+const TWO_DAY_EVENTS = new Set(["The Calling", "Pro Tour", "Worlds"]);
+
+function computeDay2Record(events: EventStats[]): TournamentAnalytics["day2"] {
+  const reached = events.filter((e) => e.matches.some((m) => m.day2));
+  if (reached.length === 0) return null;
+  const matches = reached.flatMap((e) => e.matches);
+  const majors = events.filter((e) => TWO_DAY_EVENTS.has(e.eventType || ""));
+  return {
+    events: reached.length,
+    top8s: reached.filter((e) => eventFinish(e)).length,
+    first: recordOf(matches.filter((m) => !m.day2)),
+    second: recordOf(matches.filter((m) => m.day2)),
+    majors: { played: majors.length, reached: majors.filter((e) => reached.includes(e)).length },
+  };
 }
 
 export function computeTournamentAnalytics(events: EventStats[]): TournamentAnalytics {
@@ -1286,47 +1208,16 @@ export function computeTournamentAnalytics(events: EventStats[]): TournamentAnal
     timeline[i].rollingWinRate = t > 0 ? (w / t) * 100 : 0;
   }
 
-  // Build round breakdown sorted
+  // Build round breakdown sorted: every swiss round, then the cut as one row
   const roundBreakdown: RoundRecord[] = [...roundMap.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([roundNum, data]) => {
       const total = data.wins + data.losses + data.draws;
-      return {
-        round: roundNum >= 1000 ? (roundNum === 1000 ? "Playoffs" : `P${roundNum - 1000}`) : `R${roundNum}`,
-        roundNum,
-        wins: data.wins,
-        losses: data.losses,
-        draws: data.draws,
-        total,
-        winRate: total > 0 ? (data.wins / total) * 100 : 0,
-      };
+      return { round: `R${roundNum}`, roundNum, ...data, total, winRate: total > 0 ? (data.wins / total) * 100 : 0 };
     });
-
-  // Add playoff aggregate
-  const playoffMatches = events.flatMap(e => e.matches.filter(m => getRoundNumber(m) >= 1000 && m.result !== MatchResult.Bye));
-  if (playoffMatches.length > 0) {
-    const existing = roundBreakdown.filter(r => r.roundNum >= 1000);
-    if (existing.length > 1) {
-      // Already have individual playoff rounds — add aggregate
-      const pw = playoffMatches.filter(m => m.result === MatchResult.Win).length;
-      const pl = playoffMatches.filter(m => m.result === MatchResult.Loss).length;
-      const pd = playoffMatches.filter(m => m.result === MatchResult.Draw).length;
-      const pt = pw + pl + pd;
-      // Remove individual P1/P2/P3 and replace with single "Playoffs"
-      const swissRounds = roundBreakdown.filter(r => r.roundNum < 1000);
-      swissRounds.push({
-        round: "Playoffs",
-        roundNum: 1000,
-        wins: pw,
-        losses: pl,
-        draws: pd,
-        total: pt,
-        winRate: pt > 0 ? (pw / pt) * 100 : 0,
-      });
-      roundBreakdown.length = 0;
-      roundBreakdown.push(...swissRounds);
-    }
-  }
+  const cut = recordOf(events.flatMap((e) => e.matches.filter((m) => getRoundNumber(m) >= UNNUMBERED_CUT)));
+  const cutTotal = cut.wins + cut.losses + cut.draws;
+  if (cutTotal > 0) roundBreakdown.push({ round: "Playoffs", roundNum: UNNUMBERED_CUT, ...cut, total: cutTotal });
 
   // Best/worst round (swiss only, min 3 matches)
   const swissRounds = roundBreakdown.filter(r => r.roundNum < 1000 && r.total >= 3);
@@ -1416,6 +1307,7 @@ export function computeTournamentAnalytics(events: EventStats[]): TournamentAnal
 
     startPatterns,
     roundBreakdown,
+    day2: computeDay2Record(events),
 
     bounceBackRate: bounceBackTotal > 0 ? (bounceBackWins / bounceBackTotal) * 100 : 0,
     bounceBackWins,

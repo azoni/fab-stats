@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GameFormat, MatchResult, type MatchRecord } from "@/types";
 import {
-  byTimePlayed,
+  inOrderPlayed,
   computeEventStats,
   computeOpponentStats,
   computeOverallStats,
@@ -59,13 +59,13 @@ const arrivals: [string, MatchRecord[]][] = [
 
 for (const [name, matches] of arrivals) {
   test(`matches that arrive ${name} are put in the order they were played`, () => {
-    assert.deepEqual([...matches].sort(byTimePlayed).map((m) => m.id), inOrder.map((m) => m.id));
+    assert.deepEqual(inOrderPlayed(matches).map((m) => m.id), inOrder.map((m) => m.id));
   });
 
   test(`matches that arrive ${name} give the same streaks everywhere`, () => {
     const expected = { currentStreak: { type: Loss, count: 1 }, longestWinStreak: 3, longestLossStreak: 1 };
     assert.deepEqual(computeOverallStats(matches).streaks, expected);
-    assert.deepEqual(computeStreaks([...matches].sort(byTimePlayed)), expected);
+    assert.deepEqual(computeStreaks(inOrderPlayed(matches)), expected);
 
     const recap = computeSessionRecap([], matches, matches);
     assert.equal(recap.bestStreak, expected.longestWinStreak);
@@ -89,6 +89,36 @@ for (const [name, matches] of arrivals) {
     );
   });
 }
+
+const ids = (matches: MatchRecord[]) => matches.map((m) => m.id);
+
+test("two events on one day aren't shuffled into each other", () => {
+  const at = (event: string, rounds: string, savedAt = "2026-11-02T12:00:00.000Z") =>
+    rounds.split(" ").map((text) => ({
+      ...played("2026-10-03", text.slice(0, -1), text.endsWith("W") ? Win : Loss),
+      id: `${event} ${text}`,
+      notes: `${event} | Round ${text.slice(0, -1)}`,
+      createdAt: savedAt,
+    }));
+  const main = at("Skirmish Example", "1W 2W 3W 4W");
+  const side = at("Armory Example", "1L 2L 3L");
+  const together = inOrderPlayed([...side, ...main].sort((a, b) => a.notes.slice(-1).localeCompare(b.notes.slice(-1))));
+  assert.equal(computeStreaks(together).longestWinStreak, 4);
+  assert.equal(computeStreaks(together).longestLossStreak, 3);
+  assert.deepEqual(inOrderPlayed([...together].reverse()), together, "the same order however they arrive");
+
+  // The event that was synced right after it came before the one synced in the evening
+  const evening = at("Armory Example", "1L 2L 3L", "2026-11-02T22:00:00.000Z");
+  assert.deepEqual(ids(inOrderPlayed([...evening, ...main])), ids([...main, ...evening]));
+});
+
+test("a cut without round numbers ends with the match that was lost", () => {
+  const cut = (id: string, result: MatchResult) => ({ ...played("2026-10-03", "5", result), id, notes: "Armory | Playoff" });
+  const matches = [cut("c", Loss), cut("a", Win), cut("b", Win), played("2026-10-03", "4", Win)];
+  assert.deepEqual(ids(inOrderPlayed(matches)), ["2026-10-03 4", "a", "b", "c"]);
+  assert.deepEqual(computeOverallStats(matches).streaks.currentStreak, { type: Loss, count: 1 });
+  assert.equal(computeEventStats(matches)[0].matches.at(-1)?.id, "c");
+});
 
 test("an event keeps its whole name and its rounds, with a | in the name too", () => {
   const at = (event: string, round: string, result = Win) => ({ ...played("2026-10-04", round, result), notes: `${event} | Round ${round}` });

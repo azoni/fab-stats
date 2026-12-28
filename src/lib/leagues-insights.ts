@@ -37,6 +37,7 @@ import {
   type MatchRecord,
 } from "@/types";
 import { splitNotes } from "./match-notes";
+import { inOrderPlayed } from "./stats";
 
 /** A qualifying league match tagged with who logged it + resolved store/event. */
 export interface PooledMatch extends MatchRecord {
@@ -450,11 +451,6 @@ export function matchupsFromPool(matches: PooledMatch[]): LeagueMatchupData {
 
 // ── Fun/top-performer modules ─────────────────────────────────────────────────
 
-const roundNum = (m: PooledMatch) => {
-  const digits = splitNotes(m.notes).round.match(/\d+/);
-  return digits ? parseInt(digits[0], 10) : 0;
-};
-
 /** Longest consecutive-win streak per member within the filtered set (ordered by
  *  date then round). Returns the best streak league-wide. */
 export interface StreakRow {
@@ -474,10 +470,9 @@ export function longestWinStreaks(matches: PooledMatch[]): StreakRow[] {
   }
   const rows: StreakRow[] = [];
   for (const [uid, arr] of byMember) {
-    arr.sort((a, b) => a.date.localeCompare(b.date) || roundNum(a) - roundNum(b));
     let best = 0;
     let cur = 0;
-    for (const m of arr) {
+    for (const m of inOrderPlayed(arr)) {
       if (m.result === MatchResult.Win) {
         cur++;
         best = Math.max(best, cur);
@@ -527,8 +522,7 @@ export function recentFormByUid(matches: PooledMatch[], n = 5): Record<string, M
   }
   const out: Record<string, MatchResult[]> = {};
   for (const [uid, arr] of byMember) {
-    arr.sort((a, b) => a.date.localeCompare(b.date) || roundNum(a) - roundNum(b));
-    out[uid] = arr.slice(-n).reverse().map((m) => m.result as MatchResult);
+    out[uid] = inOrderPlayed(arr).slice(-n).reverse().map((m) => m.result as MatchResult);
   }
   return out;
 }

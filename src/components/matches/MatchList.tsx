@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect } from "react";
 import { MatchCard } from "./MatchCard";
 import { MatchResult, type MatchRecord } from "@/types";
 import { allHeroes as knownHeroes } from "@/lib/heroes";
-import { getEventType, getRoundNumber, getMatchVenue, getVenueOptions } from "@/lib/stats";
+import { getEventType, inOrderPlayed, getMatchVenue, getVenueOptions } from "@/lib/stats";
 import { localDate } from "@/lib/constants";
 import { WinRateRing } from "@/components/charts/WinRateRing";
 import { SegmentedBar } from "@/components/charts/SegmentedBar";
@@ -144,15 +144,8 @@ export function MatchList({ matches, matchOwnerUid, enableComments, editable, on
       });
     }
 
-    result.sort((a, b) => {
-      const dateDiff = new Date(b.date).getTime() - new Date(a.date).getTime();
-      const diff = dateDiff
-        || getRoundNumber(b) - getRoundNumber(a)
-        || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      return sortOrder === "newest" ? diff : -diff;
-    });
-
-    return result;
+    const ordered = inOrderPlayed(result);
+    return sortOrder === "newest" ? ordered.reverse() : ordered;
   }, [matches, filterResult, filterFormat, filterHero, filterOpponentHero, filterMissing, filterEventType, filterVenue, sortOrder, search]);
 
   // Stats from filtered matches (reflects current view)

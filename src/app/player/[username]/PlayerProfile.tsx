@@ -20,7 +20,7 @@ import { EmblemDisplay } from "@/components/profile/EmblemDisplay";
 import { EmblemPicker } from "@/components/profile/EmblemPicker";
 import { BadgeStripPicker } from "@/components/profile/BadgeStripPicker";
 import { updateLeaderboardEntry, findUserIdByStaleUsername } from "@/lib/leaderboard";
-import { computeOverallStats, computeHeroStats, computeEventStats, computeOpponentStats, computeBestFinish, computePlayoffFinishes, computeMinorEventFinishes, getEventType, getRoundNumber } from "@/lib/stats";
+import { computeOverallStats, computeHeroStats, computeEventStats, computeOpponentStats, computeBestFinish, computePlayoffFinishes, computeMinorEventFinishes, getEventType, inOrderPlayed } from "@/lib/stats";
 import { matchesTierFilter, TIER_LABELS } from "@/lib/events";
 import { DashboardFilters } from "@/components/home/DashboardFilters";
 import { evaluateAchievements, getAchievementProgress } from "@/lib/achievements";
@@ -460,9 +460,7 @@ export default function PlayerProfile() {
   const eventStats = useMemo(() => computeEventStats(fm), [fm]);
   const recentEvents = useMemo(() => eventStats.slice(0, 5), [eventStats]);
   const sortedByDateDesc = useMemo(() =>
-    [...fm].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-      || getRoundNumber(b) - getRoundNumber(a)
-      || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+    inOrderPlayed(fm).reverse(),
     [fm]
   );
   const computedAchievements = useMemo(() => evaluateAchievements(fm, overall, heroStats, opponentStats, kudosCounts, fabdokuFullStats ?? undefined, heroGuesserFullStats ?? undefined, matchupManiaFullStats ?? undefined, triviaFullStats ?? undefined, timelineFullStats ?? undefined, connectionsFullStats ?? undefined, fabdokuCardFullStats ?? undefined, crosswordFullStats ?? undefined, kudosGivenCounts, extraGameStats), [fm, overall, heroStats, opponentStats, kudosCounts, kudosGivenCounts, fabdokuFullStats, heroGuesserFullStats, matchupManiaFullStats, triviaFullStats, timelineFullStats, connectionsFullStats, fabdokuCardFullStats, crosswordFullStats, extraGameStats]);
@@ -471,7 +469,7 @@ export default function PlayerProfile() {
   const masteries = useMemo(() => computeHeroMastery(heroStats), [heroStats]);
   const bestFinish = useMemo(() => computeBestFinish(eventStats), [eventStats]);
   const playoffFinishes = useMemo(() => computePlayoffFinishes(eventStats), [eventStats]);
-  const eventBadges = useMemo(() => computeEventBadges(eventStats, playoffFinishes), [eventStats, playoffFinishes]);
+  const eventBadges = useMemo(() => computeEventBadges(eventStats), [eventStats]);
   const eloRating = useMemo(() => fm.length >= 10 ? computeEloRating(fm) : null, [fm]);
   const eloTier = useMemo(() => eloRating !== null ? getEloTier(eloRating) : null, [eloRating]);
   const userRanks = useMemo(() => profileUid ? computeUserRanks(lbEntries, profileUid) : [], [lbEntries, profileUid]);

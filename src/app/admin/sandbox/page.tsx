@@ -108,7 +108,7 @@ function SandboxInner({ user }: { user: User }) {
     refresh();
   }, [refresh]);
   const onBatchUpdateDay2 = useCallback(async (ids: string[], day2: boolean) => {
-    batchUpdateSandboxMatches(ids, { day2: day2 ? true : undefined });
+    batchUpdateSandboxMatches(ids, { day2 });
     refresh();
   }, [refresh]);
   const onDeleteEvent = useCallback(async (ids: string[]) => {

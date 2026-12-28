@@ -26,9 +26,10 @@ export interface MatchRecord {
    *  edits (opponent-hero propagation, leaderboard recompute) do NOT set
    *  this. Used to display a subtle "edited" indicator for transparency. */
   editedAt?: string;
-  /** True when this match belongs to day two of a multi-day event. Undefined
-   *  (omitted) for day-one matches. Set on import via the >10-swiss-round
-   *  heuristic (user-adjustable) and editable per-event afterward. */
+  /** True when this match belongs to day two of a multi-day event. Set on import
+   *  (more than 10 swiss rounds, adjustable) and editable per event afterward. When no
+   *  match of an event has the field, computeEventStats works it out from the rounds;
+   *  false is a player's own "this wasn't day two". */
   day2?: boolean;
   /** Optional decklist URL (typically Fabrary) the player attached to this event.
    *  Stamped onto every match of the event so it survives feed regeneration and can

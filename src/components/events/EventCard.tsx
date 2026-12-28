@@ -12,7 +12,9 @@ import type { EventStats, MatchRecord } from "@/types";
 import { EventShareModal } from "@/components/events/EventShareCard";
 import { BracketView } from "@/components/events/BracketView";
 import { getAllowedEventTypes, getOriginalEventType } from "@/lib/event-types";
-import { getRoundNumber, computeDay2Boundary, suggestedManualDay2Round, isDay2Match, hasPlayoffFinish } from "@/lib/stats";
+import { getRoundNumber, computeDay2Boundary, suggestedManualDay2Round, isDay2Match, eventFinish } from "@/lib/stats";
+import { cutStages } from "@/lib/placements";
+import { FinishBadge } from "@/components/events/FinishBadge";
 import { slugifyStoreName } from "@/lib/store-directory";
 import { normalizeDecklistUrl, decklistLabel } from "@/lib/decklist";
 import { toast } from "sonner";
@@ -48,8 +50,6 @@ const resultLabels: Record<string, string> = {
   [MatchResult.Draw]: "D",
   [MatchResult.Bye]: "B",
 };
-
-const playoffRank: Record<string, number> = { "Finals": 4, "Top 4": 3, "Top 8": 2, "Playoff": 2, "Skirmish": 1 };
 
 /** Win/loss/draw tally for a slice of matches. Byes are excluded, matching the
  *  overall event record (event.wins/losses/draws). */
@@ -146,9 +146,10 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
   const [decklistInput, setDecklistInput] = useState("");
   const [savingDecklist, setSavingDecklist] = useState(false);
   const currentDecklist = event.matches.find((m) => m.decklistUrl)?.decklistUrl || "";
-  // Show the decklist editor for any event that produces a placement feed card
-  // (broader than bestPlayoff — also catches an undefeated Skirmish champion).
-  const hasPlacement = useMemo(() => hasPlayoffFinish(event.matches), [event.matches]);
+  // A finish also makes a placement feed card, so the decklist editor goes with it.
+  // An undefeated Skirmish has one without a cut, and then there's no bracket to show.
+  const finish = useMemo(() => eventFinish(event), [event]);
+  const hasCut = useMemo(() => cutStages(event.matches).length > 0, [event.matches]);
 
   async function saveDecklist(raw: string | null) {
     if (!onSetDecklist) return;
@@ -170,19 +171,6 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
       toast.error("Failed to save decklist link.");
     }
     setSavingDecklist(false);
-  }
-
-  // Determine best playoff placement from match rounds
-  let bestPlayoff: string | null = null;
-  let bestRank = 0;
-  for (const match of event.matches) {
-    const roundInfo = splitNotes(match.notes).round;
-    if (!roundInfo) continue;
-    const rank = playoffRank[roundInfo] ?? (/^Round P/i.test(roundInfo) ? 2 : 0);
-    if (rank > bestRank) {
-      bestRank = rank;
-      bestPlayoff = roundInfo === "Playoff" || /^Round P/i.test(roundInfo) ? "Top 8" : roundInfo;
-    }
   }
 
   // Check if all matches in event share the same hero (not "Unknown")
@@ -292,14 +280,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
               {event.rated && (
                 <span className="px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold text-xs">Rated</span>
               )}
-              {bestPlayoff && (
-                <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
-                  bestPlayoff === "Finals" ? "bg-yellow-500/20 text-yellow-400" :
-                  bestPlayoff === "Top 4" ? "bg-amber-500/15 text-amber-400" :
-                  bestPlayoff === "Top 8" ? "bg-orange-500/15 text-orange-400" :
-                  "bg-blue-500/15 text-blue-400"
-                }`}>{bestPlayoff}</span>
-              )}
+              {finish && <FinishBadge finish={finish} />}
               {hasDay2 && (
                 <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-xs font-bold">Day 2</span>
               )}
@@ -399,10 +380,10 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                 + type
               </button>
             ) : null}
-            {bestPlayoff && (
+            {hasCut && (
               <button
-                onClick={(e) => { e.stopPropagation(); setShowBracket(!showBracket); }}
-                className={`p-1 rounded transition-colors ${showBracket ? "text-fab-gold" : "text-fab-dim hover:text-fab-gold"}`}
+                onClick={(e) => { e.stopPropagation(); setShowBracket(!(showBracket && expanded)); setExpanded(true); }}
+                className={`p-1 rounded transition-colors ${showBracket && expanded ? "text-fab-gold" : "text-fab-dim hover:text-fab-gold"}`}
                 title="View bracket"
               >
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -435,6 +416,14 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
 
       {expanded && (
         <div className="border-t border-fab-border">
+          {/* Bracket view */}
+          {showBracket && hasCut && (
+            <div className="px-4 py-3 border-b border-fab-border/50 bg-fab-bg/30">
+              <h4 className="text-xs font-bold text-fab-text mb-2">Playoff Bracket</h4>
+              <BracketView matches={event.matches} playerName={playerName} hideOpponentNames={obfuscateOpponents} />
+            </div>
+          )}
+
           {/* Batch hero + format edit */}
           {editable && (onBatchUpdateHero || onBatchUpdateFormat) && (
             <div className="px-4 py-3 bg-fab-bg/50 border-b border-fab-border/50">
@@ -762,14 +751,6 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
             </tbody>
           </table>
 
-          {/* Bracket view */}
-          {showBracket && bestPlayoff && (
-            <div className="px-4 py-3 border-t border-fab-border/50 bg-fab-bg/30">
-              <h4 className="text-xs font-bold text-fab-text mb-2">Playoff Bracket</h4>
-              <BracketView matches={event.matches} playerName={playerName} hideOpponentNames={obfuscateOpponents} />
-            </div>
-          )}
-
           {/* Edit event type */}
           {editable && onBatchUpdateEventType && (
             <div className="px-4 py-3 border-t border-fab-border/50">
@@ -812,7 +793,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
 
           {/* Decklist link — only for placement events (a playoff finish), since it
               renders on the placement card in the activity feed. Add/edit/remove. */}
-          {editable && onSetDecklist && hasPlacement && (
+          {editable && onSetDecklist && finish && (
             <div className="px-4 py-3 border-t border-fab-border/50">
               <div className="flex flex-wrap items-center gap-2">
                 <label className="text-xs font-medium text-fab-muted whitespace-nowrap">Decklist link</label>

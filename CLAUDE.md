@@ -36,6 +36,7 @@ npm run format:check      # Check formatting without writing
   ```
 - **Keep PRs focused.** One feature or fix per branch. Branch naming: `feature/description` or `fix/description`.
 - **Read a match's event and round with `splitNotes()`** from `src/lib/match-notes.ts`. Notes look like `Event | Round 3`, but some stores put ` | ` in their event names, and CSV files add a rating behind the round.
+- **Ask `eventFinish()` how far a player got and `inOrderPlayed()` for the order of matches** (both in `src/lib/stats.ts`). Lists that worked these out themselves disagreed with each other.
 - **Check Netlify redirect rules** when adding new dynamic routes. Static export needs explicit `[[redirects]]` in `netlify.toml` for any `/route/*` pattern (see `/team/*`, `/group/*`, `/player/*` as examples).
 
 ## Rules — Don't Do This

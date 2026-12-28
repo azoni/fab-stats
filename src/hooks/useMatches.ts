@@ -248,20 +248,18 @@ export function useMatches() {
 
   const batchUpdateDay2 = useCallback(
     async (matchIds: string[], day2: boolean) => {
-      // `false` → undefined so batchUpdateMatchesFirestore clears the field
-      // (deleteField), keeping day-1 matches clean.
-      const value = day2 ? true : undefined;
+      // `false` is kept: without it day two would be worked out from the rounds again.
       if (isGuest) {
-        for (const id of matchIds) storageUpdateMatch(id, { day2: value });
+        for (const id of matchIds) storageUpdateMatch(id, { day2 });
         setMatches(getAllMatches());
         return;
       }
       if (!user) return;
       try {
         setError(null);
-        await batchUpdateMatchesFirestore(user.uid, matchIds, { day2: value });
+        await batchUpdateMatchesFirestore(user.uid, matchIds, { day2 });
         const idSet = new Set(matchIds);
-        const updated = (cachedMatches || []).map((m) => (idSet.has(m.id) ? { ...m, day2: value } : m));
+        const updated = (cachedMatches || []).map((m) => (idSet.has(m.id) ? { ...m, day2 } : m));
         updateCache(user.uid, updated);
         setMatches(updated);
       } catch (e) {

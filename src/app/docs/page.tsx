@@ -523,8 +523,9 @@ export default function DocsPage() {
               </p>
             </div>
             <p className="text-xs text-fab-dim mt-2">
-              Matches are put in the order you played them, by date and round. Your current streak shows
-              the most recent consecutive result.
+              Matches are put in the order you played them, by date, event and round. When you played two
+              events on one day, the one you saved first counts as the first. Your current streak shows the
+              most recent consecutive result.
             </p>
           </section>
 
@@ -532,9 +533,9 @@ export default function DocsPage() {
           <section id="best-finish">
             <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Best Finish</h2>
             <p className="text-sm text-fab-muted mb-3">
-              Your Best Finish is determined by your top playoff result across all competitive events.
-              Playoff rounds are detected automatically from GEM round data using pattern matching
-              on round names (Top 8, Semifinals, Finals, Round P#, Quarter, etc.).
+              Your Best Finish is your top playoff result across all your events. Playoff rounds are
+              recognized by their label in GEM (Playoff, Round P1, Top 8, Semifinals, Finals and so on).
+              The same finish shows on the event itself, on your trophies and in the activity feed.
             </p>
             <p className="text-sm text-fab-muted mb-3">
               Finishes are ranked in this order:
@@ -551,11 +552,16 @@ export default function DocsPage() {
               How finish type is determined:
             </p>
             <div className="space-y-1 text-sm text-fab-muted mb-4">
-              <p><span className="font-medium text-fab-text">Champion</span> — No losses in playoff rounds</p>
-              <p><span className="font-medium text-fab-text">Finalist</span> — Played in the finals but lost</p>
-              <p><span className="font-medium text-fab-text">Top 4</span> — Played in semifinals but not finals</p>
-              <p><span className="font-medium text-fab-text">Top 8</span> — Entered playoffs but eliminated before semis</p>
+              <p><span className="font-medium text-fab-text">Champion</span> — You won every playoff round you played</p>
+              <p><span className="font-medium text-fab-text">Finalist</span> — You lost in the third playoff round, the finals</p>
+              <p><span className="font-medium text-fab-text">Top 4</span> — You lost in the second playoff round</p>
+              <p><span className="font-medium text-fab-text">Top 8</span> — You lost in the first playoff round</p>
             </div>
+            <p className="text-sm text-fab-muted mb-4">
+              GEM doesn&apos;t say how many players made the cut, so losses are counted as if it were a top 8. In
+              an event that cut to a top 4, losing your first playoff match shows as Top 8 as well. An
+              undefeated Skirmish without playoffs counts as a win.
+            </p>
             <p className="text-sm text-fab-muted mb-3">
               When you have multiple finishes of the same type, the more prestigious event wins.
               Event prestige tiers:
@@ -584,7 +590,8 @@ export default function DocsPage() {
               </table>
             </div>
             <p className="text-xs text-fab-dim mt-2">
-              Armory, Pre-Release, and unrecognized event types are excluded from Best Finish calculations.
+              Playoffs at an Armory, a Pre-Release, an On Demand event or an unrecognized type count too, but
+              rank below all of these.
             </p>
           </section>
 
@@ -600,6 +607,11 @@ export default function DocsPage() {
                 <span className="font-medium text-fab-text">Multi-format events</span> — Major tournaments
                 like Nationals, Pro Tour, and Worlds combine all formats (e.g. CC + Draft) into a single event,
                 rather than splitting them.
+              </p>
+              <p>
+                <span className="font-medium text-fab-text">Day 2</span> — In an event with more than 10
+                Swiss rounds, Day 2 starts at round 9, unless you set another round or clear it on the event.
+                Tournament Stats compares your record on both days.
               </p>
               <p>
                 <span className="font-medium text-fab-text">Event type classification</span> — Event types

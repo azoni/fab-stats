@@ -1,6 +1,6 @@
 import type { EventStats, MatchRecord } from "@/types";
-import { MatchResult } from "@/types";
-import { getEventType, isRatedMatch, type PlayoffFinish } from "@/lib/stats";
+import { eventFinish, getEventType, isRatedMatch } from "@/lib/stats";
+import { FINISH_LABEL } from "@/lib/placements";
 
 export type EventTier = "battlegrounds" | "battle-hardened" | "calling" | "nationals" | "pro-tour" | "worlds";
 
@@ -74,54 +74,7 @@ function extractCity(eventName: string, tierLabel: string): string {
   return eventName;
 }
 
-function getBestFinishForEvent(event: EventStats): string | undefined {
-  const finishRank: Record<string, number> = { Finals: 4, "Top 4": 3, "Top 8": 2, Playoff: 1 };
-  let best: { rank: number; label: string } | null = null;
-
-  for (const match of event.matches) {
-    const roundInfo = match.notes?.split(" | ")[1]?.trim();
-    if (!roundInfo) continue;
-    let rank = finishRank[roundInfo] ?? 0;
-    if (rank === 0) continue;
-
-    let label = roundInfo;
-    if (roundInfo === "Finals" && match.result === MatchResult.Win) {
-      rank = 5;
-      label = "Champion";
-    } else if (roundInfo === "Finals") {
-      label = "Finalist";
-    }
-
-    if (!best || rank > best.rank) {
-      best = { rank, label };
-    }
-  }
-
-  return best?.label;
-}
-
-const PLAYOFF_TYPE_TO_LABEL: Record<string, string> = {
-  champion: "Champion",
-  finalist: "Finalist",
-  top4: "Top 4",
-  top8: "Top 8",
-};
-
-export function computeEventBadges(eventStats: EventStats[], playoffFinishes?: PlayoffFinish[]): EventBadge[] {
-  // Build a lookup from event name+date → playoff finish label
-  const playoffMap = new Map<string, string>();
-  if (playoffFinishes) {
-    const typeRank: Record<string, number> = { champion: 4, finalist: 3, top4: 2, top8: 1 };
-    for (const f of playoffFinishes) {
-      const key = `${f.eventName}|${f.eventDate}`;
-      const existing = playoffMap.get(key);
-      const existingRank = existing ? (typeRank[existing] || 0) : 0;
-      if ((typeRank[f.type] || 0) > existingRank) {
-        playoffMap.set(key, f.type);
-      }
-    }
-  }
-
+export function computeEventBadges(eventStats: EventStats[]): EventBadge[] {
   const badges: EventBadge[] = [];
 
   for (const event of eventStats) {
@@ -133,10 +86,7 @@ export function computeEventBadges(eventStats: EventStats[], playoffFinishes?: P
 
     const city = extractCity(event.eventName, tierInfo.label);
 
-    // Prefer playoff finish from computePlayoffFinishes (more accurate detection),
-    // fall back to the simple round-info-based detection
-    const playoffType = playoffMap.get(`${event.eventName}|${event.eventDate}`);
-    const bestFinish = playoffType ? PLAYOFF_TYPE_TO_LABEL[playoffType] : getBestFinishForEvent(event);
+    const finish = eventFinish(event);
 
     badges.push({
       tier: tierInfo.tier,
@@ -144,7 +94,7 @@ export function computeEventBadges(eventStats: EventStats[], playoffFinishes?: P
       city,
       eventName: event.eventName,
       date: event.eventDate,
-      bestFinish,
+      bestFinish: finish ? FINISH_LABEL[finish] : undefined,
     });
   }
 

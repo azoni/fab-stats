@@ -321,7 +321,7 @@ aggregates community picks; streaks guard against double-counting via `lastPlaye
 ### 6.9 Admin, Ops & Infra
 A tabbed admin dashboard (users, feedback triage, analytics, backfills, banners, seasons, themes,
 badges, mute, **import sandbox**, Discord bot analytics, event-type overrides). **Backfill jobs**
-(`admin.ts`) batch-recompute leaderboard/day2/GEM-IDs/match-linking/H2H/hero-matchups in 25-user
+(`admin.ts`) batch-recompute leaderboard/GEM-IDs/match-linking/H2H/hero-matchups in 25-user
 chunks. Analytics are **counter docs with hourly/daily buckets** (to dodge Firestore's ~1 write/sec/doc
 hot-spot limit). Deploy = `npm run build` (browser-extension zip **+** Next static export) → Netlify
 `out/`. `netlify.toml` carries redirects, immutable-vs-revalidate cache headers, and a strict-ish CSP
@@ -573,7 +573,7 @@ fault lines if it grew 100×:
 
 **Admin & ops**
 - Dashboard (users, feedback triage, analytics, growth)
-- Backfills (leaderboard, day2, GEM IDs, match linking, H2H, hero matchups, date fixes)
+- Backfills (leaderboard, GEM IDs, match linking, H2H, hero matchups, date fixes)
 - Event-type overrides, banners, seasons, theme config, badge/mute management, broadcast
 - Import sandbox; KG / SEO-health / content-performance consoles
 

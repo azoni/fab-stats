@@ -10,7 +10,7 @@ import { importMatchesLocal } from "@/lib/storage";
 import { createImportFeedEvent, createPlacementFeedEvent, deleteAllFeedEventsForUser } from "@/lib/feed";
 import { detectNewAchievements } from "@/lib/achievement-tracking";
 import { evaluateAchievements } from "@/lib/achievements";
-import { computeOverallStats, computeHeroStats, computeOpponentStats, computeEventStats, computePlayoffFinishes, getEventName, isDay2Match, computeDay2Boundary, couldBeDay2, suggestedManualDay2Round, type PlayoffFinish } from "@/lib/stats";
+import { computeOverallStats, computeHeroStats, computeOpponentStats, computeEventStats, computePlayoffFinishes, eventFinish, getEventName, isDay2Match, computeDay2Boundary, couldBeDay2, suggestedManualDay2Round, type PlayoffFinish } from "@/lib/stats";
 import { linkMatchesWithOpponents, resolveOpponentHeroesForReview, type ReviewMatchRef } from "@/lib/match-linking";
 import { computeH2HForUser } from "@/lib/h2h";
 import { updateCommunityHeroMatchups } from "@/lib/hero-matchups";
@@ -30,6 +30,7 @@ import { HERO_REQUIRED_CUTOFF } from "@/lib/constants";
 import { HeroSelect } from "@/components/heroes/HeroSelect";
 import { computeSessionRecap, type SessionRecap } from "@/lib/session-recap";
 import { PostEventRecap } from "@/components/import/PostEventRecap";
+import { FinishBadge } from "@/components/events/FinishBadge";
 import { getAllMatches as getLocalMatches } from "@/lib/storage";
 import { getSandboxMatches, importSandboxMatches, clearSandboxMatches, isSandboxEnabled, setSandboxEnabled } from "@/lib/sandbox-store";
 import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
@@ -684,9 +685,11 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     const day2Start = day2Boundaries.get(origIdx);
     if (day2Start != null && isDay2Match(match as MatchRecord, day2Start)) {
       updated = { ...updated, day2: true };
+    } else if (day2BoundaryOverrides[origIdx] === "off") {
+      updated = { ...updated, day2: false };
     }
     return updated;
-  }, [heroOverrides, opponentHeroOverrides, turnOrderOverrides, matchNotesOverrides, matchHeroOverrides, matchFormatOverrides, day2Boundaries]);
+  }, [heroOverrides, opponentHeroOverrides, turnOrderOverrides, matchNotesOverrides, matchHeroOverrides, matchFormatOverrides, day2Boundaries, day2BoundaryOverrides]);
 
   // Leaving the page signed out with matches ready (usually to sign in): keep
   // them, with the picks made so far, and bring the visitor back here after.
@@ -2465,18 +2468,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                     ? (event.matches.findIndex((m) => isDay2Match(m as MatchRecord, day2Boundary)) + 1) || undefined
                     : undefined;
 
-                  // Detect playoff placement from match round labels
-                  const playoffRanks: Record<string, number> = { "Finals": 4, "Top 4": 3, "Top 8": 2, "Playoff": 2 };
-                  let bestPlayoff: string | null = null;
-                  let bestRank = 0;
-                  for (const m of event.matches) {
-                    const roundInfo = splitNotes(m.notes).round;
-                    const rank = playoffRanks[roundInfo] ?? (/^Round P/i.test(roundInfo) ? 2 : 0);
-                    if (rank > bestRank) {
-                      bestRank = rank;
-                      bestPlayoff = roundInfo === "Playoff" || /^Round P/i.test(roundInfo) ? "Top 8" : roundInfo;
-                    }
-                  }
+                  const finish = eventFinish(event);
 
                   return (
                     <div key={i} ref={(el) => { eventCardRefs.current[i] = el; }} className="bg-fab-surface border border-fab-border rounded-lg">
@@ -2489,14 +2481,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-semibold text-fab-text">{event.eventName}</span>
                               {event.rated && <span className="px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold text-xs">Rated</span>}
-                              {bestPlayoff && (
-                                <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
-                                  bestPlayoff === "Finals" ? "bg-yellow-500/20 text-yellow-400" :
-                                  bestPlayoff === "Top 4" ? "bg-amber-500/15 text-amber-400" :
-                                  bestPlayoff === "Top 8" ? "bg-orange-500/15 text-orange-400" :
-                                  "bg-blue-500/15 text-blue-400"
-                                }`}>{bestPlayoff}</span>
-                              )}
+                              {finish && <FinishBadge finish={finish} />}
                               {needsHero && (
                                 <span className={`px-1.5 py-0.5 rounded text-xs ${
                                   eventIsPostCutoff

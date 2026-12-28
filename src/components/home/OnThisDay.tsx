@@ -2,7 +2,8 @@
 import { useMemo, useState, useRef, useEffect } from "react";
 import { MatchResult, type MatchRecord } from "@/types";
 import { localDate } from "@/lib/constants";
-import { getRoundNumber } from "@/lib/stats";
+import { computeEventStats, eventFinish, getRoundNumber } from "@/lib/stats";
+import { cutStages, FINISH_LABEL, type CutStage } from "@/lib/placements";
 import { CARD_THEMES } from "@/components/opponents/RivalryCard";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 import { CardPreview } from "@/components/share/CardPreview";
@@ -39,82 +40,7 @@ interface YearMemory {
   roundInfo: RoundInfo[];
 }
 
-/**
- * Compute effective round numbers for all matches in a year.
- * Detects unnumbered playoff matches alongside numbered swiss rounds:
- * if an event has 3+ swiss rounds and a few unnumbered matches (no explicit
- * playoff labels), those unnumbered matches are inferred as playoff rounds.
- */
-function computeEffectiveRounds(yearMatches: MatchRecord[]): Map<MatchRecord, number> {
-  const effective = new Map<MatchRecord, number>();
-  for (const m of yearMatches) effective.set(m, getRoundNumber(m));
-
-  // Group by event to find unnumbered matches alongside swiss rounds
-  const byEvent = new Map<string, MatchRecord[]>();
-  for (const m of yearMatches) {
-    const event = splitNotes(m.notes).event;
-    if (!byEvent.has(event)) byEvent.set(event, []);
-    byEvent.get(event)!.push(m);
-  }
-
-  for (const eventMatches of byEvent.values()) {
-    const swissCount = eventMatches.filter((m) => {
-      const rn = getRoundNumber(m);
-      return rn > 0 && rn < 1000;
-    }).length;
-    const unnumbered = eventMatches.filter((m) => getRoundNumber(m) === 0);
-    const hasExplicitPlayoffs = eventMatches.some((m) => getRoundNumber(m) >= 1000);
-
-    // Heuristic: 3+ swiss rounds, no explicit playoffs, 1-3 unnumbered → inferred playoffs
-    if (swissCount >= 3 && !hasExplicitPlayoffs && unnumbered.length > 0 && unnumbered.length <= 3) {
-      // Order wins first (rounds you advanced through), then non-wins (elimination round)
-      const ordered = [
-        ...unnumbered.filter((m) => m.result === MatchResult.Win),
-        ...unnumbered.filter((m) => m.result !== MatchResult.Win),
-      ];
-      ordered.forEach((m, i) => effective.set(m, 1001 + i));
-    }
-  }
-
-  return effective;
-}
-
-/** Derive placement from the highest effective playoff round and its result. */
-function detectPlacement(effective: Map<MatchRecord, number>, ms: MatchRecord[]): string | null {
-  let best = 0;
-  let wonBest = false;
-  for (const m of ms) {
-    const rn = effective.get(m) ?? 0;
-    if (rn >= 1000 && rn > best) {
-      best = rn;
-      wonBest = m.result === MatchResult.Win;
-    }
-  }
-  if (best === 0) return null;
-  if (best >= 1003) return wonBest ? "Champion" : "Finalist";
-  if (best >= 1002) return wonBest ? "Finalist" : "Top 4";
-  if (best >= 1001) return wonBest ? "Top 4" : "Top 8";
-  return "Top 8";
-}
-
-/** Get a short label for the round (handles playoff descriptive names). */
-function getRoundLabel(m: MatchRecord): string {
-  const numMatch = m.notes?.match(/Round (\d+)/)?.[1];
-  if (numMatch) return `R${numMatch}`;
-  const roundInfo = splitNotes(m.notes).round;
-  if (/Quarter|Top\s*8/i.test(roundInfo)) return "QF";
-  if (/Semi|Top\s*4/i.test(roundInfo)) return "SF";
-  if (/Finals?$/i.test(roundInfo)) return "F";
-  // Playoff P-numbered rounds
-  const pMatch = m.notes?.match(/Round\s+P(\d+)/i);
-  if (pMatch) return `P${pMatch[1]}`;
-  // Fallback: if getRoundNumber says it's a playoff match, label it
-  const rn = getRoundNumber(m);
-  if (rn >= 1003) return "F";
-  if (rn >= 1002) return "SF";
-  if (rn >= 1001) return "QF";
-  return m.format || "";
-}
+const CUT_LABEL: Record<CutStage, string> = { "Top 8": "QF", "Top 4": "SF", Finals: "F", Playoff: "P" };
 
 export function OnThisDay({ matches }: OnThisDayProps) {
   const [overrideDate] = useState<string | undefined>(() => {
@@ -168,48 +94,27 @@ export function OnThisDay({ matches }: OnThisDayProps) {
 
     if (onThisDay.length === 0) return [];
 
-    // Group by year + event name so separate events don't merge
-    const byYearEvent = new Map<string, { year: number; event: string; matches: MatchRecord[] }>();
-    for (const m of onThisDay) {
-      const year = localDate(m.date).getFullYear();
-      const event = splitNotes(m.notes).event;
-      const key = `${year}::${event}`;
-      if (!byYearEvent.has(key)) byYearEvent.set(key, { year, event, matches: [] });
-      byYearEvent.get(key)!.matches.push(m);
-    }
-
-    const result: YearMemory[] = [];
-    for (const { year, event, matches: eventMatches } of byYearEvent.values()) {
-      const effective = computeEffectiveRounds(eventMatches);
-
-      // Sort: numbered rounds first, inferred playoffs after swiss, unknown (0) last
-      eventMatches.sort((a, b) => {
-        const rnA = effective.get(a) ?? 0;
-        const rnB = effective.get(b) ?? 0;
-        if (rnA === 0 && rnB === 0) return 0;
-        if (rnA === 0) return 1;
-        if (rnB === 0) return -1;
-        return rnA - rnB;
-      });
-
-      const wins = eventMatches.filter((m) => m.result === MatchResult.Win).length;
-      const losses = eventMatches.filter((m) => m.result === MatchResult.Loss).length;
-      const draws = eventMatches.filter((m) => m.result === MatchResult.Draw).length;
-      const heroes = [...new Set(eventMatches.map((m) => m.heroPlayed).filter((h) => h && h !== "Unknown"))];
-      const events = event ? [event] : [];
-
-      const placement = detectPlacement(effective, eventMatches);
-      const roundInfo: RoundInfo[] = eventMatches.map((m) => {
-        const eff = effective.get(m) ?? 0;
-        if (eff >= 1003) return { label: "F", isPlayoff: true };
-        if (eff >= 1002) return { label: "SF", isPlayoff: true };
-        if (eff >= 1001) return { label: "QF", isPlayoff: true };
-        if (eff > 0) return { label: `R${eff}`, isPlayoff: false };
-        return { label: getRoundLabel(m), isPlayoff: getRoundNumber(m) >= 1000 };
-      });
-
-      result.push({ year, matches: eventMatches, wins, losses, draws, heroes, events, placement, roundInfo });
-    }
+    const result = computeEventStats(onThisDay).map((event): YearMemory => {
+      const stages = new Map(cutStages(event.matches).map(({ match, stage }) => [match, stage]));
+      const finish = eventFinish(event);
+      const name = splitNotes(event.matches[0].notes).event;
+      return {
+        year: localDate(event.eventDate).getFullYear(),
+        matches: event.matches,
+        wins: event.wins,
+        losses: event.losses,
+        draws: event.draws,
+        heroes: [...new Set(event.matches.map((m) => m.heroPlayed).filter((h) => h && h !== "Unknown"))],
+        events: name ? [name] : [],
+        placement: finish && FINISH_LABEL[finish],
+        roundInfo: event.matches.map((m) => {
+          const stage = stages.get(m);
+          if (stage) return { label: CUT_LABEL[stage], isPlayoff: true };
+          const round = getRoundNumber(m);
+          return { label: round > 0 ? `R${round}` : m.format, isPlayoff: false };
+        }),
+      };
+    });
 
     return result.sort((a, b) => b.year - a.year || b.matches.length - a.matches.length);
   }, [matches, overrideDate, overrideYear]);
@@ -224,7 +129,7 @@ export function OnThisDay({ matches }: OnThisDayProps) {
   const thisYear = overrideYear || today.getFullYear();
 
   const totalMatches = memories.reduce((s, m) => s + m.matches.length, 0);
-  const bestPlacement = memories.map((m) => m.placement).find(Boolean);
+  const bestPlacement = Object.values(FINISH_LABEL).find((label) => memories.some((m) => m.placement === label));
 
   const cardData: OnThisDayData = {
     dateLabel,

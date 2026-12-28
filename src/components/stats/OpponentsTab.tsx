@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { logActivity } from "@/lib/activity-log";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
-import { byTimePlayed, computeEventStats, computeOpponentStats } from "@/lib/stats";
+import { inOrderPlayed, computeEventStats, computeOpponentStats } from "@/lib/stats";
 import { MatchCard } from "@/components/matches/MatchCard";
 import { ChevronUpIcon, ChevronDownIcon } from "@/components/icons/NavIcons";
 import { MatchResult, type MatchRecord, type OpponentStats, type UserProfile } from "@/types";
@@ -525,7 +525,7 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "text-copied" | "sharing">("idle");
   const [showShareModal, setShowShareModal] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
-  const sortedMatches = [...opp.matches].sort((a, b) => byTimePlayed(b, a));
+  const sortedMatches = inOrderPlayed(opp.matches).reverse();
   let currentStreak = 0;
   let streakType: MatchResult | null = null;
   for (const m of sortedMatches) {

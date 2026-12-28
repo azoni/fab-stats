@@ -1,6 +1,6 @@
 import type { MatchRecord } from "@/types";
 import { MatchResult } from "@/types";
-import { byTimePlayed, getEventType, isRatedMatch } from "./stats";
+import { inOrderPlayed, getEventType, isRatedMatch } from "./stats";
 import { isMajorEventType } from "./event-types";
 
 const DEFAULT_RATING = 1200;
@@ -34,9 +34,7 @@ function getEventWeight(match: MatchRecord): number {
  */
 export function computeEloRating(matches: MatchRecord[]): number {
   // Sort chronologically
-  const sorted = [...matches]
-    .filter((m) => m.result !== MatchResult.Bye)
-    .sort(byTimePlayed);
+  const sorted = inOrderPlayed(matches.filter((m) => m.result !== MatchResult.Bye));
 
   if (sorted.length === 0) return DEFAULT_RATING;
 
@@ -77,9 +75,7 @@ export interface EloHistoryPoint {
  * computeEloRating's result.
  */
 export function computeEloHistory(matches: MatchRecord[]): EloHistoryPoint[] {
-  const sorted = [...matches]
-    .filter((m) => m.result !== MatchResult.Bye)
-    .sort(byTimePlayed);
+  const sorted = inOrderPlayed(matches.filter((m) => m.result !== MatchResult.Bye));
 
   const points: EloHistoryPoint[] = [];
   let rating = DEFAULT_RATING;

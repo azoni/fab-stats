@@ -319,62 +319,6 @@ export function computeOpponentStats(matches: MatchRecord[]): OpponentStats[] {
     .sort((a, b) => b.totalMatches - a.totalMatches);
 }
 
-// ── Playoff Detection ──
-
-export type PlacementType = "champion" | "finalist" | "top4" | "top8";
-
-function isPlayoffRound(roundInfo: string): boolean {
-  return /^Round P/i.test(roundInfo) ||
-    /^P\d/i.test(roundInfo) ||
-    /Top\s*8/i.test(roundInfo) ||
-    /Top\s*4/i.test(roundInfo) ||
-    /Finals?$/i.test(roundInfo) ||
-    /Semi/i.test(roundInfo) ||
-    /Playoff/i.test(roundInfo) ||
-    /Quarter/i.test(roundInfo);
-}
-
-/**
- * Determine the placement finish for a single event.
- * Returns null if the event had no playoff rounds (and isn't an undefeated Skirmish).
- */
-export function getEventPlacement(event: EventStats): PlacementType | null {
-  const refinedEventType = refineEventType(event.eventType || "Other", event.eventName);
-
-  const playoffMatches: MatchRecord[] = [];
-  for (const match of event.matches) {
-    const roundInfo = splitNotes(match.notes).round;
-    if (isPlayoffRound(roundInfo)) {
-      playoffMatches.push(match);
-    }
-  }
-
-  if (playoffMatches.length === 0) {
-    // Undefeated Skirmish without top cut = champion
-    if (refinedEventType === "Skirmish") {
-      const wins = event.matches.filter((m) => m.result === MatchResult.Win).length;
-      const losses = event.matches.filter((m) => m.result === MatchResult.Loss).length;
-      if (wins > 0 && losses === 0) return "champion";
-    }
-    return null;
-  }
-
-  const playoffWins = playoffMatches.filter((m) => m.result === MatchResult.Win).length;
-  const playoffLosses = playoffMatches.filter((m) => m.result === MatchResult.Loss).length;
-
-  const roundInfos = playoffMatches.map((m) => splitNotes(m.notes).round.toLowerCase());
-  const playedFinals = roundInfos.some((r) => /finals?$/i.test(r) || /\bfinal\b/i.test(r));
-  const playedSemis = roundInfos.some((r) => /semi/i.test(r) || /top\s*4/i.test(r));
-
-  if (playoffLosses === 0 && playoffWins > 0) return "champion";
-  if (playedFinals) return "finalist";
-  if (playedSemis) return "top4";
-  if (playoffWins >= 3) return "champion";
-  if (playoffWins === 2) return "finalist";
-  if (playoffWins === 1) return "top4";
-  return "top8";
-}
-
 // ── Power Level (from power-level.ts) ──
 
 export function computePowerLevel(e: LeaderboardEntry): number {

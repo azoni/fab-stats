@@ -251,6 +251,13 @@ export default function TournamentStatsPage() {
             <RoundBreakdownSection analytics={analytics} />
           </Section>
 
+          {/* Day 2 */}
+          {analytics.day2 && (
+            <Section id="day2" title="Day 2" collapsed={collapsed.has("day2")} toggle={toggle}>
+              <Day2Section day2={analytics.day2} />
+            </Section>
+          )}
+
           {/* Momentum & Mental Game */}
           <Section id="momentum" title="Momentum & Mental Game" collapsed={collapsed.has("momentum")} toggle={toggle}>
             <MomentumSection analytics={analytics} />
@@ -487,6 +494,25 @@ function RoundBreakdownSection({ analytics: a }: { analytics: TournamentAnalytic
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+// ── Day 2 ──
+
+function Day2Section({ day2 }: { day2: NonNullable<TournamentAnalytics["day2"]> }) {
+  const { events, top8s, first, second, majors } = day2;
+  const record = (r: typeof first) => `${r.wins}W-${r.losses}L${r.draws > 0 ? `-${r.draws}D` : ""}`;
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <MiniStat
+        label="Day 2s Made"
+        value={`${events}`}
+        detail={majors.played > 0 ? `${majors.reached} of ${majors.played} Callings, Pro Tours and Worlds` : ""}
+      />
+      <MiniStat label="Day 1 Win Rate" value={`${first.winRate.toFixed(1)}%`} detail={`${record(first)} at those events`} />
+      <MiniStat label="Day 2 Win Rate" value={`${second.winRate.toFixed(1)}%`} detail={`${record(second)}, top 8 included`} />
+      <MiniStat label="Top 8s" value={`${top8s}`} detail={`${Math.round((top8s / events) * 100)}% of your Day 2s`} />
     </div>
   );
 }

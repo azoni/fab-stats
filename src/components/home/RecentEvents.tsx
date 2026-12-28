@@ -2,7 +2,7 @@
 import { useState, useMemo, memo } from "react";
 import Link from "next/link";
 import { MatchResult, type EventStats } from "@/types";
-import { computePlayoffFinishes, dateMs } from "@/lib/stats";
+import { eventFinish, dateMs } from "@/lib/stats";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { EventShareModal } from "@/components/events/EventShareCard";
 import { splitNotes } from "@/lib/match-notes";
@@ -49,16 +49,6 @@ export const RecentEvents = memo(function RecentEvents({ eventStats, playerName 
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [shareEvent, setShareEvent] = useState<EventStats | null>(null);
 
-  // Build placement lookup: "eventName::eventDate" → finish type. Memoized —
-  // this ran a full playoff pass on every expand/collapse click.
-  const placementMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const f of computePlayoffFinishes(eventStats)) {
-      map.set(`${f.eventName}::${f.eventDate}`, f.type);
-    }
-    return map;
-  }, [eventStats]);
-
   const recent = useMemo(
     () => [...eventStats].sort((a, b) => dateMs(b.eventDate) - dateMs(a.eventDate)).slice(0, 5),
     [eventStats],
@@ -95,7 +85,7 @@ export const RecentEvents = memo(function RecentEvents({ eventStats, playerName 
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-semibold text-fab-text truncate">{ev.eventName}</p>
                     {(() => {
-                      const badge = PLACEMENT_BADGE[placementMap.get(`${ev.eventName}::${ev.eventDate}`) || ""];
+                      const badge = PLACEMENT_BADGE[eventFinish(ev) ?? ""];
                       return badge ? (
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${badge.color}`}>
                           {badge.text}

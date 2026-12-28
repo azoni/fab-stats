@@ -8,7 +8,8 @@ import { localDate } from "@/lib/constants";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { FINISH_THEMES, type FinishTheme } from "@/components/profile/BestFinishCard";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
-import type { PlayoffFinish } from "@/lib/stats";
+import { eventFinish } from "@/lib/stats";
+import { FINISH_LABEL } from "@/lib/placements";
 import {
   TIER_MAP,
   col,
@@ -18,7 +19,6 @@ import {
 import { CornerFiligree, OrnamentalDivider, CardBackgroundPattern, AccentTopBar, InnerVignette } from "@/components/share/CardOrnaments";
 import { CardPreview } from "@/components/share/CardPreview";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
-import { splitNotes } from "@/lib/match-notes";
 
 // ── Card ──
 
@@ -32,45 +32,22 @@ function formatDate(dateStr: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-const playoffRank: Record<string, number> = { "Finals": 4, "Top 4": 3, "Top 8": 2, "Playoff": 2, "Skirmish": 1 };
-
-function getPlacement(event: EventStats): { label: string; type: PlayoffFinish["type"] } | null {
-  let bestLabel: string | null = null;
-  let bestRank = 0;
-  for (const match of event.matches) {
-    const roundInfo = splitNotes(match.notes).round;
-    if (!roundInfo) continue;
-    const rank = playoffRank[roundInfo] ?? (/^Round P/i.test(roundInfo) ? 2 : 0);
-    if (rank > bestRank) {
-      bestRank = rank;
-      bestLabel = roundInfo === "Playoff" || /^Round P/i.test(roundInfo) ? "Top 8" : roundInfo;
-    }
-  }
-  if (!bestLabel) return null;
-  const typeMap: Record<string, PlayoffFinish["type"]> = { "Finals": "finalist", "Top 4": "top4", "Top 8": "top8" };
-  // Check if they won the finals
-  const finalsMatch = event.matches.find((m) => splitNotes(m.notes).round === "Finals");
-  if (finalsMatch && finalsMatch.result === MatchResult.Win) return { label: "Champion", type: "champion" };
-  return { label: bestLabel, type: typeMap[bestLabel] || "top8" };
-}
-
 function PlacementBadge({ event, theme }: { event: EventStats; theme: FinishTheme }) {
-  const placement = getPlacement(event);
-  if (!placement) return null;
+  const finish = eventFinish(event);
+  if (!finish) return null;
   const tier = TIER_MAP[event.eventType || ""] || "marble";
-  const c = col(placement.type);
+  const c = col(finish);
   const id = "event-share-badge";
-  const wrapperStyle = { transform: "scale(2.5)", transformOrigin: "center" as const, filter: glowFilter(placement.type) };
+  const wrapperStyle = { transform: "scale(2.5)", transformOrigin: "center" as const, filter: glowFilter(finish) };
 
-  let badge;
-  badge = renderTrophyDesign(event.eventType || "Other", 0, placement.type, id, 0);
+  const badge = renderTrophyDesign(event.eventType || "Other", 0, finish, id, 0);
 
   return (
     <div className="text-center mb-3">
       <div className="flex items-center justify-center h-20 mb-2">
         <div style={wrapperStyle}>{badge}</div>
       </div>
-      <p style={{ color: c.from }} className="text-lg font-black">{placement.label}</p>
+      <p style={{ color: c.from }} className="text-lg font-black">{FINISH_LABEL[finish]}</p>
     </div>
   );
 }
@@ -168,11 +145,11 @@ export function EventShareCardInner({ data, theme }: { data: EventShareData; the
         {/* Tagline */}
         <p style={{ color: t.dim }} className="text-[10px] text-center mt-3 italic">
           {(() => {
-            const p = getPlacement(event);
-            if (p?.type === "champion") return "Standing at the top.";
-            if (p?.type === "finalist") return "So close to glory.";
-            if (p?.type === "top4") return "Among the best.";
-            if (p?.type === "top8") return "Making their mark.";
+            const finish = eventFinish(event);
+            if (finish === "champion") return "Standing at the top.";
+            if (finish === "finalist") return "So close to glory.";
+            if (finish === "top4") return "Among the best.";
+            if (finish === "top8") return "Making their mark.";
             return event.wins > event.losses ? "A tournament to remember." : event.wins === event.losses ? "A hard-fought day." : "Learning from every match.";
           })()}
         </p>

@@ -5,7 +5,7 @@ import { useMatches } from "@/hooks/useMatches";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTeamOnce } from "@/hooks/useTeam";
 import {
-  byTimePlayed,
+  inOrderPlayed,
   computeTrends,
   computeRollingWinRate,
   computeHeroStats,
@@ -245,7 +245,7 @@ export default function TrendsPage() {
   // First half vs second half of career
   const halfComparison = useMemo(() => {
     if (filteredMatches.length < 10) return null;
-    const sorted = [...filteredMatches].sort(byTimePlayed);
+    const sorted = inOrderPlayed(filteredMatches);
     const mid = Math.floor(sorted.length / 2);
     const first = sorted.slice(0, mid);
     const second = sorted.slice(mid);
@@ -310,7 +310,7 @@ export default function TrendsPage() {
 
   // Streaks
   const streakInfo = useMemo(() => {
-    return computeStreaks([...filteredMatches].sort(byTimePlayed));
+    return computeStreaks(inOrderPlayed(filteredMatches));
   }, [filteredMatches]);
 
   // Events played
@@ -332,9 +332,7 @@ export default function TrendsPage() {
 
   // Cumulative record over time
   const cumulativeData = useMemo(() => {
-    const sorted = [...filteredMatches]
-      .filter((m) => m.result !== MatchResult.Bye)
-      .sort(byTimePlayed);
+    const sorted = inOrderPlayed(filteredMatches.filter((m) => m.result !== MatchResult.Bye));
     if (sorted.length === 0) return [];
     let wins = 0;
     let losses = 0;
@@ -458,7 +456,7 @@ export default function TrendsPage() {
   // Personal records
   const personalRecords = useMemo(() => {
     if (filteredMatches.length < 5) return null;
-    const sorted = [...filteredMatches].sort(byTimePlayed);
+    const sorted = inOrderPlayed(filteredMatches);
 
     // Most matches in a single day
     const dayCounts = new Map<string, number>();

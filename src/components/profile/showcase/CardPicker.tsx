@@ -2,7 +2,7 @@
 import { useState, useRef } from "react";
 import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
-import { formatShortLabel } from "@/lib/stats";
+import { inOrderPlayed } from "@/lib/stats";
 import { AchievementIcon } from "@/components/gamification/AchievementIcons";
 import { localDate } from "@/lib/constants";
 import type { ShowcaseCard, MatchRecord, HeroStats, EventStats, OpponentStats, Achievement } from "@/types";
@@ -175,7 +175,7 @@ export function CardPicker({ onAdd, onCancel, matches, heroStats, eventStats, op
 
 export function MatchPicker({ matches, search, onSelect }: { matches: MatchRecord[]; search: string; onSelect: (id: string) => void }) {
   const q = search.toLowerCase();
-  const sorted = [...matches].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const sorted = inOrderPlayed(matches).reverse();
   const filtered = q ? sorted.filter((m) =>
     m.opponentName?.toLowerCase().includes(q) || m.opponentHero.toLowerCase().includes(q) || m.heroPlayed.toLowerCase().includes(q) || m.notes?.toLowerCase().includes(q)
   ) : sorted;

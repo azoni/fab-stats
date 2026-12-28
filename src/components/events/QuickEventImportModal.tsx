@@ -8,7 +8,7 @@ import { importMatchesLocal } from "@/lib/storage";
 import { createImportFeedEvent, createPlacementFeedEvent } from "@/lib/feed";
 import { detectNewAchievements } from "@/lib/achievement-tracking";
 import { evaluateAchievements } from "@/lib/achievements";
-import { computeOverallStats, computeHeroStats, computeOpponentStats, computeEventStats, computePlayoffFinishes, hasPlayoffFinish, getEventName } from "@/lib/stats";
+import { computeOverallStats, computeHeroStats, computeOpponentStats, computeEventStats, computePlayoffFinishes, eventFinish } from "@/lib/stats";
 import { updateLeaderboardEntry } from "@/lib/leaderboard";
 import { computeH2HForUser } from "@/lib/h2h";
 import { updateCommunityHeroMatchups } from "@/lib/hero-matchups";
@@ -21,6 +21,7 @@ import type { PasteImportEvent } from "@/lib/gem-paste-import";
 import { COSMETICS_ENABLED } from "@/lib/cosmetics/flags";
 import { reconcileWallet } from "@/lib/cosmetics/wallet-client";
 import { splitNotes } from "@/lib/match-notes";
+import { FinishBadge } from "@/components/events/FinishBadge";
 
 const VALID_HERO_NAMES = allHeroes.map((h) => h.name).sort();
 
@@ -186,7 +187,7 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
     // place (the field is only shown then), so a value left over from a prior
     // parsed event can never be stamped onto a non-placement event. Block only on
     // an unparseable URL; an unrecognized-but-valid host is allowed (soft warning).
-    const eventPlaces = hasPlayoffFinish(parsedEvent.matches as MatchRecord[]);
+    const eventPlaces = eventFinish(parsedEvent) !== null;
     let decklist: string | undefined;
     if (eventPlaces && decklistUrl.trim()) {
       const norm = normalizeDecklistUrl(decklistUrl);
@@ -277,10 +278,8 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
   const wins = parsedEvent?.matches.filter((m) => m.result === MatchResult.Win).length ?? 0;
   const losses = parsedEvent?.matches.filter((m) => m.result === MatchResult.Loss).length ?? 0;
   const draws = parsedEvent?.matches.filter((m) => m.result === MatchResult.Draw).length ?? 0;
-  const hasPlayoff = parsedEvent?.matches.some((m) => /Round P/i.test(splitNotes(m.notes).round)) ?? false;
-  // Show the decklist field whenever this event will produce a placement feed card
-  // (broader than hasPlayoff — also catches an undefeated Skirmish champion).
-  const willPlace = parsedEvent ? hasPlayoffFinish(parsedEvent.matches as MatchRecord[]) : false;
+  // A finish also makes a placement feed card, so the decklist field goes with it
+  const finish = parsedEvent ? eventFinish(parsedEvent) : null;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
@@ -404,9 +403,7 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
                   {parsedEvent.rated && (
                     <span className="px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold text-xs">Rated</span>
                   )}
-                  {hasPlayoff && (
-                    <span className="px-1.5 py-0.5 rounded bg-orange-500/15 text-orange-400 text-xs font-bold">Top 8</span>
-                  )}
+                  {finish && <FinishBadge finish={finish} />}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-fab-dim flex-wrap">
                   <span>{localDate(parsedEvent.eventDate).toLocaleDateString()}</span>
@@ -436,7 +433,7 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
 
               {/* Decklist link — only for placement events (a finish that generates a
                   feed card), since it renders on that placement card in the feed. */}
-              {willPlace && (
+              {finish && (
                 <div className="mb-4">
                   <label className="block text-sm text-fab-muted mb-1">
                     Decklist link <span className="text-fab-dim">(optional)</span>
