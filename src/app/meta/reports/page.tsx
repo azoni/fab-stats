@@ -4,38 +4,32 @@ import Link from "next/link";
 import { useLeaderboard } from "@/hooks/useLeaderboard";
 import { getAvailableFormats } from "@/lib/meta-stats";
 import { computeMetaReport, type MetaMover } from "@/lib/meta-reports";
+import { getMonthStart, getWeekStart, getWindowEnd } from "@/lib/rolling-windows";
+import { ErrorState } from "@/components/ui/ErrorState";
 import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
 
 type CompareMode = "week_vs_month" | "month_vs_all";
 
 export default function MetaReportsPage() {
-  const { entries, loading } = useLeaderboard(true);
   const [filterFormat, setFilterFormat] = useState("all");
   const [compareMode, setCompareMode] = useState<CompareMode>("week_vs_month");
+  const [currentSince, previousSince] =
+    compareMode === "week_vs_month" ? [getWeekStart(), getMonthStart()] : [getMonthStart(), undefined];
+  const { entries, loading, error, reload } = useLeaderboard(true, { since: previousSince });
 
-  const allFormats = useMemo(() => getAvailableFormats(entries), [entries]);
+  const allFormats = useMemo(
+    () => getAvailableFormats(entries, undefined, previousSince, getWindowEnd()),
+    [entries, previousSince],
+  );
   const effectiveFormat = filterFormat !== "all" ? filterFormat : undefined;
 
-  const report = useMemo(() => {
-    const [current, previous] = compareMode === "week_vs_month"
-      ? ["weekly" as const, "monthly" as const]
-      : ["monthly" as const, "all" as const];
-    return computeMetaReport(entries, effectiveFormat, current, previous);
-  }, [entries, effectiveFormat, compareMode]);
+  const report = useMemo(
+    () => computeMetaReport(entries, effectiveFormat, currentSince, previousSince),
+    [entries, effectiveFormat, currentSince, previousSince],
+  );
 
   const topHeroes = report.current.slice(0, 10);
-
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="h-8 w-48 bg-fab-surface rounded animate-pulse" />
-        {[...Array(5)].map((_, i) => (
-          <div key={i} className="h-16 bg-fab-surface border border-fab-border rounded-lg animate-pulse" />
-        ))}
-      </div>
-    );
-  }
 
   return (
     <div>
@@ -79,7 +73,7 @@ export default function MetaReportsPage() {
         </div>
 
         {allFormats.length > 1 && (
-          <div className="flex gap-0.5 bg-fab-bg rounded-lg p-0.5 border border-fab-border">
+          <div className="flex flex-wrap gap-0.5 bg-fab-bg rounded-lg p-0.5 border border-fab-border">
             <button
               onClick={() => setFilterFormat("all")}
               className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors ${
@@ -103,7 +97,15 @@ export default function MetaReportsPage() {
         )}
       </div>
 
-      {report.current.length === 0 ? (
+      {loading ? (
+        <div role="status" aria-label="Loading report" className="space-y-2">
+          {[...Array(5)].map((_, i) => (
+            <div key={i} className="h-16 bg-fab-surface border border-fab-border rounded-lg animate-pulse" />
+          ))}
+        </div>
+      ) : error ? (
+        <ErrorState title="Couldn't load the meta report" onRetry={reload} />
+      ) : report.current.length === 0 ? (
         <div className="text-center py-16">
           <p className="text-fab-muted">No meta data for this period.</p>
           <p className="text-fab-dim text-sm mt-1">Try a different time range or wait for more players to import matches.</p>

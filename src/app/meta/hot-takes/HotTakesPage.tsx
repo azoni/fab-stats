@@ -4,6 +4,7 @@ import { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import { getCommunityHeroMatchups, getMonthsForPreset, type CommunityMatchupCell } from "@/lib/hero-matchups";
 import { useLeaderboard } from "@/hooks/useLeaderboard";
 import { computeMetaStats, type HeroMetaStats } from "@/lib/meta-stats";
+import { getWindowEnd, localDateStr } from "@/lib/rolling-windows";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 
@@ -116,7 +117,8 @@ export default function HotTakesPage() {
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [matchups, setMatchups] = useState<CommunityMatchupCell[]>([]);
   const [matchupsLoading, setMatchupsLoading] = useState(true);
-  const { entries, loading: lbLoading } = useLeaderboard();
+  const [since] = useState(() => localDateStr(90));
+  const { entries, loading: lbLoading } = useLeaderboard(false, { since });
   const [statuses, setStatuses] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -126,10 +128,10 @@ export default function HotTakesPage() {
       .finally(() => setMatchupsLoading(false));
   }, []);
 
-  const heroStats = useMemo(() => {
-    if (entries.length === 0) return [];
-    return computeMetaStats(entries).heroStats;
-  }, [entries]);
+  const heroStats = useMemo(
+    () => computeMetaStats(entries, undefined, undefined, since, getWindowEnd()).heroStats,
+    [entries, since],
+  );
 
   const takes = useMemo(() => generateHotTakes(matchups, heroStats), [matchups, heroStats]);
 

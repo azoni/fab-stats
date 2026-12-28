@@ -12,7 +12,7 @@ import { computeOverallStats, computeEventStats, computeOpponentStats, computePl
 import { computeEloRating } from "./elo";
 import { isBlockedUser } from "./blocked-users";
 import { normalizeVenueName } from "./venue-normalize";
-import { localDateStr, getWeekStart, getMonthStart } from "./rolling-windows";
+import { localDateStr, getWeekStart, getMonthStart, getWindowEnd } from "./rolling-windows";
 import { readCompactLeaderboard } from "./leaderboard-compact";
 import type { LeaderboardEntry, MatchRecord, UserProfile } from "@/types";
 import { MatchResult } from "@/types";
@@ -132,7 +132,8 @@ export async function updateLeaderboardEntry(
 
   // Weekly stats
   const weekStart = getWeekStart();
-  let weeklyMatchList = matches.filter((m) => m.date >= weekStart && m.result !== MatchResult.Bye);
+  const windowEnd = getWindowEnd();
+  let weeklyMatchList = matches.filter((m) => m.date >= weekStart && m.date <= windowEnd && m.result !== MatchResult.Bye);
   // Guard against bulk-import pollution: if nearly all matches land in "this week"
   // the dates are almost certainly wrong (set to the import date, not the event date)
   if (weeklyMatchList.length > matches.length * 0.8 && matches.length > 30) {
@@ -162,7 +163,7 @@ export async function updateLeaderboardEntry(
 
   // Monthly stats
   const monthStart = getMonthStart();
-  let monthlyMatchList = matches.filter((m) => m.date >= monthStart && m.result !== MatchResult.Bye);
+  let monthlyMatchList = matches.filter((m) => m.date >= monthStart && m.date <= windowEnd && m.result !== MatchResult.Bye);
   if (monthlyMatchList.length > matches.length * 0.8 && matches.length > 50) {
     monthlyMatchList = [];
   }
@@ -632,10 +633,38 @@ export function patchOwnCompactEntry(entry: LeaderboardEntry): void {
   }
 }
 
+const recentCache = new Map<string, { entries: LeaderboardEntry[]; ts: number }>();
+/** Further back than this the full scan is the better read: it isn't much longer,
+ *  and every other window can use it. */
+const RECENT_DAYS = 120;
+
+/**
+ * Entries updated since a date (YYYY-MM-DD), for pages that only look at matches
+ * played from then on: a match is always imported after it was played. About 90
+ * docs for a week instead of a 2,300–3,800-doc scan.
+ */
+async function loadRecentEntries(since: string, isAuthenticated: boolean): Promise<LeaderboardEntry[]> {
+  const key = `${isAuthenticated ? "auth" : "guest"}|${since}`;
+  const hit = recentCache.get(key);
+  if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.entries;
+  // From a day earlier: match dates are the event's own, updatedAt is UTC.
+  const from = new Date(Date.parse(since) - 24 * 60 * 60_000).toISOString();
+  const guestFilters = isAuthenticated ? [] : [where("isPublic", "==", true), where("hideFromGuests", "==", false)];
+  const snapshot = await getDocs(query(leaderboardCollection(), ...guestFilters, where("updatedAt", ">=", from)));
+  const entries = sanitizeEntries(snapshot.docs.map((d) => d.data() as LeaderboardEntry));
+  // In the full scan's order, so heroes that tie rank the same either way.
+  entries.sort((a, b) => (a.userId < b.userId ? -1 : 1));
+  recentCache.set(key, { entries, ts: Date.now() });
+  return entries;
+}
+
 export interface GetLeaderboardOptions {
   /** Read the compactor's snapshot (list/rank fields only) and fall back to
    *  the full scan when it is missing or stale. */
   compact?: boolean;
+  /** Only entries updated since this date (YYYY-MM-DD), which covers every
+   *  match played since then. More than 120 days back it returns all of them. */
+  since?: string;
 }
 
 export async function getLeaderboardEntries(
@@ -655,6 +684,17 @@ export async function getLeaderboardEntries(
       return hit.publicView;
     }
     // no snapshot yet / stale / unreadable → raw scan
+  }
+
+  const scanned = isAuthenticated ? now - cacheTimestampAll < CACHE_TTL : now - cacheTimestampGuest < CACHE_TTL;
+  if (options.since && options.since >= localDateStr(RECENT_DAYS) && !scanned) {
+    try {
+      const recent = await loadRecentEntries(options.since, isAuthenticated);
+      return includePrivate ? recent : recent.filter((e) => e.isPublic === true);
+    } catch (e) {
+      // The guest query needs an index of its own (firestore.indexes.json).
+      console.warn("Recent leaderboard entries unavailable, reading all of them:", e);
+    }
   }
 
   // includePrivate only means anything with auth: an unfiltered scan from a
@@ -689,6 +729,7 @@ export function invalidateLeaderboardCache() {
   cacheTimestampAll = 0;
   cachedEntriesPublic = null;
   cachedEntriesPublicSource = null;
+  recentCache.clear();
   compactCache.guest = null;
   compactCache.auth = null;
 }
