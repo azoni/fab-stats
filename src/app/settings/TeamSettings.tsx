@@ -158,14 +158,14 @@ export function TeamSettings() {
 
   // ── No team: show create form ──
   if (!team) {
-    const canCreate = matchCount !== null && matchCount >= 25;
+    const canCreate = matchCount !== null && matchCount >= 15;
 
     return (
       <div>
         <h3 className="text-sm font-semibold text-fab-text mb-3">Create a Team</h3>
-        {matchCount !== null && matchCount < 25 && (
+        {matchCount !== null && matchCount < 15 && (
           <div className="bg-fab-draw/10 border border-fab-draw/30 rounded-lg p-3 text-sm text-fab-draw mb-4">
-            You need at least 25 logged matches to create a team. You have {matchCount}.
+            You need at least 15 logged matches to create a team. You have {matchCount}.
           </div>
         )}
 

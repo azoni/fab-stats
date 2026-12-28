@@ -18,14 +18,14 @@ export function anthropic(): Anthropic {
 
 /**
  * Agent model. Default Sonnet 4.6 — excellent at grounded tool-use + synthesis
- * at ~1/5 the cost of Opus. Override with FAB_AGENT_MODEL (e.g. claude-opus-4-7
+ * at 3/5 the cost of Opus. Override with FAB_AGENT_MODEL (e.g. claude-opus-4-7
  * for max rigor, claude-haiku-4-5-20251001 for cheapest tool-routing).
  */
 export const AGENT_MODEL = process.env.FAB_AGENT_MODEL || "claude-sonnet-4-6";
 
 /** USD per 1M tokens, by model family (input / output / cache-read). */
 const PRICING_BY_FAMILY: Record<string, { in: number; out: number; cacheRead: number }> = {
-  opus: { in: 15, out: 75, cacheRead: 1.5 },
+  opus: { in: 5, out: 25, cacheRead: 0.5 },
   sonnet: { in: 3, out: 15, cacheRead: 0.3 },
   haiku: { in: 1, out: 5, cacheRead: 0.1 },
 };

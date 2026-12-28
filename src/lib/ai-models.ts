@@ -14,8 +14,8 @@ export interface AiModelOption {
 
 export const AI_MODELS: AiModelOption[] = [
   { id: "claude-haiku-4-5-20251001", label: "Haiku 4.5", blurb: "Cheapest + fastest. Default — great for grounded lookups.", inPerM: 1, outPerM: 5 },
-  { id: "claude-sonnet-4-6", label: "Sonnet 4.6", blurb: "Balanced — stronger reasoning at ~5x the cost.", inPerM: 3, outPerM: 15 },
-  { id: "claude-opus-4-7", label: "Opus 4.7", blurb: "Most capable, most expensive.", inPerM: 15, outPerM: 75 },
+  { id: "claude-sonnet-4-6", label: "Sonnet 4.6", blurb: "Balanced — stronger reasoning at 3x the cost.", inPerM: 3, outPerM: 15 },
+  { id: "claude-opus-4-7", label: "Opus 4.7", blurb: "Most capable, most expensive.", inPerM: 5, outPerM: 25 },
 ];
 
 export const DEFAULT_AI_MODEL = "claude-haiku-4-5-20251001";

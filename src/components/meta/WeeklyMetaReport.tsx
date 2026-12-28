@@ -2,7 +2,8 @@
 
 /**
  * "This week in the meta" — renders the newest PUBLISHED article from the
- * weekly meta-article pipeline inline on /meta. The generator writes drafts
+ * weekly meta-article pipeline inline on /meta. When the newest one is older
+ * than that, it is shown as the latest article instead. The generator writes drafts
  * every Monday; a human publishes via the admin console. Renders nothing when
  * no published article exists, so the card is inert until one ships.
  *
@@ -18,6 +19,12 @@ import type { ArticleRecord } from "@/types";
 
 const CACHE_KEY = "fab_weekly_meta_article";
 const CACHE_TTL = 30 * 60 * 1000;
+/** One missed Monday is fine; after that an article isn't about this week. */
+const THIS_WEEK_MS = 10 * 24 * 60 * 60 * 1000;
+
+function isFromThisWeek(publishedAt: string): boolean {
+  return Date.now() - Date.parse(publishedAt) < THIS_WEEK_MS;
+}
 
 async function getLatestPublishedArticle(): Promise<ArticleRecord | null> {
   try {
@@ -59,13 +66,15 @@ export function WeeklyMetaReport() {
 
   if (!article) return null;
 
-  const dateLabel = (article.publishedAt || article.createdAt).slice(0, 10);
+  const publishedAt = article.publishedAt || article.createdAt;
+  const dateLabel = publishedAt.slice(0, 10);
+  const thisWeek = isFromThisWeek(publishedAt);
 
   return (
     <div className="mt-8">
       <div className="mb-1 flex items-center gap-2">
         <Newspaper className="h-4 w-4 text-fab-muted" />
-        <h2 className="text-sm font-semibold text-fab-text">This week in the meta</h2>
+        <h2 className="text-sm font-semibold text-fab-text">{thisWeek ? "This week in the meta" : "Latest article"}</h2>
         <span className="text-[10px] text-fab-dim">{dateLabel}</span>
       </div>
       <div className="rounded-lg border border-fab-border bg-fab-surface/95 p-4">
@@ -77,7 +86,7 @@ export function WeeklyMetaReport() {
               onClick={() => setExpanded(true)}
               className="mt-2.5 text-xs font-semibold text-fab-gold hover:underline"
             >
-              Read the full report
+              {thisWeek ? "Read the full report" : "Read the article"}
             </button>
           </>
         ) : (

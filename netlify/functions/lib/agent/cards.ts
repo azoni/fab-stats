@@ -27,6 +27,8 @@ interface RawCard {
   classes?: unknown[];
   talents?: unknown[];
   legalFormats?: unknown[];
+  bannedFormats?: unknown[];
+  restrictedFormats?: unknown[];
   functionalText?: string;
   printings?: { tcgplayer?: { productId?: string } }[];
   isCardBack?: boolean;
@@ -46,12 +48,17 @@ export interface FabCard {
   keywords: string[];
   classes: string[];
   talents: string[];
+  /** Formats it can be played in today. */
   legalFormats: string[];
+  bannedFormats: string[];
+  restrictedFormats: string[];
   functionalText?: string;
   imageUrl: string;
 }
 
 function toCard(c: RawCard): FabCard {
+  // The package keeps a banned card in legalFormats and lists the ban separately.
+  const bannedFormats = (c.bannedFormats || []).map(String);
   return {
     name: c.name,
     cardIdentifier: c.cardIdentifier,
@@ -66,7 +73,9 @@ function toCard(c: RawCard): FabCard {
     keywords: (c.keywords || []).map(String),
     classes: (c.classes || []).map(String),
     talents: (c.talents || []).map(String),
-    legalFormats: (c.legalFormats || []).map(String),
+    legalFormats: (c.legalFormats || []).map(String).filter((f) => !bannedFormats.includes(f)),
+    bannedFormats,
+    restrictedFormats: (c.restrictedFormats || []).map(String),
     functionalText: c.functionalText,
     imageUrl: cardImage(c),
   };

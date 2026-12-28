@@ -2,18 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DocsSearch } from "./DocsSearch";
 import { BookIcon } from "@/components/icons/NavIcons";
+import { getAllAchievements } from "@/lib/achievements";
+import { VISIBLE_GAMES } from "@/lib/games";
 
 export const metadata: Metadata = {
   title: "Docs",
   description: "How FaB Stats works — importing, Home tabs, Best Finish, Hero Mastery, Achievements, and more.",
 };
 
+// Counted from the code, so this page can't fall behind it.
+const ACHIEVEMENT_COUNT = getAllAchievements().length;
+
 const TOC = [
   { id: "about", label: "About" },
   { id: "tech-stack", label: "Tech & Architecture" },
   { id: "getting-started", label: "Getting Started" },
   { id: "home-workspace", label: "Home Workspace" },
-  { id: "chrome-extension", label: "Chrome Extension" },
+  { id: "chrome-extension", label: "Browser Extension" },
   { id: "win-rate", label: "Win Rate & Record" },
   { id: "streaks", label: "Streaks" },
   { id: "best-finish", label: "Best Finish" },
@@ -26,17 +31,19 @@ const TOC = [
   { id: "leaderboard", label: "Leaderboard" },
   { id: "weekly-monthly", label: "Weekly & Monthly" },
   { id: "versus", label: "Versus" },
-  { id: "nemesis", label: "Nemesis & Best Friend" },
+  { id: "nemesis", label: "Nemesis & Rival" },
   { id: "activity-feed", label: "Activity Feed" },
   { id: "friends", label: "Friends" },
   { id: "kudos", label: "Kudos" },
-  { id: "fabdoku", label: "FaBdoku" },
+  { id: "fabdoku", label: "Daily Games" },
   { id: "discord-bot", label: "Discord Bot" },
   { id: "showcase", label: "Showcase & Pinned" },
   { id: "on-this-day", label: "On This Day" },
   { id: "community-meta", label: "Community Meta" },
   { id: "tournaments", label: "Tournament Stats" },
-  { id: "teams", label: "Teams" },
+  { id: "teams", label: "Teams & Groups" },
+  { id: "leagues", label: "Leagues & Stores" },
+  { id: "more-tools", label: "More Tools" },
   { id: "privacy", label: "Privacy" },
 ];
 
@@ -275,7 +282,7 @@ export default function DocsPage() {
                 matches are written, using Firestore batch writes in 500-document chunks.
               </p>
               <p>
-                <span className="font-medium text-fab-text">Extension vs paste</span> — The Chrome extension produces
+                <span className="font-medium text-fab-text">Extension vs paste</span> — The browser extension produces
                 structured JSON with GEM event IDs for reliable grouping. The paste parser uses heuristic date/name
                 matching. Both converge on the same internal format before write.
               </p>
@@ -285,9 +292,9 @@ export default function DocsPage() {
             <h3 className="text-sm font-semibold text-fab-text mt-6 mb-2">Leaderboard &amp; Ranking System</h3>
             <div className="space-y-2 text-sm text-fab-muted mb-4">
               <p>
-                <span className="font-medium text-fab-text">34 ranking tabs</span> — Each tab is defined with a
+                <span className="font-medium text-fab-text">Ranking tabs</span> — Each tab is defined with a
                 filter predicate and sort comparator. Rankings are computed client-side by filtering and sorting
-                the full leaderboard snapshot. This avoids 34 separate Firestore queries.
+                the full leaderboard snapshot. This avoids a separate Firestore query per tab.
               </p>
               <p>
                 <span className="font-medium text-fab-text">Bulk-import pollution guard</span> — If more than 80%
@@ -297,12 +304,12 @@ export default function DocsPage() {
               </p>
               <p>
                 <span className="font-medium text-fab-text">Client-side caching</span> — The leaderboard snapshot
-                is cached in-memory for 15 minutes. Real-time subscriptions are not used here — the data is
+                is cached in-memory for 30 minutes. Real-time subscriptions are not used here — the data is
                 fetched once per session to minimize Firestore reads.
               </p>
               <p>
                 <span className="font-medium text-fab-text">Ranked borders</span> — A player&apos;s &quot;best
-                rank&quot; across all 34 tabs determines their avatar glow tier (Grandmaster through Bronze for
+                rank&quot; across all tabs determines their avatar glow tier (Grandmaster through Bronze for
                 top 5). Event prestige tiers are separate — players with top-8 finishes at high-tier events
                 receive card border colors reflecting their best event tier.
               </p>
@@ -340,7 +347,7 @@ export default function DocsPage() {
                 no database queries during evaluation.
               </p>
               <p>
-                <span className="font-medium text-fab-text">Tiered groups</span> — 130+ achievements are organized
+                <span className="font-medium text-fab-text">Tiered groups</span> — {ACHIEVEMENT_COUNT} achievements are organized
                 into groups with up to 11 tiers. Only the highest earned tier in each group is typically displayed,
                 keeping profiles clean while rewarding long-term progression.
               </p>
@@ -352,7 +359,7 @@ export default function DocsPage() {
             </div>
 
             {/* Chrome extension */}
-            <h3 className="text-sm font-semibold text-fab-text mt-6 mb-2">Chrome Extension Architecture</h3>
+            <h3 className="text-sm font-semibold text-fab-text mt-6 mb-2">Browser Extension Architecture</h3>
             <div className="space-y-2 text-sm text-fab-muted mb-4">
               <p>
                 <span className="font-medium text-fab-text">Manifest V3 content script</span> — The extension
@@ -406,20 +413,28 @@ export default function DocsPage() {
             <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Getting Started</h2>
             <p className="text-sm text-fab-muted mb-3">
               FaB Stats imports your match history from the official GEM (Game Event Manager) system.
-              There are three ways to get your data in:
+              There are several ways to get your data in:
             </p>
             <div className="space-y-2 text-sm text-fab-muted">
               <div className="flex items-start gap-2">
                 <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">Extension</span>
-                <span>Install the Chrome Extension, visit your GEM match history, and click &quot;Export to FaB Stats&quot;. Automatic hero detection and one-click import.</span>
+                <span>Install it for Chrome, Firefox, Edge, or another browser, open your GEM match history, and click &quot;Quick Sync&quot;. Reads your heroes from GEM where it lists them.</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">Bookmarklet</span>
+                <span>A <Link href="/bookmarklet" className="text-fab-gold hover:underline">bookmark that imports from GEM</Link> with one tap. No extension needed, and it works on phones.</span>
               </div>
               <div className="flex items-start gap-2">
                 <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">Paste</span>
                 <span>Copy your match history directly from the GEM History page and paste it into the import box. Works on any browser.</span>
               </div>
               <div className="flex items-start gap-2">
-                <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">CSV</span>
-                <span>Upload a CSV file from FaB History Scraper or other compatible tools.</span>
+                <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">File</span>
+                <span>Upload the JSON file the extension saves for a very large history, or a CSV file from FaB History Scraper or other compatible tools.</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">By hand</span>
+                <span>Add single matches that aren&apos;t in GEM, such as testing games, with &quot;Add&quot; on the home page.</span>
               </div>
             </div>
           </section>
@@ -453,20 +468,22 @@ export default function DocsPage() {
             </p>
           </section>
 
-          {/* ─── Chrome Extension ─── */}
+          {/* ─── Browser Extension ─── */}
           <section id="chrome-extension">
-            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Chrome Extension</h2>
+            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Browser Extension</h2>
             <p className="text-sm text-fab-muted mb-3">
-              The FaB Stats Chrome Extension adds a one-click export button to your GEM match history page.
-              It automatically detects heroes played in each event using the card data on the page.
+              The FaB Stats extension adds two buttons to your GEM match history page. It reads the hero you
+              registered for each event where GEM lists it.
             </p>
             <div className="space-y-1.5 text-sm text-fab-muted">
               <p>1. Install from the{" "}
                 <a href="https://chromewebstore.google.com/detail/fab-stats-gem-exporter/kcaaaibikofempdbphoeeljdbjakhmjh" target="_blank" rel="noopener noreferrer" className="text-fab-gold hover:underline">Chrome Web Store</a>
+                {" "}(also for Edge, Brave, and Opera) or from{" "}
+                <a href="https://addons.mozilla.org/firefox/addon/fab-stats-gem-exporter/" target="_blank" rel="noopener noreferrer" className="text-fab-gold hover:underline">Firefox Add-ons</a>
               </p>
               <p>2. Go to your GEM match history at gem.fabtcg.com</p>
-              <p>3. Click the &quot;Export to FaB Stats&quot; button that appears</p>
-              <p>4. Your matches are copied to clipboard — paste them on the Import page</p>
+              <p>3. The first time, click &quot;Export All&quot; to read your whole history. After that, &quot;Quick Sync&quot; brings in your newest events, or everything since a date you pick</p>
+              <p>4. FaB Stats opens with your matches. Check them, fill in missing heroes, and import. Matches you already have are skipped</p>
             </div>
             <p className="text-xs text-fab-dim mt-2">
               Each import tracks which extension version was used and whether data came from the extension,
@@ -478,12 +495,12 @@ export default function DocsPage() {
           <section id="win-rate">
             <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Win Rate &amp; Record</h2>
             <p className="text-sm text-fab-muted mb-3">
-              Win rate is calculated as <span className="font-medium text-fab-text">wins / total matches</span>.
-              All match results count toward the total — wins, losses, draws, and byes are all included
-              in the denominator. This means byes and draws will slightly lower your win rate percentage.
+              Win rate is calculated as <span className="font-medium text-fab-text">wins / (wins + losses + draws)</span>.
+              Draws count as matches played, so they lower it slightly. Byes don&apos;t count as matches or
+              as wins, so they don&apos;t change it.
             </p>
             <p className="text-xs text-fab-dim">
-              Example: 80 wins, 15 losses, 5 byes = 80/100 = 80.0% win rate, not 80/95.
+              Example: 80 wins, 15 losses, 5 byes = 80/95 = 84.2% win rate.
             </p>
           </section>
 
@@ -505,7 +522,7 @@ export default function DocsPage() {
               </p>
             </div>
             <p className="text-xs text-fab-dim mt-2">
-              Matches are sorted chronologically to determine streak order. Your current streak shows
+              Matches are put in the order you played them, by date and round. Your current streak shows
               the most recent consecutive result.
             </p>
           </section>
@@ -638,7 +655,7 @@ export default function DocsPage() {
             <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Achievements</h2>
             <p className="text-sm text-fab-muted mb-3">
               Earn badges by hitting milestones, building streaks, mastering heroes, and exploring the game.
-              There are 30 achievements across 5 categories:
+              There are {ACHIEVEMENT_COUNT} achievements in these categories:
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
               {[
@@ -646,6 +663,8 @@ export default function DocsPage() {
                 ["Streak", "Consecutive win achievements"],
                 ["Mastery", "Hero dedication and skill"],
                 ["Exploration", "Try new heroes, formats, venues"],
+                ["Social", "Kudos given and received"],
+                ["Games", "Daily game wins and streaks"],
                 ["Fun", "Unique and quirky accomplishments"],
               ].map(([name, desc]) => (
                 <div key={name} className="p-2.5 rounded-lg bg-fab-surface border border-fab-border">
@@ -767,7 +786,8 @@ export default function DocsPage() {
             </p>
             <div className="space-y-1 text-sm text-fab-muted">
               {[
-                ["Win Rate", "Highest win percentage (min 10 matches)"],
+                ["ELO Rating", "Our own rating from your match results, not GEM's (min 10 matches)"],
+                ["Win Rate", "Highest win percentage (min 100 matches)"],
                 ["Most Matches", "Total matches played"],
                 ["Most Wins", "Total wins"],
                 ["Win Streak", "Longest consecutive wins"],
@@ -777,10 +797,12 @@ export default function DocsPage() {
                 ["Events", "Tournament events played"],
                 ["Draws", "Most drawn matches"],
                 ["Byes", "Most byes received"],
-                ["Nemesis", "Worst head-to-head record against any opponent"],
+                ["Opponents", "Most different opponents faced"],
                 ["Armory", "Armory-specific stats and win rates"],
                 ["Earnings", "Lifetime prize money earned"],
                 ["Top 8s", "Playoff finishes by event type"],
+                ["Kudos", "Kudos received and given"],
+                ["Daily Games", "Games played, win rates, and best scores"],
               ].map(([name, desc]) => (
                 <div key={name} className="flex items-start gap-2 py-1">
                   <span className="shrink-0 font-medium text-fab-text w-28">{name}</span>
@@ -1020,11 +1042,11 @@ export default function DocsPage() {
             </div>
           </section>
 
-          {/* ─── Nemesis & Best Friend ─── */}
+          {/* ─── Nemesis & Rival ─── */}
           <section id="nemesis">
-            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Nemesis &amp; Best Friend</h2>
+            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Nemesis &amp; Rival</h2>
             <p className="text-sm text-fab-muted mb-3">
-              Your profile highlights two special opponents:
+              Home and the Opponents page highlight two special opponents, from 3 matches on:
             </p>
             <div className="space-y-3 text-sm text-fab-muted">
               <div className="p-3 rounded-lg bg-fab-surface border border-fab-border">
@@ -1032,38 +1054,34 @@ export default function DocsPage() {
                   <span className="text-fab-loss font-semibold">Nemesis</span>
                 </div>
                 <p>
-                  The opponent you struggle against the most. Calculated as the opponent with the
-                  <span className="font-medium text-fab-text"> lowest win rate</span> against you,
-                  with a minimum of 3 matches. &quot;Unknown&quot; opponents are excluded.
+                  The opponent you struggle against the most: the one you have your
+                  <span className="font-medium text-fab-text"> lowest win rate</span> against,
+                  if you have lost to them more often than you won. &quot;Unknown&quot; opponents are excluded.
                 </p>
               </div>
               <div className="p-3 rounded-lg bg-fab-surface border border-fab-border">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-fab-text font-semibold">Best Friend</span>
+                  <span className="text-fab-text font-semibold">Rival</span>
                 </div>
                 <p>
-                  The opponent you&apos;ve played the most. Calculated as the opponent with the
-                  <span className="font-medium text-fab-text"> highest total match count</span> against you,
-                  regardless of win rate.
+                  The opponent you&apos;ve <span className="font-medium text-fab-text">played the most</span>,
+                  whoever wins.
                 </p>
               </div>
             </div>
-            <p className="text-xs text-fab-dim mt-2">
-              The Nemesis leaderboard tab ranks all public players by who has the worst win rate against any single opponent (min 3 matches).
-            </p>
           </section>
 
           {/* ─── Activity Feed ─── */}
           <section id="activity-feed">
             <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Activity Feed</h2>
             <p className="text-sm text-fab-muted mb-3">
-              The Activity Feed on the homepage shows what the community is up to — match imports,
-              achievement unlocks, and tournament placements.
+              The Activity page shows what the community is up to — match imports, tournament placements,
+              and daily game results.
             </p>
             <div className="space-y-2 text-sm text-fab-muted">
               <p>
                 <span className="font-medium text-fab-text">Type filters</span> — Filter by All, Imports,
-                Achievements, or Placements. Your filter preference is saved between visits.
+                Placements, or Games. Your filter preference is saved between visits.
               </p>
               <p>
                 <span className="font-medium text-fab-text">Community vs Friends</span> — Toggle between
@@ -1130,12 +1148,22 @@ export default function DocsPage() {
             </div>
           </section>
 
-          {/* ─── FaBdoku ─── */}
+          {/* ─── Daily Games ─── */}
           <section id="fabdoku">
-            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">FaBdoku</h2>
+            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Daily Games</h2>
             <p className="text-sm text-fab-muted mb-3">
-              FaBdoku is a daily puzzle game where you fill a 3&times;3 grid with Flesh and Blood heroes.
-              Each hero must satisfy both its row and column constraints (class, talent, cost, set, etc.).
+              New puzzles every day at midnight UTC, the same ones for everybody:
+            </p>
+            <div className="space-y-1 text-sm text-fab-muted mb-4">
+              {VISIBLE_GAMES.map((game) => (
+                <div key={game.slug} className="flex items-start gap-2 py-1">
+                  <Link href={game.href} className="shrink-0 font-medium text-fab-gold hover:underline w-32">{game.label}</Link>
+                  <span>{game.description}</span>
+                </div>
+              ))}
+            </div>
+            <p className="text-sm text-fab-muted mb-3">
+              In FaBdoku, every hero or card must satisfy both its row and its column (class, talent, cost, set, etc.).
             </p>
             <div className="space-y-2 text-sm text-fab-muted">
               <p>
@@ -1197,10 +1225,19 @@ export default function DocsPage() {
 
             <h3 className="text-sm font-semibold text-fab-text mt-4 mb-2">Community</h3>
             <div className="space-y-1.5 text-sm text-fab-muted">
-              <p><code className="text-fab-gold">/leaderboard [category] [sort]</code> — Community leaderboard with 34+ ranking categories. Supports autocomplete search.</p>
+              <p><code className="text-fab-gold">/leaderboard [category] [sort]</code> — Community leaderboard for any ranking category. Supports autocomplete search.</p>
               <p><code className="text-fab-gold">/meta</code> — Current season&apos;s Top 8 hero breakdown across the community.</p>
               <p><code className="text-fab-gold">/herolist [sort]</code> — Community hero tier list sorted by matches, win rate, or players.</p>
               <p><code className="text-fab-gold">/community-matchup &lt;hero1&gt; &lt;hero2&gt; [format]</code> — Community win rates for a hero matchup across all FaB Stats players. Supports autocomplete.</p>
+              <p><code className="text-fab-gold">/digest</code> — Post a daily or weekly community digest in the current channel (requires Manage Channels).</p>
+            </div>
+
+            <h3 className="text-sm font-semibold text-fab-text mt-4 mb-2">Daily Games</h3>
+            <div className="space-y-1.5 text-sm text-fab-muted">
+              <p><code className="text-fab-gold">/daily &lt;game&gt;</code> — Today&apos;s community results for a daily game.</p>
+              <p><code className="text-fab-gold">/puzzleboard &lt;game&gt;</code> — Puzzle leaderboard.</p>
+              <p><code className="text-fab-gold">/fabdoku [username]</code> — A player&apos;s FaBdoku stats, or your own once linked.</p>
+              <p><code className="text-fab-gold">/crossword [username]</code> — A player&apos;s Crossword stats, or your own once linked.</p>
             </div>
 
             <h3 className="text-sm font-semibold text-fab-text mt-4 mb-2">Weekly Armory Recaps</h3>
@@ -1223,6 +1260,7 @@ export default function DocsPage() {
 
             <h3 className="text-sm font-semibold text-fab-text mt-4 mb-2">Utility</h3>
             <div className="space-y-1.5 text-sm text-fab-muted">
+              <p><code className="text-fab-gold">/card &lt;name&gt;</code> — Look up a Flesh and Blood card.</p>
               <p><code className="text-fab-gold">/help</code> — List all available commands.</p>
               <p><code className="text-fab-gold">/invite</code> — Get the bot invite link to add it to another server.</p>
               <p><code className="text-fab-gold">/botstats</code> — Bot info: server count, uptime, and ping.</p>
@@ -1284,11 +1322,30 @@ export default function DocsPage() {
           {/* ─── Community Meta ─── */}
           <section id="community-meta">
             <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Community Meta</h2>
-            <p className="text-sm text-fab-muted">
+            <p className="text-sm text-fab-muted mb-3">
               The Meta page aggregates data across all public players to show which heroes are most
               played and have the highest win rates. Filter by format and event type to see how the
               meta shifts across different competitive tiers. Data updates as players import matches.
             </p>
+            <div className="space-y-2 text-sm text-fab-muted">
+              <p>
+                <Link href="/matchups" className="font-medium text-fab-gold hover:underline">Matchup Matrix</Link> — Hero
+                against hero win rates, by format, event type, and period.
+              </p>
+              <p>
+                <Link href="/meta/reports" className="font-medium text-fab-gold hover:underline">Reports</Link> — What moved
+                in the last 7 or 30 days.
+              </p>
+              <p>
+                <Link href="/meta/snapshot" className="font-medium text-fab-gold hover:underline">Snapshot</Link> and{" "}
+                <Link href="/meta/hot-takes" className="font-medium text-fab-gold hover:underline">Hot Takes</Link> — Cards
+                about the current meta, made for sharing.
+              </p>
+              <p>
+                <Link href="/archive" className="font-medium text-fab-gold hover:underline">Event Archive</Link> — Top 8s
+                from official coverage of major events, with heroes and decklists.
+              </p>
+            </div>
           </section>
 
           {/* ─── Tournament Stats ─── */}
@@ -1301,17 +1358,17 @@ export default function DocsPage() {
             </p>
           </section>
 
-          {/* ─── Teams ─── */}
+          {/* ─── Teams & Groups ─── */}
           <section id="teams">
-            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Teams</h2>
+            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Teams &amp; Groups</h2>
             <p className="text-sm text-fab-muted mb-3">
               Create or join a team to track combined stats, showcase tournament results, and represent
-              your squad across the site. Teams require 25+ logged matches to create.
+              your squad across the site. You need 15 logged matches to create one.
             </p>
             <div className="space-y-2 text-sm text-fab-muted">
               <p>
                 <span className="font-medium text-fab-text">Team Page</span> — Each team gets a public page
-                at <span className="text-fab-gold">fabstats.net/team/yourteam</span> showing aggregate stats
+                at <span className="text-fab-gold">fabstats.net/teams/yourteam</span> showing aggregate stats
                 (matches, win rate, events, top 8s, best streak), recent accomplishments with member photos,
                 trophy case, hero breakdown, armory garden, and a full roster with individual stats.
               </p>
@@ -1342,6 +1399,54 @@ export default function DocsPage() {
                 <span className="font-medium text-fab-text">Privacy</span> — Teams can be set to public or private.
                 Private teams are hidden from browse and search but accessible via direct link.
               </p>
+              <p>
+                <Link href="/group" className="font-medium text-fab-gold hover:underline">Groups</Link> — A casual version
+                of teams. Join as many as you want and pool your stats; there is no badge on your profile.
+              </p>
+            </div>
+          </section>
+
+          {/* ─── Leagues & Stores ─── */}
+          <section id="leagues">
+            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Leagues &amp; Stores</h2>
+            <div className="space-y-2 text-sm text-fab-muted">
+              <p>
+                <Link href="/leagues" className="font-medium text-fab-gold hover:underline">Leagues</Link> — Community-run
+                armory leagues. Players join, play armory events as normal at any participating store, and the standings
+                update from their imported matches. Organizers pick the stores, dates, and scoring, and can close a
+                season and start the next.
+              </p>
+              <p>
+                <Link href="/stores" className="font-medium text-fab-gold hover:underline">Stores</Link> — Every store a
+                player has logged a match at has its own page. Stores appear by themselves from imported matches.
+              </p>
+            </div>
+          </section>
+
+          {/* ─── More Tools ─── */}
+          <section id="more-tools">
+            <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">More Tools</h2>
+            <div className="space-y-2 text-sm text-fab-muted">
+              <p>
+                <Link href="/tierlist" className="font-medium text-fab-gold hover:underline">Tier Lists</Link> — Rank heroes,
+                cards, or spoilers in drag-and-drop tiers, then save and share.
+              </p>
+              <p>
+                <Link href="/wrapped" className="font-medium text-fab-gold hover:underline">Season Wrapped</Link> — Your year
+                in review: record, main hero, rival, streaks, and month-by-month form.
+              </p>
+              <p>
+                <Link href="/share-stats" className="font-medium text-fab-gold hover:underline">Share My Stats</Link> — A
+                snapshot to share: rating tier, top heroes, toughest matchups, and recent form.
+              </p>
+              <p>
+                <Link href="/insights" className="font-medium text-fab-gold hover:underline">AI Insights</Link> — Ask about
+                your stats, the community meta, or card rules. Beta, a few questions a day.
+              </p>
+              <p>
+                <Link href="/scout" className="font-medium text-fab-gold hover:underline">Player Scout</Link> — Find players
+                by playstyle: describe who you&apos;re looking for, or start from a player you know.
+              </p>
             </div>
           </section>
 
@@ -1349,8 +1454,8 @@ export default function DocsPage() {
           <section id="privacy">
             <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Privacy</h2>
             <p className="text-sm text-fab-muted mb-3">
-              Your profile is private by default. You can make it public from the Settings page to appear
-              on the Leaderboard and let others find you via Search.
+              You choose who sees your profile when you sign up. It starts out public, which puts you on
+              the Leaderboard and lets others find you via Search. You can change it in Settings at any time.
             </p>
             <div className="space-y-2 text-sm text-fab-muted">
               <p>
