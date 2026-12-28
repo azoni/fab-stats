@@ -67,6 +67,7 @@ const EVENT_TYPE_COLORS: Record<string, string> = {
   Skirmish: "#6366f1",
   ProQuest: "#c9a84c",
   "Road to Nationals": "#f59e0b",
+  Battlegrounds: "#34d399",
   "Battle Hardened": "#ef4444",
   "The Calling": "#ec4899",
   Nationals: "#8b5cf6",

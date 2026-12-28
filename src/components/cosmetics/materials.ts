@@ -65,11 +65,13 @@ export const MATERIALS: Record<Material, MaterialSpec> = {
 
 // ── Mappings from the existing color identities ──
 
-/** Major-event border tiers (mirrors TIER_STYLE in CardBorderWrapper). */
+/** Major-event border tiers (the events of src/lib/event-borders.ts). */
 const EVENT_MATERIAL: Record<string, { material: Material; accent?: string }> = {
+  Battlegrounds: { material: "bronze", accent: "#6ee7b7" },
   "Battle Hardened": { material: "bronze" },
   "The Calling": { material: "silver", accent: "#7fb2ff" },
   Nationals: { material: "silver", accent: "#ff9a9a" },
+  "Path to Pro Tour": { material: "mythic" },
   "Pro Tour": { material: "mythic" },
   Worlds: { material: "gold" },
 };
@@ -78,9 +80,11 @@ const EVENT_MATERIAL: Record<string, { material: Material; accent?: string }> = 
  *  both major-event borders and minor-event underlines. */
 const RGB_MATERIAL: Record<string, Material> = {
   // major-event borders
+  "52,211,153": "bronze",
   "205,127,50": "bronze",
   "96,165,250": "silver",
   "248,113,113": "silver",
+  "139,92,246": "mythic",
   "167,139,250": "mythic",
   "251,191,36": "gold",
   // minor-event underlines

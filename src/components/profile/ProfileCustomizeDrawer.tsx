@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { UserProfile } from "@/types";
 import type { PlayoffFinish, MinorEventFinish } from "@/lib/stats";
+import { EVENT_BORDER_RANK, PLACEMENT_RANK } from "@/lib/event-borders";
 import {
   BorderPicker,
   UnderlinePicker,
@@ -88,8 +89,6 @@ function buildLinks(profile: UserProfile, d: SocialDraft): SocialLinks {
   return (Object.keys(links).length > 0 ? links : {}) as SocialLinks;
 }
 
-const TIER_RANK: Record<string, number> = { "Battle Hardened": 1, "The Calling": 2, Nationals: 3, "Pro Tour": 4, Worlds: 5 };
-const PLACE_RANK: Record<string, number> = { top8: 1, top4: 2, finalist: 3, champion: 4 };
 const MINOR_TIER_RANK: Record<string, number> = { Armory: 1, Skirmish: 2, "Road to Nationals": 3, ProQuest: 4 };
 const MINOR_PLACE_RANK: Record<string, number> = { undefeated: 1, top8: 1, top4: 2, finalist: 3, champion: 4 };
 
@@ -233,7 +232,7 @@ export function ProfileCustomizeDrawer({
   const adminPlayoffs: PlayoffFinish[] = isAdmin
     ? [
         ...playoffFinishes,
-        ...["Battle Hardened", "The Calling", "Nationals", "Pro Tour", "Worlds"].flatMap((et) =>
+        ...Object.keys(EVENT_BORDER_RANK).flatMap((et) =>
           (["top8", "top4", "finalist", "champion"] as const).map((pl) => ({ type: pl, eventType: et, eventName: `${et} (test)`, eventDate: "", format: "" }) as PlayoffFinish),
         ),
       ]
@@ -249,8 +248,8 @@ export function ProfileCustomizeDrawer({
     : minorFinishes;
 
   const borderCurrent: BorderSelection = {
-    eventType: profile.borderEventType || bestBy(playoffFinishes, (f) => TIER_RANK[f.eventType] || 0, (f) => f.eventType, ""),
-    placement: profile.borderPlacement || bestBy(playoffFinishes, (f) => PLACE_RANK[f.type] || 0, (f) => f.type, "top8"),
+    eventType: profile.borderEventType ?? bestBy(playoffFinishes, (f) => EVENT_BORDER_RANK[f.eventType] || 0, (f) => f.eventType, ""),
+    placement: profile.borderPlacement ?? bestBy(playoffFinishes, (f) => PLACEMENT_RANK[f.type] || 0, (f) => f.type, "top8"),
     style: (profile.borderStyle || "beam") as BorderStyleType,
   };
   const underlineCurrent: UnderlineSelection = {

@@ -36,6 +36,7 @@ import { LeaderboardCrowns } from "@/components/profile/LeaderboardCrowns";
 import { TrophyCase } from "@/components/profile/TrophyCase";
 import { ArmoryGarden } from "@/components/profile/ArmoryGarden";
 import { computeEventBadges } from "@/lib/events";
+import { cardBorderFor } from "@/lib/event-borders";
 import { computeEloRating, getEloTier } from "@/lib/elo";
 import { checkIsAdmin, getAdminUid } from "@/lib/admin-check";
 import { useLeaderboard } from "@/hooks/useLeaderboard";
@@ -498,42 +499,10 @@ export default function PlayerProfile() {
   // User can select which event+placement combo to display
   const profileObj = state.status === "loaded" ? state.profile : null;
   const { team: profileTeamData } = useTeamOnce(profileObj?.teamId || null);
-  const cardBorder = useMemo(() => {
-    const tierStyle: Record<string, { border: string; shadow: string; rgb: string }> = {
-      "Battle Hardened": { border: "#cd7f32", shadow: "0 0 8px rgba(205,127,50,0.25)", rgb: "205,127,50" },
-      "The Calling": { border: "#60a5fa", shadow: "0 0 8px rgba(96,165,250,0.3)", rgb: "96,165,250" },
-      Nationals: { border: "#f87171", shadow: "0 0 10px rgba(248,113,113,0.3)", rgb: "248,113,113" },
-      "Pro Tour": { border: "#a78bfa", shadow: "0 0 12px rgba(167,139,250,0.35)", rgb: "167,139,250" },
-      Worlds: { border: "#fbbf24", shadow: "0 0 12px rgba(251,191,36,0.4), 0 0 24px rgba(251,191,36,0.15)", rgb: "251,191,36" },
-    };
-    const placementRank: Record<string, number> = { top8: 1, top4: 2, finalist: 3, champion: 4 };
-    const tierRank: Record<string, number> = { "Battle Hardened": 1, "The Calling": 2, Nationals: 3, "Pro Tour": 4, Worlds: 5 };
-
-    // Check for user-selected border
-    const selEvt = profileObj?.borderEventType;
-    const selPl = profileObj?.borderPlacement;
-    // User explicitly chose "none"
-    if (selEvt === "" && selPl === "") return null;
-    if (selEvt && selPl && tierStyle[selEvt]) {
-      const hasFinish = isAdmin || playoffFinishes.some(f => f.eventType === selEvt && f.type === selPl);
-      if (hasFinish) {
-        return { ...tierStyle[selEvt], placement: placementRank[selPl] || 0 };
-      }
-    }
-
-    // Default: best event tier + best placement
-    let best: string | null = null;
-    let bestScore = 0;
-    let bestPlacement = 0;
-    for (const f of playoffFinishes) {
-      const score = tierRank[f.eventType] || 0;
-      if (score > bestScore) { best = f.eventType; bestScore = score; }
-      const pRank = placementRank[f.type] || 0;
-      if (pRank > bestPlacement) bestPlacement = pRank;
-    }
-    if (!best) return null;
-    return { ...tierStyle[best], placement: bestPlacement };
-  }, [playoffFinishes, profileObj?.borderEventType, profileObj?.borderPlacement, isAdmin]);
+  const cardBorder = useMemo(
+    () => cardBorderFor(playoffFinishes, { eventType: profileObj?.borderEventType, placement: profileObj?.borderPlacement }, isAdmin),
+    [playoffFinishes, profileObj?.borderEventType, profileObj?.borderPlacement, isAdmin],
+  );
 
   // Minor event finishes (Armory/Skirmish/RTN/PQ) for underline
   const minorFinishes = useMemo(() => computeMinorEventFinishes(eventStats), [eventStats]);

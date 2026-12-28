@@ -51,6 +51,7 @@ const EVENT_TYPE_OPTIONS = [
   { value: "Skirmish", label: "Skirmish" },
   { value: "Road to Nationals", label: "Road to Nationals" },
   { value: "ProQuest", label: "ProQuest" },
+  { value: "Showdown", label: "Showdown" },
   { value: "Battlegrounds", label: "Battlegrounds" },
   { value: "Battle Hardened", label: "Battle Hardened" },
   { value: "The Calling", label: "The Calling" },
@@ -86,21 +87,21 @@ export default function TournamentStatsPage() {
     } else if (filterEventType !== "all") {
       filtered = filtered.filter(e => e.eventType === filterEventType);
     }
-    if (filterFormat !== "all") {
+    if (filterFormat !== "all" || filterHero !== "all") {
+      // An event can mix formats and heroes, so its matches are filtered too
       filtered = filtered
-        .filter(e => e.formats.includes(filterFormat))
         .map(e => {
-          const fmtMatches = e.matches.filter(m => m.format === filterFormat);
-          if (fmtMatches.length === e.matches.length) return e;
-          const wins = fmtMatches.filter(m => m.result === "win").length;
-          const losses = fmtMatches.filter(m => m.result === "loss").length;
-          const draws = fmtMatches.filter(m => m.result === "draw").length;
+          const matches = e.matches.filter(m =>
+            (filterFormat === "all" || m.format === filterFormat) && (filterHero === "all" || m.heroPlayed === filterHero));
+          if (matches.length === e.matches.length) return e;
+          const wins = matches.filter(m => m.result === "win").length;
+          const losses = matches.filter(m => m.result === "loss").length;
+          const draws = matches.filter(m => m.result === "draw").length;
           const totalMatches = wins + losses + draws;
-          return { ...e, matches: fmtMatches, wins, losses, draws, totalMatches, winRate: totalMatches > 0 ? (wins / totalMatches) * 100 : 0 };
+          return { ...e, matches, wins, losses, draws, totalMatches, winRate: totalMatches > 0 ? (wins / totalMatches) * 100 : 0 };
         })
         .filter(e => e.matches.length > 0);
     }
-    if (filterHero !== "all") filtered = filtered.filter(e => e.matches.some(m => m.heroPlayed === filterHero));
     return filtered;
   }, [allEvents, filterEventType, filterFormat, filterHero]);
 

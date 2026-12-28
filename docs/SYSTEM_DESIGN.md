@@ -266,7 +266,7 @@ All of it is **pure functions over `MatchRecord[]`**, run client-side in `useMem
 no cached aggregates for the *owner's* view. `stats.ts` derives overall/hero/opponent/event/venue
 stats, playoff finishes, streaks, tournament analytics (start patterns, bounce-back, rolling 10-event
 win rate, submarine runs), day-2 boundaries, and event-type classification
-(`override → refineEventType → guessFromNotes`, lowest-prestige wins, qualifiers → "Other").
+(`override → refineEventType → guessFromNotes`, lowest-prestige wins, a qualifier is never the major it leads to).
 Achievements (200+) are pure checks; only earned IDs are persisted, and `detectNewAchievements`
 diffs before/after. Mastery tiers and badge tiers are count-based.
 

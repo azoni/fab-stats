@@ -46,11 +46,12 @@ const TEAM_FINISH_RANK: Record<string, number> = {
   Skirmish: 2,
   "Road to Nationals": 3,
   ProQuest: 4,
-  "Battle Hardened": 5,
-  "The Calling": 6,
-  Nationals: 7,
-  "Pro Tour": 8,
-  Worlds: 9,
+  Battlegrounds: 5,
+  "Battle Hardened": 6,
+  "The Calling": 7,
+  Nationals: 8,
+  "Pro Tour": 9,
+  Worlds: 10,
 };
 
 type TeamFinishStyle = { label: string; border: string; shadow: string; variant: "border" | "underline" };
@@ -60,6 +61,7 @@ const TEAM_FINISH_STYLE: Record<string, TeamFinishStyle> = {
   Skirmish: { label: "Skirmish finish", border: "#93c5fd", shadow: "0 0 8px rgba(147,197,253,0.18)", variant: "underline" },
   "Road to Nationals": { label: "RTN finish", border: "#fca5a5", shadow: "0 0 8px rgba(252,165,165,0.18)", variant: "underline" },
   ProQuest: { label: "PQ finish", border: "#c4b5fd", shadow: "0 0 8px rgba(196,181,253,0.2)", variant: "underline" },
+  Battlegrounds: { label: "Battlegrounds", border: "#34d399", shadow: "0 0 10px rgba(52,211,153,0.2)", variant: "border" },
   "Battle Hardened": { label: "Battle Hardened", border: "#cd7f32", shadow: "0 0 10px rgba(205,127,50,0.22)", variant: "border" },
   "The Calling": { label: "Calling finish", border: "#60a5fa", shadow: "0 0 10px rgba(96,165,250,0.22)", variant: "border" },
   Nationals: { label: "Nationals finish", border: "#f87171", shadow: "0 0 10px rgba(248,113,113,0.22)", variant: "border" },

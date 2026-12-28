@@ -1,6 +1,7 @@
 // Firebase-free source for the rolling windows (leaderboard.ts re-exports
 // these but also pulls the Firestore client in).
 import { getWeekStart, getMonthStart } from "./rolling-windows";
+import { EVENT_BORDER_RANK, EVENT_BORDER_STYLE } from "./event-borders";
 import type { LeaderboardEntry } from "@/types";
 
 export interface LeaderboardRank {
@@ -387,26 +388,6 @@ export function rankBorderColor(rank: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | null | und
 
 // ── Event-tier card borders (matching PlayerProfile cardBorder logic) ──
 
-const EVENT_TIER_RANK: Record<string, number> = {
-  Battlegrounds: 1,
-  "Battle Hardened": 2,
-  "The Calling": 3,
-  Nationals: 4,
-  "Path to Pro Tour": 5,
-  "Pro Tour": 6,
-  Worlds: 7,
-};
-
-const EVENT_TIER_STYLE: Record<string, { border: string; shadow: string }> = {
-  Battlegrounds: { border: "#34d399", shadow: "0 0 8px rgba(52,211,153,0.25)" },
-  "Battle Hardened": { border: "#cd7f32", shadow: "0 0 8px rgba(205,127,50,0.25)" },
-  "The Calling": { border: "#60a5fa", shadow: "0 0 8px rgba(96,165,250,0.3)" },
-  Nationals: { border: "#f87171", shadow: "0 0 10px rgba(248,113,113,0.3)" },
-  "Path to Pro Tour": { border: "#8b5cf6", shadow: "0 0 12px rgba(139,92,246,0.35)" },
-  "Pro Tour": { border: "#a78bfa", shadow: "0 0 12px rgba(167,139,250,0.35)" },
-  Worlds: { border: "#fbbf24", shadow: "0 0 12px rgba(251,191,36,0.4), 0 0 24px rgba(251,191,36,0.15)" },
-};
-
 /** Bulk-compute the best event tier border style for every user that has playoff finishes. */
 export function computeEventTierMap(entries: LeaderboardEntry[]): Map<string, { border: string; shadow: string }> {
   const map = new Map<string, { border: string; shadow: string }>();
@@ -416,14 +397,14 @@ export function computeEventTierMap(entries: LeaderboardEntry[]): Map<string, { 
     let bestTier: string | null = null;
     let bestScore = 0;
     for (const eventType of Object.keys(entry.top8sByEventType)) {
-      const score = EVENT_TIER_RANK[eventType] || 0;
+      const score = EVENT_BORDER_RANK[eventType] || 0;
       if (score > bestScore) {
         bestTier = eventType;
         bestScore = score;
       }
     }
     if (bestTier) {
-      map.set(entry.userId, EVENT_TIER_STYLE[bestTier]);
+      map.set(entry.userId, EVENT_BORDER_STYLE[bestTier]);
     }
   }
 

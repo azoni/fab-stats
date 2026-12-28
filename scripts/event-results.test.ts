@@ -18,6 +18,7 @@ import {
 } from "@/lib/stats";
 import { evaluateAchievements } from "@/lib/achievements";
 import { computeEventBadges, matchesTierFilter } from "@/lib/events";
+import { cardBorderFor, EVENT_BORDER_RANK, EVENT_BORDER_STYLE } from "@/lib/event-borders";
 import { computeEloRating } from "@/lib/elo";
 import { getEventType as getAgentEventType } from "../netlify/functions/lib/agent/stats";
 
@@ -73,6 +74,8 @@ const MARKED_SIDE_EVENTS = [
   "Pro Tour Las Vegas - Sunday 4 PM - PROMO FATE FORESEEN - Sealed Deck Omens- Double Prizes",
   "Battle Hardened side event: Classic Constructed",
   "National Festival Germany 2026 - Sealed Deck Side Event",
+  "FAB Nationals Side Event PTI Blitz",
+  "Calling: San Diego 2026: Friday 10AM CF Blade Beckoner Silver Age",
 ];
 for (const name of MARKED_SIDE_EVENTS) {
   test(`a side event is recognised by name when GEM's type is missing: ${name}`, () => {
@@ -98,6 +101,34 @@ const MAIN_EVENTS: [string, string, string][] = [
   ["Sunday Showdown Atlanta", "On Demand", "Showdown"],
   ["Skirmish Season 14", "On Demand", "Skirmish"],
   ["Friday Armory", "On Demand", "Armory"],
+  // Road to Nationals is written in many ways, and is never the Nationals themselves.
+  ["Road to Nationals Oslo", "", "Road to Nationals"],
+  ["Roads to Nationals 2026", "", "Road to Nationals"],
+  ["Some Store Presents \"ROAD TO THE NATIONALS\"", "", "Road to Nationals"],
+  ["Some Store's Road to  Nationals", "", "Road to Nationals"],
+  ["Road 2 Nationals 2022", "", "Road to Nationals"],
+  ["Road to US Nationals 2027", "", "Road to Nationals"],
+  ["1# RoadToNationals", "", "Road to Nationals"],
+  ["Road To Nats 2026 Classic Constructed", "", "Road to Nationals"],
+  ["RtN2026 FaB", "", "Road to Nationals"],
+  ["Camino a Nacionales", "", "Road to Nationals"],
+  // When only GEM's type tells the two apart, it decides.
+  ["Some Store's Return to Nationals 2026", "Road to Nationals", "Road to Nationals"],
+  ["Nationals Qualifier", "Road to Nationals", "Road to Nationals"],
+  ["Strada per il nazionale", "Road to Nationals", "Road to Nationals"],
+  ["January Classic Constructed", "Road to Nationals", "Road to Nationals"],
+  ["National Championship 2026 - Chile", "Nationals", "Nationals"],
+  ["Road to Battle Hardened", "", "Battle Hardened"],
+  // A qualifier is never the major it leads to, but it can be a smaller event.
+  ["Pro Quest Singapore Qualifier", "ProQuest", "ProQuest"],
+  ["World Championship Qualifier 2026", "Worlds", "Other"],
+  ["WCQ 2026", "Worlds", "Other"],
+  ["WCQ - Nationals", "Nationals", "Other"],
+  ["LDXP Sacramento 2026 Worlds Last Chance Qualifier", "Worlds", "Other"],
+  ["Card Store Champions Qualifiers", "On Demand", "On Demand"],
+  ["Pro Tour Invitational", "PTI", "PTI"],
+  ["PTI Tournament - Battle Hardened Florence 2023", "Battle Hardened", "Other"],
+  ["World Championship: Osaka 2024", "Worlds", "Worlds"],
 ];
 for (const [name, stored, expected] of MAIN_EVENTS) {
   test(`${name} (${stored || "no type"}) is ${expected}`, () => {
@@ -147,6 +178,13 @@ test("imports from before that day keep their answer", () => {
   assert.equal(isRatedMatch(match("Calling Seoul", "The Calling", { rated: false, createdAt: "2026-09-27T23:59:59.000Z" })), false);
 });
 
+test("a CSV file never said what was rated, so there the kind of event decides whenever it was imported", () => {
+  const csv = { source: "csv", createdAt: BEFORE, date: "2022-06-04" } as const;
+  assert.equal(isRatedMatch(match("Pro Quest London", undefined, csv)), true);
+  assert.equal(isRatedMatch(match("Friday Armory", undefined, csv)), false);
+  assert.equal(isRatedMatch(match("Skirmish Season 5", undefined, csv)), false);
+});
+
 test("a hand-entered match is never rated by its type alone", () => {
   assert.equal(isRatedMatch(match("Worlds", "Worlds", { source: "manual" })), false);
   assert.equal(isRatedMatch({ ...match("Worlds", "Worlds"), createdAt: undefined as unknown as string }), false);
@@ -171,7 +209,18 @@ test("finishes imported before that day do not change", () => {
 test("event badges appear for majors again, not for side events", () => {
   const badges = (matches: MatchRecord[]) => computeEventBadges(computeEventStats(matches)).map((b) => b.tier);
   assert.deepEqual(badges(finalist("Calling: Paris", "The Calling", { rated: false })), ["calling"]);
+  assert.deepEqual(badges(finalist("Battlegrounds Belgium", undefined)), ["battlegrounds"]);
   assert.deepEqual(badges(finalist(SIDE_EVENTS[3], "On Demand", { rated: false })), []);
+});
+
+test("a card border shows the biggest event, or the finish the player picked", () => {
+  const finishes = [{ eventType: "Battlegrounds", type: "champion" }, { eventType: "The Calling", type: "top8" }] as const;
+  assert.equal(cardBorderFor([...finishes], {})?.rgb, EVENT_BORDER_STYLE["The Calling"].rgb);
+  assert.deepEqual(cardBorderFor([...finishes], { eventType: "Battlegrounds", placement: "champion" }), { ...EVENT_BORDER_STYLE.Battlegrounds, placement: 4 });
+  assert.equal(cardBorderFor([...finishes], { eventType: "Worlds", placement: "champion" })?.rgb, EVENT_BORDER_STYLE["The Calling"].rgb);
+  assert.equal(cardBorderFor([...finishes], { eventType: "", placement: "" }), null);
+  assert.equal(cardBorderFor([{ eventType: "Skirmish", type: "champion" }], {}), null);
+  assert.deepEqual(Object.keys(EVENT_BORDER_RANK), Object.keys(EVENT_BORDER_STYLE));
 });
 
 test("the tier filter agrees with the rated rule", () => {

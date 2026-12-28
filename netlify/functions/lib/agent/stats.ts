@@ -15,6 +15,7 @@ import {
   type EventStats,
   type LeaderboardEntry,
 } from "./fab-types";
+import { guessEventTypeFromNotes, refineEventType } from "../../../../src/lib/event-classification.ts";
 
 // ── Helpers ──
 
@@ -162,59 +163,6 @@ export function computeHeroStats(matches: MatchRecord[]): HeroStats[] {
 }
 
 // ── Event Classification ──
-
-// Keep in sync with COMPETITIVE_EVENT_TYPES in src/lib/stats.ts.
-const COMPETITIVE_EVENT_TYPES: [RegExp, string][] = [
-  [/super armory|super armorys/i, "Super Armory"],
-  [/skirmish/i, "Skirmish"],
-  [/road to national|road to nacional|camino a(l)? nacional|\brtn\b/i, "Road to Nationals"],
-  [/proquest|pro quest|\bpq\b/i, "ProQuest"],
-  [/showdown/i, "Showdown"],
-  [/battle ?ground/i, "Battlegrounds"],
-  [/battle hardened|\bbh\b/i, "Battle Hardened"],
-  [/\bcalling\b/i, "The Calling"],
-  [/\bnational|\bnacional|\bnacionais|\bnazionale/i, "Nationals"],
-  [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
-  [/pro tour/i, "Pro Tour"],
-  [/worlds|world championship/i, "Worlds"],
-];
-
-// Side events at a major carry its name but are not the major. Keep in sync with
-// MAJOR_EVENT_TYPES and SIDE_EVENT_NAME in src/lib/stats.ts.
-const MAJOR_EVENT_TYPES = new Set([
-  "Worlds", "Pro Tour", "Path to Pro Tour", "The Calling", "Nationals", "Battle Hardened", "Battlegrounds",
-]);
-const SIDE_EVENT_NAME = /\bdouble prizes?\b|\bpromo\b|\bside event\b/i;
-
-function classifyCompetitiveEvent(text: string): string | null {
-  for (const [pattern, type] of COMPETITIVE_EVENT_TYPES) {
-    if (pattern.test(text)) return MAJOR_EVENT_TYPES.has(type) && SIDE_EVENT_NAME.test(text) ? "On Demand" : type;
-  }
-  return null;
-}
-
-function guessEventTypeFromNotes(notes: string): string {
-  const lower = notes.toLowerCase();
-  if (lower.includes("world premiere")) return "Pre-Release";
-  if (lower.includes("pre release") || lower.includes("pre-release")) return "Pre-Release";
-  if (lower.includes("armory")) return "Armory";
-  if (lower.includes("on demand")) return "On Demand";
-  const competitive = classifyCompetitiveEvent(lower);
-  if (competitive) return competitive;
-  if (lower.includes("championship") || lower.includes("invitation") || lower.includes("invitational")) return "Championship";
-  return "Other";
-}
-
-export function refineEventType(eventType: string, eventName: string): string {
-  const lower = eventName.toLowerCase();
-  if (lower.includes("armory")) return "Armory";
-  if (lower.includes("world premiere")) return "Pre-Release";
-  if (lower.includes("pre-release") || lower.includes("prerelease")) return "Pre-Release";
-  const competitive = classifyCompetitiveEvent(lower);
-  if (competitive && MAJOR_EVENT_TYPES.has(competitive) && /on demand/i.test(eventType)) return "On Demand";
-  if (competitive) return competitive;
-  return eventType;
-}
 
 export function getEventType(match: MatchRecord): string {
   const eventName = match.notes?.split(" | ")[0] || "";

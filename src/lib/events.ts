@@ -2,7 +2,7 @@ import type { EventStats, MatchRecord } from "@/types";
 import { MatchResult } from "@/types";
 import { getEventType, isRatedMatch, type PlayoffFinish } from "@/lib/stats";
 
-export type EventTier = "battle-hardened" | "calling" | "nationals" | "pro-tour" | "worlds";
+export type EventTier = "battlegrounds" | "battle-hardened" | "calling" | "nationals" | "pro-tour" | "worlds";
 
 export interface EventBadge {
   tier: EventTier;
@@ -14,11 +14,12 @@ export interface EventBadge {
 }
 
 const TIER_ORDER: Record<EventTier, number> = {
-  worlds: 5,
-  "pro-tour": 4,
-  nationals: 3,
-  calling: 2,
-  "battle-hardened": 1,
+  worlds: 6,
+  "pro-tour": 5,
+  nationals: 4,
+  calling: 3,
+  "battle-hardened": 2,
+  battlegrounds: 1,
 };
 
 const EVENT_TYPE_TO_TIER: Record<string, { tier: EventTier; label: string }> = {
@@ -27,6 +28,7 @@ const EVENT_TYPE_TO_TIER: Record<string, { tier: EventTier; label: string }> = {
   "Nationals": { tier: "nationals", label: "Nationals" },
   "The Calling": { tier: "calling", label: "The Calling" },
   "Battle Hardened": { tier: "battle-hardened", label: "Battle Hardened" },
+  "Battlegrounds": { tier: "battlegrounds", label: "Battlegrounds" },
 };
 
 // ── LSS Event Tiers (higher number = more prestigious) ──

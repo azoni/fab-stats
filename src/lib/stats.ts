@@ -12,9 +12,15 @@ import type {
 } from "@/types";
 import { MatchResult } from "@/types";
 import { localDate } from "@/lib/constants";
+import {
+  MAJOR_EVENT_TYPES,
+  classifyCompetitiveEvent,
+  guessEventTypeFromNotes,
+  refineEventType,
+} from "@/lib/event-classification";
 import { groupByOpponent, normalizeOpponentName } from "@/lib/opponent-groups";
 
-export { normalizeOpponentName };
+export { normalizeOpponentName, MAJOR_EVENT_TYPES, guessEventTypeFromNotes, refineEventType };
 
 export const FORMAT_SHORT: Record<string, string> = {
   "Classic Constructed": "CC",
@@ -285,114 +291,6 @@ export function computeRollingWinRate(
   return results;
 }
 
-/** Competitive event types ordered by prestige (lowest first).
- *  When an event name contains multiple keywords (e.g. side events at major
- *  tournaments), we pick the LOWEST tier — "Battle Hardened at Worlds" is a
- *  Battle Hardened, not a Worlds event. */
-const COMPETITIVE_EVENT_TYPES: [RegExp, string][] = [
-  [/super armory|super armorys/i, "Super Armory"],
-  [/skirmish/i, "Skirmish"],
-  // "Road to Nationals" incl. localized names (es: "Camino a Nacionales"). Must
-  // stay ABOVE the Nationals row so a RTN event isn't caught as a full Nationals.
-  [/road to national|road to nacional|camino a(l)? nacional|\brtn\b/i, "Road to Nationals"],
-  [/proquest|pro quest|\bpq\b/i, "ProQuest"],
-  [/showdown/i, "Showdown"],
-  [/battle ?ground/i, "Battlegrounds"],
-  [/battle hardened|\bbh\b/i, "Battle Hardened"],
-  [/\bcalling\b/i, "The Calling"],
-  // National championships — English "National(s)" + localized spellings so a
-  // country's Nationals classifies (and unlocks its achievements) regardless of
-  // language: es/pt "Nacional(es)/Nacionais", it "Nazionale". (fr/de "National"
-  // shares the English spelling and is already covered.)
-  [/\bnational|\bnacional|\bnacionais|\bnazionale/i, "Nationals"],
-  // Above the Pro Tour row, or "Path to the Pro Tour" would be one.
-  [/path to.*(pro tour)|convention.*5k|\bldxp\b/i, "Path to Pro Tour"],
-  [/pro tour/i, "Pro Tour"],
-  [/worlds|world championship/i, "Worlds"],
-];
-
-/** The big official events. A top finish at one of these earns its own trophy,
- *  so nothing may count as one just because of its name. */
-export const MAJOR_EVENT_TYPES: ReadonlySet<string> = new Set([
-  "Worlds",
-  "Pro Tour",
-  "Path to Pro Tour",
-  "The Calling",
-  "Nationals",
-  "Battle Hardened",
-  "Battlegrounds",
-]);
-
-const SIDE_EVENT_NAME = /\bdouble prizes?\b|\bpromo\b|\bside event\b/i;
-
-/** Side events at a major carry its name ("Calling Seattle - Promo Silver Age
- *  Double Prizes") but are not the major. GEM files most of them as On Demand;
- *  the words above cover imports that came without GEM's own type. */
-function isSideEvent(namedType: string, name: string, gemType = ""): boolean {
-  return MAJOR_EVENT_TYPES.has(namedType) && (/on demand/i.test(gemType) || SIDE_EVENT_NAME.test(name));
-}
-
-/** Find the lowest-prestige competitive event type that matches the text.
- *  "Qualifier" events (e.g. "World Championship Qualifier") are NOT the actual
- *  major tournament — they go to "Other" unless they match a lower-tier type. */
-function classifyCompetitiveEvent(text: string): string | null {
-  const isQualifier = /\bqualifier\b/i.test(text);
-  for (const [pattern, type] of COMPETITIVE_EVENT_TYPES) {
-    if (pattern.test(text)) {
-      // Qualifier events should not be classified as major tournament types
-      if (isQualifier && MAJOR_EVENT_TYPES.has(type)) {
-        continue;
-      }
-      return type;
-    }
-  }
-  return null;
-}
-
-export function guessEventTypeFromNotes(notes: string): string {
-  const lower = notes.toLowerCase();
-  // Local/casual events — always win (super armory before armory)
-  if (lower.includes("world premiere")) return "Pre-Release";
-  if (lower.includes("pre release") || lower.includes("pre-release")) return "Pre-Release";
-  if (/super armory|super armorys/i.test(lower)) return "Super Armory";
-  if (lower.includes("armory")) return "Armory";
-  if (lower.includes("on demand")) return "On Demand";
-  if (lower.includes("practice")) return "Practice";
-  // Competitive events — pick lowest prestige when multiple match
-  const competitive = classifyCompetitiveEvent(lower);
-  if (competitive) return isSideEvent(competitive, lower) ? "On Demand" : competitive;
-  if (lower.includes("championship") || lower.includes("invitation") || lower.includes("invitational")) return "Championship";
-  return "Other";
-}
-
-/** Derive the best event type from both the explicit eventType and the event name.
- *  Event names like "Calling Seattle - Battle Hardened..." should be "Battle Hardened"
- *  even if the eventType was set to something else by the import source.
- *  When multiple competitive keywords appear, the lowest-prestige one wins
- *  (side events at major tournaments carry the parent name). */
-export function refineEventType(eventType: string, eventName: string): string {
-  const lower = eventName.toLowerCase();
-  // Local/casual events — these always win (super armory before armory)
-  if (/super armory|super armorys/i.test(lower)) return "Super Armory";
-  if (lower.includes("armory")) return "Armory";
-  if (lower.includes("world premiere")) return "Pre-Release";
-  if (lower.includes("pre-release") || lower.includes("prerelease")) return "Pre-Release";
-  // Explicitly catch "Road to Nationals" / "RTN" before general classification,
-  // even if the provided eventType says "Nationals"
-  if (/road to national|\brtn\b/i.test(lower)) return "Road to Nationals";
-  // Qualifier events (e.g. "World Championship Qualifier") should not inherit
-  // the major event type from GEM — they're qualifying events, not the real thing
-  if (/\bqualifier\b/i.test(lower)) return "Other";
-  // Competitive events — pick lowest prestige when multiple match
-  const competitive = classifyCompetitiveEvent(lower);
-  if (competitive) return isSideEvent(competitive, lower, eventType) ? "On Demand" : competitive;
-  // Also check the provided eventType string itself for RTN patterns
-  // (GEM may set eventType to "Road to Nationals" but name could be generic)
-  if (/road to national|\brtn\b/i.test(eventType.toLowerCase())) return "Road to Nationals";
-  // Fall back to provided eventType (don't promote random "invitational" / "championship" store events)
-  return eventType;
-}
-
 export function getEventType(match: MatchRecord): string {
   if (match.eventTypeOverride) return match.eventTypeOverride;
   // Pure function of (eventType, notes) — up to ~18 regex tests per call and
@@ -432,11 +330,13 @@ const RATED_EVENT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether a match counts as rated: GEM's own mark, or the kind of event when the
- *  match was imported after GEM dropped the mark. Never for hand-entered matches,
- *  which can name any event type. */
+ *  import couldn't carry the mark, because it came after GEM dropped it or from a CSV
+ *  file, which never had it. Never for hand-entered matches, which can name any event
+ *  type. */
 export function isRatedMatch(match: MatchRecord): boolean {
   if (match.rated) return true;
-  if (match.source === "manual" || !(match.createdAt >= RATED_MARK_REMOVED)) return false;
+  if (match.source === "manual") return false;
+  if (match.source !== "csv" && !(match.createdAt >= RATED_MARK_REMOVED)) return false;
   return RATED_EVENT_TYPES.has(getEventType(match));
 }
 

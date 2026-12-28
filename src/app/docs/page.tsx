@@ -606,12 +606,13 @@ export default function DocsPage() {
                 (BH for Battle Hardened, PQ for ProQuest, RTN for Road to Nationals). If the event name
                 contains a known type, it overrides the default GEM classification. Side events at a
                 Calling, Nationals, or another major stay On Demand, as GEM files them, so they don&apos;t
-                mix with results from the main event.
+                mix with results from the main event. Road to Nationals never counts as Nationals, and a
+                World Championship Qualifier never counts as Worlds.
               </p>
               <p>
                 <span className="font-medium text-fab-text">Rated events</span> — GEM marked events as
                 &quot;rated&quot; until it retired ELO in September 2026, then took the mark off past
-                events too. For matches imported since then, ProQuest, Showdown, Road to Nationals,
+                events too. For matches imported since then, or from a CSV file, ProQuest, Showdown, Road to Nationals,
                 Battlegrounds, Battle Hardened, The Calling, Nationals, Pro Tour, and Worlds count as
                 rated. Rated match stats are tracked separately and have their own leaderboard tab with a
                 minimum of 5 rated matches to appear.

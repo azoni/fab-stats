@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { HeraldicFrame, FiligreeUnderline } from "@/components/cosmetics/Ornaments";
 import { materialForRgb, materialForEvent, spec, type Material } from "@/components/cosmetics/materials";
+import { EVENT_BORDER_RANK, EVENT_BORDER_STYLE, PLACEMENT_RANK } from "@/lib/event-borders";
 
 export interface CardBorderConfig {
   border: string;
@@ -82,18 +83,12 @@ export function CardBorderWrapper({
 
 // ── Major event border constants ──
 
-const TIER_STYLE: Record<string, { border: string; rgb: string }> = {
-  "Battle Hardened": { border: "#cd7f32", rgb: "205,127,50" },
-  "The Calling": { border: "#60a5fa", rgb: "96,165,250" },
-  Nationals: { border: "#f87171", rgb: "248,113,113" },
-  "Pro Tour": { border: "#a78bfa", rgb: "167,139,250" },
-  Worlds: { border: "#fbbf24", rgb: "251,191,36" },
-};
-
 const EVENT_ABBR: Record<string, string> = {
+  Battlegrounds: "BG",
   "Battle Hardened": "BH",
   "The Calling": "TC",
   Nationals: "NAT",
+  "Path to Pro Tour": "PPT",
   "Pro Tour": "PT",
   Worlds: "WLD",
 };
@@ -104,9 +99,6 @@ const PLACEMENT_ABBR: Record<string, string> = {
   finalist: "F",
   champion: "W",
 };
-
-const PLACEMENT_RANK: Record<string, number> = { top8: 1, top4: 2, finalist: 3, champion: 4 };
-const TIER_RANK: Record<string, number> = { "Battle Hardened": 1, "The Calling": 2, Nationals: 3, "Pro Tour": 4, Worlds: 5 };
 
 export interface BorderSelection {
   eventType: string;
@@ -128,14 +120,14 @@ export function BorderPicker({
   const seen = new Set<string>();
   for (const f of playoffFinishes) {
     const key = `${f.eventType}|${f.type}`;
-    if (!seen.has(key) && TIER_STYLE[f.eventType]) {
+    if (!seen.has(key) && EVENT_BORDER_STYLE[f.eventType]) {
       seen.add(key);
       uniqueBorders.push({ eventType: f.eventType, placement: f.type });
     }
   }
   // Sort: highest tier first, then highest placement
   uniqueBorders.sort((a, b) => {
-    const td = (TIER_RANK[b.eventType] || 0) - (TIER_RANK[a.eventType] || 0);
+    const td = (EVENT_BORDER_RANK[b.eventType] || 0) - (EVENT_BORDER_RANK[a.eventType] || 0);
     if (td !== 0) return td;
     return (PLACEMENT_RANK[b.placement] || 0) - (PLACEMENT_RANK[a.placement] || 0);
   });
@@ -161,7 +153,7 @@ export function BorderPicker({
           None
         </button>
         {uniqueBorders.map(({ eventType, placement }) => {
-          const tier = TIER_STYLE[eventType];
+          const tier = EVENT_BORDER_STYLE[eventType];
           if (!tier) return null;
           const isSelected = current.eventType === eventType && current.placement === placement;
           return (
@@ -322,7 +314,7 @@ export function UnderlinePicker({
 }
 
 export function buildCardBorder(eventType: string, placement: string): CardBorderConfig | null {
-  const tier = TIER_STYLE[eventType];
+  const tier = EVENT_BORDER_STYLE[eventType];
   if (!tier) return null;
   const rank = PLACEMENT_RANK[placement] ?? 0;
   return {

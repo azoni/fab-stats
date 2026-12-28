@@ -66,11 +66,12 @@ npm run format:check      # Check formatting without writing
 
 ### Event Type Classification
 
-`getEventType()` in `src/lib/stats.ts` determines event types. Pipeline:
+`getEventType()` in `src/lib/stats.ts` determines event types, with the name rules from `src/lib/event-classification.ts` (shared with the server functions). Pipeline:
 1. `match.eventTypeOverride` — user manual override (final)
 2. `refineEventType(eventType, eventName)` — checks name for keywords, validates against GEM type
 3. `guessEventTypeFromNotes(notes)` — parses from match notes
-4. Qualifier check: events with "qualifier" in name → "Other" (not the parent event type)
+4. A qualifier ("World Championship Qualifier", "WCQ", "Pro Tour Invitational") is never the major it leads to → a smaller type it names, or "Other"
+5. GEM's own "Road to Nationals" beats a name that only says "Nationals"
 
 ### OG Image System
 

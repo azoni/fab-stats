@@ -100,7 +100,7 @@ const placementLabels: Record<string, { label: string; color: string; icon: stri
   top8: { label: "Top 8", color: "text-fab-gold", icon: "M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14l-5-4.87 6.91-1.01L12 2z" },
 };
 
-// ── Major event placement card styles (Battle Hardened and up) ──
+// ── Major event placement card styles (Battlegrounds and up) ──
 
 const MAJOR_EVENT_CARD_STYLE: Record<string, {
   border: string;
@@ -108,6 +108,12 @@ const MAJOR_EVENT_CARD_STYLE: Record<string, {
   shadow: string;
   championShadow: string;
 }> = {
+  Battlegrounds: {
+    border: "#34d399",
+    rgb: "52,211,153",
+    shadow: "0 0 12px rgba(52,211,153,0.25)",
+    championShadow: "0 0 16px rgba(52,211,153,0.4), 0 0 32px rgba(52,211,153,0.12)",
+  },
   "Battle Hardened": {
     border: "#cd7f32",
     rgb: "205,127,50",
