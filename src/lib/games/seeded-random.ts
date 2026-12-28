@@ -16,7 +16,9 @@ export function mulberry32(seed: number): () => number {
  */
 export function dateToSeed(dateStr: string): number {
   const [y, m, d] = dateStr.split("-").map(Number);
-  const raw = y * 367 + m * 31 + d;
+  // The first rule gives 27-31 December the same number as 1-5 January, so from
+  // 2027 on days are simply counted. Earlier puzzles keep the rule they had.
+  const raw = dateStr < "2027-01-01" ? y * 367 + m * 31 + d : Date.UTC(y, m - 1, d) / 86_400_000;
   return Math.imul(raw, 2654435761) | 0;
 }
 
