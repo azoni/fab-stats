@@ -14,7 +14,9 @@ import {
   writeBatch,
   limit,
   deleteField,
+  arrayRemove,
   type Unsubscribe,
+  type WriteBatch,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { containsProfanity } from "./profanity-filter";
@@ -103,6 +105,17 @@ function leaveTeamProfileUpdates(
     updates.teamId = nextPrimary; // legacy mirror
   }
   return updates;
+}
+
+/** What changes in a player's profile when others take them off a team. A private
+ *  profile can't be read by others: without a primary team, the next one counts. */
+async function takeOffTeamUpdates(uid: string, teamId: string): Promise<Record<string, unknown>> {
+  try {
+    const snap = await getDoc(doc(db, "users", uid, "profile", "main"));
+    return leaveTeamProfileUpdates((snap.data() as UserProfile) || ({} as UserProfile), teamId);
+  } catch {
+    return { teamIds: arrayRemove(teamId), primaryTeamId: "", teamId: "" };
+  }
 }
 
 // ── CRUD ──
@@ -277,51 +290,32 @@ export async function disbandTeam(teamId: string, ownerUid: string): Promise<voi
   const team = teamSnap.data() as Team;
   if (team.ownerUid !== ownerUid) throw new Error("Only the team owner can disband.");
 
-  // Get all members to clear their team membership
-  const membersSnap = await getDocs(membersCollection(teamId));
-
-  // Batch delete in groups of 450 (leaving room for other writes). For each
-  // member we read their profile first so leaveTeamProfileUpdates can pick
-  // a fresh primary if the disbanded team was theirs.
-  const memberDocs = membersSnap.docs;
-  for (let i = 0; i < memberDocs.length; i += 450) {
-    const chunk = memberDocs.slice(i, i + 450);
-    const profileSnaps = await Promise.all(
-      chunk.map((m) => getDoc(doc(db, "users", m.id, "profile", "main"))),
-    );
+  // Everything that needs somebody who runs the team goes first, the owner and
+  // the team itself last
+  const [invites, members] = await Promise.all([
+    getDocs(query(teamInvitesCollection(), where("teamId", "==", teamId), where("status", "==", "pending"))),
+    getDocs(membersCollection(teamId)),
+  ]);
+  const others = members.docs.filter((m) => m.id !== ownerUid);
+  const profiles = await Promise.all(others.map((m) => takeOffTeamUpdates(m.id, teamId)));
+  const removals = [
+    ...invites.docs.map((d) => (batch: WriteBatch) => batch.delete(d.ref)),
+    ...others.map((m, i) => (batch: WriteBatch) =>
+      batch.delete(m.ref).update(doc(db, "users", m.id, "profile", "main"), profiles[i]),
+    ),
+  ];
+  for (let i = 0; i < removals.length; i += 200) {
     const batch = writeBatch(db);
-    chunk.forEach((memberDoc, idx) => {
-      batch.delete(memberDoc.ref);
-      const profile = (profileSnaps[idx].data() as UserProfile) || ({} as UserProfile);
-      batch.update(
-        doc(db, "users", memberDoc.id, "profile", "main"),
-        leaveTeamProfileUpdates(profile, teamId),
-      );
-    });
-    if (i === 0) {
-      batch.delete(doc(db, "teams", teamId));
-      batch.delete(doc(db, "teamnames", team.nameLower));
-    }
+    removals.slice(i, i + 200).forEach((remove) => remove(batch));
     await batch.commit();
   }
 
-  // If no members at all (shouldn't happen), still clean up
-  if (memberDocs.length === 0) {
-    const batch = writeBatch(db);
-    batch.delete(doc(db, "teams", teamId));
-    batch.delete(doc(db, "teamnames", team.nameLower));
-    await batch.commit();
-  }
-
-  // Clean up pending invites for this team
-  const invitesSnap = await getDocs(
-    query(teamInvitesCollection(), where("teamId", "==", teamId), where("status", "==", "pending")),
-  );
-  for (let i = 0; i < invitesSnap.docs.length; i += 500) {
-    const batch = writeBatch(db);
-    invitesSnap.docs.slice(i, i + 500).forEach((d) => batch.delete(d.ref));
-    await batch.commit();
-  }
+  const batch = writeBatch(db);
+  batch.delete(doc(membersCollection(teamId), ownerUid));
+  batch.update(doc(db, "users", ownerUid, "profile", "main"), await takeOffTeamUpdates(ownerUid, teamId));
+  batch.delete(doc(db, "teamnames", team.nameLower));
+  batch.delete(doc(db, "teams", teamId));
+  await batch.commit();
 }
 
 // ── Members ──
@@ -389,17 +383,13 @@ export async function kickMember(teamId: string, kickerUid: string, targetUid: s
   const target = targetSnap.data() as TeamMember;
   if (target.role === "owner") throw new Error("Cannot kick the team owner.");
 
-  const targetProfileSnap = await getDoc(doc(db, "users", targetUid, "profile", "main"));
-  const targetProfile = (targetProfileSnap.data() as UserProfile) || ({} as UserProfile);
+  const profileUpdates = await takeOffTeamUpdates(targetUid, teamId);
 
   const now = new Date().toISOString();
   const batch = writeBatch(db);
   batch.delete(doc(membersCollection(teamId), targetUid));
   batch.update(doc(db, "teams", teamId), { memberCount: increment(-1), updatedAt: now });
-  batch.update(
-    doc(db, "users", targetUid, "profile", "main"),
-    leaveTeamProfileUpdates(targetProfile, teamId),
-  );
+  batch.update(doc(db, "users", targetUid, "profile", "main"), profileUpdates);
   await batch.commit();
 }
 
@@ -525,18 +515,6 @@ export async function setPrimaryTeam(uid: string, teamId: string): Promise<void>
     primaryTeamId: teamId,
     teamId,
   });
-}
-
-/** Repair: ensure a user's profile reflects their team membership. */
-export async function repairMemberTeamId(teamId: string, targetUid: string): Promise<void> {
-  const memberSnap = await getDoc(doc(membersCollection(teamId), targetUid));
-  if (!memberSnap.exists()) throw new Error("User is not a member of this team.");
-  const profileSnap = await getDoc(doc(db, "users", targetUid, "profile", "main"));
-  const profile = (profileSnap.data() as UserProfile) || ({} as UserProfile);
-  await updateDoc(
-    doc(db, "users", targetUid, "profile", "main"),
-    joinTeamProfileUpdates(profile, teamId),
-  );
 }
 
 // ── Invites ──

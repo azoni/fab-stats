@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { computeEventStats, computeOverallStats, computePlayoffFinishes, computeBestFinish, getMatchVenue, getVenueOptions } from "@/lib/stats";
 import { updateLeaderboardEntry } from "@/lib/leaderboard";
 import { propagateHeroToOpponent } from "@/lib/match-linking";
-import { adjustHeroMatchupOnEdit, adjustOpponentHeroMatchupOnEdit } from "@/lib/hero-matchups";
+import { recountEditedMatches } from "@/lib/hero-matchups";
 import { deleteFeedEventsForEvent, setPlacementDecklistUrl } from "@/lib/feed";
 import { EventCard } from "@/components/events/EventCard";
 import type { EventStats } from "@/types";
@@ -60,13 +60,9 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
         updateLeaderboardEntry(profile, updated).catch(() => {});
       }
       if (user) {
-        const affectedMatches = matches.filter(
-          (m) => matchIds.includes(m.id) && m.opponentGemId
-        );
-        for (const match of affectedMatches) {
-          propagateHeroToOpponent(user.uid, match, hero).catch(() => {});
-          adjustHeroMatchupOnEdit(user.uid, match, match.heroPlayed, hero).catch(() => {});
-        }
+        const edited = matches.filter((m) => matchIds.includes(m.id));
+        for (const match of edited) propagateHeroToOpponent(user.uid, match, hero).catch(() => {});
+        recountEditedMatches(user.uid, edited, { heroPlayed: hero }).catch(() => {});
       }
     },
     [batchUpdateHero, profile, matches, user]
@@ -81,8 +77,11 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
         );
         updateLeaderboardEntry(profile, updated).catch(() => {});
       }
+      if (user) {
+        recountEditedMatches(user.uid, matches.filter((m) => matchIds.includes(m.id)), { format }).catch(() => {});
+      }
     },
-    [batchUpdateFormat, profile, matches]
+    [batchUpdateFormat, profile, matches, user]
   );
 
   const handleBatchUpdateDay2 = useCallback(
@@ -103,8 +102,13 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
         );
         updateLeaderboardEntry(profile, updated).catch(() => {});
       }
+      if (user) {
+        recountEditedMatches(user.uid, matches.filter((m) => matchIds.includes(m.id)), {
+          eventTypeOverride: eventTypeOverride || undefined,
+        }).catch(() => {});
+      }
     },
-    [batchUpdateEventType, profile, matches]
+    [batchUpdateEventType, profile, matches, user]
   );
 
   const handleSetDecklist = useCallback(
@@ -143,18 +147,10 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
         const updated = matches.map((m) => m.id === id ? { ...m, ...updates } : m);
         updateLeaderboardEntry(profile, updated).catch(() => {});
       }
-      if (updates.heroPlayed && user) {
-        const match = matches.find((m) => m.id === id);
-        if (match) {
-          propagateHeroToOpponent(user.uid, match, updates.heroPlayed).catch(() => {});
-          adjustHeroMatchupOnEdit(user.uid, match, match.heroPlayed, updates.heroPlayed).catch(() => {});
-        }
-      }
-      if (updates.opponentHero && user) {
-        const match = matches.find((m) => m.id === id);
-        if (match && match.opponentHero) {
-          adjustOpponentHeroMatchupOnEdit(user.uid, match, match.opponentHero, updates.opponentHero).catch(() => {});
-        }
+      const match = matches.find((m) => m.id === id);
+      if (user && match) {
+        if (updates.heroPlayed) propagateHeroToOpponent(user.uid, match, updates.heroPlayed).catch(() => {});
+        recountEditedMatches(user.uid, [match], updates).catch(() => {});
       }
     },
     [updateMatch, profile, matches, user]

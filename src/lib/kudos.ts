@@ -1,17 +1,16 @@
 import {
   doc,
   getDoc,
-  setDoc,
   deleteDoc,
+  setDoc,
   increment,
-  updateDoc,
-  addDoc,
   collection,
   getDocs,
   query,
-  where,
   orderBy,
   limit,
+  writeBatch,
+  type DocumentData,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 
@@ -137,6 +136,11 @@ function kudosDocId(recipientId: string, giverId: string, kudosType: string): st
   return `${recipientId}_${giverId}_${kudosType}`;
 }
 
+/** The note in the recipient's inbox. Only they can search it, so its id says which one it is. */
+function kudosNotificationRef(recipientId: string, giverId: string, kudosType: string) {
+  return doc(db, "users", recipientId, "notifications", `kudos_${giverId}_${kudosType}`);
+}
+
 /** Give a kudos to another player. Creates the individual doc and increments the counter. */
 export async function giveKudos(
   giverId: string,
@@ -161,42 +165,20 @@ export async function giveKudos(
   // Track daily usage
   incrementDaily();
 
-  // Create the individual kudos doc
-  await setDoc(kudosRef, {
+  // The kudos and both counters in one go: the rules let a counter move only with
+  // the kudos that `last` names
+  const batch = writeBatch(db);
+  batch.set(kudosRef, {
     giverId,
     recipientId,
     kudosType,
     giverDisplayName,
     createdAt: new Date().toISOString(),
   });
-
-  // Increment the counter
-  const countRef = doc(db, "kudosCounts", recipientId);
-  const countSnap = await getDoc(countRef);
-  if (countSnap.exists()) {
-    await updateDoc(countRef, {
-      [kudosType]: increment(1),
-      total: increment(1),
-    });
-  } else {
-    await setDoc(countRef, {
-      [kudosType]: 1,
-      total: 1,
-    });
-  }
-
-  // Increment the "given" counter for the giver
-  try {
-    const givenRef = doc(db, "kudosGivenCounts", giverId);
-    const givenSnap = await getDoc(givenRef);
-    if (givenSnap.exists()) {
-      await updateDoc(givenRef, { [kudosType]: increment(1), total: increment(1) });
-    } else {
-      await setDoc(givenRef, { [kudosType]: 1, total: 1 });
-    }
-  } catch {
-    // Non-critical — don't fail the whole kudos operation if given count fails
-  }
+  const oneMore = { [kudosType]: increment(1), total: increment(1), last: docId };
+  batch.set(doc(db, "kudosCounts", recipientId), oneMore, { merge: true });
+  batch.set(doc(db, "kudosGivenCounts", giverId), oneMore, { merge: true });
+  await batch.commit();
 
   // Set cooldown for non-props types
   if (kudosType !== "props") {
@@ -204,7 +186,7 @@ export async function giveKudos(
   }
 
   // Send notification to recipient
-  await addDoc(collection(db, "users", recipientId, "notifications"), {
+  await setDoc(kudosNotificationRef(recipientId, giverId, kudosType), {
     type: "kudos",
     kudosType,
     kudosGiverUid: giverId,
@@ -222,42 +204,31 @@ export async function revokeKudos(
 ): Promise<void> {
   const docId = kudosDocId(recipientId, giverId, kudosType);
   const kudosRef = doc(db, "kudos", docId);
+  const counters = [doc(db, "kudosCounts", recipientId), doc(db, "kudosGivenCounts", giverId)];
 
-  const existing = await getDoc(kudosRef);
+  const [existing, ...counts] = await Promise.all([kudosRef, ...counters].map((ref) => getDoc(ref)));
   if (!existing.exists()) return;
 
-  await deleteDoc(kudosRef);
+  const batch = writeBatch(db);
+  batch.delete(kudosRef);
+  for (const count of counts) {
+    if (count.exists()) {
+      batch.update(count.ref, { [kudosType]: increment(-1), total: increment(-1), last: docId });
+    }
+  }
+  await batch.commit();
 
   // Set cooldown for non-props types (prevents re-giving for a week)
   if (kudosType !== "props") {
     setCooldown(recipientId, kudosType);
   }
 
-  // Decrement the recipient counter
-  const countRef = doc(db, "kudosCounts", recipientId);
-  await updateDoc(countRef, {
-    [kudosType]: increment(-1),
-    total: increment(-1),
-  }).catch(() => {});
+  await deleteDoc(kudosNotificationRef(recipientId, giverId, kudosType)).catch(() => {});
+}
 
-  // Decrement the giver counter
-  const givenRef = doc(db, "kudosGivenCounts", giverId);
-  await updateDoc(givenRef, {
-    [kudosType]: increment(-1),
-    total: increment(-1),
-  }).catch(() => {});
-
-  // Delete the kudos notification from recipient's inbox
-  try {
-    const notifQ = query(
-      collection(db, "users", recipientId, "notifications"),
-      where("type", "==", "kudos"),
-      where("kudosGiverUid", "==", giverId),
-      where("kudosType", "==", kudosType),
-    );
-    const notifSnap = await getDocs(notifQ);
-    await Promise.all(notifSnap.docs.map((d) => deleteDoc(d.ref)));
-  } catch {}
+/** The numbers of a counter, without the id of the last kudos */
+function numbersOf(data: DocumentData): Record<string, number> {
+  return Object.fromEntries(Object.entries(data).filter(([, n]) => typeof n === "number"));
 }
 
 /** Load aggregated kudos counts for a player. */
@@ -267,7 +238,7 @@ export async function loadKudosCounts(
   const ref = doc(db, "kudosCounts", recipientId);
   const snap = await getDoc(ref);
   if (!snap.exists()) return {};
-  return snap.data() as Record<string, number>;
+  return numbersOf(snap.data());
 }
 
 /** Load which kudos types the current user has given to a recipient. */
@@ -291,7 +262,7 @@ export async function loadKudosGivenCounts(
   const ref = doc(db, "kudosGivenCounts", giverId);
   const snap = await getDoc(ref);
   if (!snap.exists()) return {};
-  return snap.data() as Record<string, number>;
+  return numbersOf(snap.data());
 }
 
 // ── Cache for bulk kudos fetches (leaderboard page) ──

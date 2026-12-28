@@ -15,7 +15,6 @@ export interface MatchRecord {
   winCondition?: "damage" | "fatigue" | "concession" | "time" | "other";
   goingFirst?: boolean;
   matchNotes?: string;
-  commentCount?: number;
   source?: "extension" | "bookmarklet" | "csv" | "paste" | "manual";
   extensionVersion?: string;
   gemEventId?: string;

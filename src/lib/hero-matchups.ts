@@ -1,7 +1,5 @@
 import {
   doc,
-  setDoc,
-  updateDoc,
   writeBatch,
   collection,
   query,
@@ -9,14 +7,18 @@ import {
   getDoc,
   getDocs,
   increment,
+  type FieldValue,
+  type WriteBatch,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { MatchResult, type MatchRecord, type HeroMatchupDoc } from "@/types";
-import { getHeroByName, resolveHeroName } from "@/lib/heroes";
-import { getEventType, isRatedMatch } from "@/lib/stats";
+import type { MatchRecord, HeroMatchupDoc } from "@/types";
+import { getHeroByName } from "@/lib/heroes";
 import {
   aggregateCommunityHeroMatchups,
+  tallyMatchups,
   type CommunityMatchupCell,
+  type CountTree,
+  type MatchupChange,
 } from "@/lib/hero-matchup-data";
 import { readShardRows } from "@/lib/community-shards";
 import {
@@ -40,554 +42,74 @@ function getHeroMatchupDocId(hero1: string, hero2: string, month: string): strin
   return `${sorted[0]}_${sorted[1]}_${month}`;
 }
 
-function getMonth(dateStr: string): string {
-  return dateStr.slice(0, 7); // "YYYY-MM"
-}
+// ── Write: imports, edits and deletions ──
 
-function getMatchEventType(match: MatchRecord): string {
-  return getEventType(match);
-}
-
-function addTally(group: { hero1Wins: number; hero2Wins: number; draws: number; total: number }, result: MatchResult, isHero1: boolean) {
-  if (result === MatchResult.Win) {
-    if (isHero1) group.hero1Wins++;
-    else group.hero2Wins++;
-  } else if (result === MatchResult.Loss) {
-    if (isHero1) group.hero2Wins++;
-    else group.hero1Wins++;
-  } else if (result === MatchResult.Draw) {
-    group.draws++;
-  }
-  group.total++;
-}
-
-// ── Write: Aggregate during import ──
-
-/**
- * Update community hero matchup counters for linked matches.
- * Counts all non-mirror matches from the importer's side.
- * Mirror matches (same hero) use userId dedup to prevent double-counting.
- */
-export async function updateCommunityHeroMatchups(
-  userId: string,
-  matches: MatchRecord[],
-): Promise<void> {
-  // Filter to non-bye matches with opponent hero set, resolve names to canonical form
-  const linked = matches
-    .filter(
-      (m) =>
-        m.opponentHero &&
-        m.opponentHero !== "Unknown" &&
-        m.result !== MatchResult.Bye,
-    )
-    .map((m) => ({
-      ...m,
-      heroPlayed: resolveHeroName(m.heroPlayed) || m.heroPlayed,
-      opponentHero: resolveHeroName(m.opponentHero!) || m.opponentHero!,
-    }))
-    .filter(
-      (m) => getHeroByName(m.heroPlayed) !== undefined && getHeroByName(m.opponentHero) !== undefined,
-    );
-
-  if (linked.length === 0) return;
-
-  // Group by (hero pair, month) — count from all sides
-  type TallyGroup = { hero1Wins: number; hero2Wins: number; draws: number; total: number };
-  const groups = new Map<
-    string,
-    { hero1: string; hero2: string; month: string; hero1Wins: number; hero2Wins: number; draws: number; total: number; byFormat: Map<string, TallyGroup>; byRated: Map<string, TallyGroup>; byEventType: Map<string, TallyGroup>; byFormatEventType: Map<string, Map<string, TallyGroup>> }
-  >();
-
-  for (const m of linked) {
-    const sorted = [m.heroPlayed, m.opponentHero].sort();
-    const isHero1 = m.heroPlayed === sorted[0];
-
-    // Mirror matches (same hero): only count if we have an opponentGemId
-    // and our userId is lexicographically smaller, to prevent double-counting.
-    if (m.heroPlayed === m.opponentHero) {
-      if (!m.opponentGemId || userId >= m.opponentGemId) continue;
-    }
-
-    const month = getMonth(m.date);
-    const key = `${sorted[0]}_${sorted[1]}_${month}`;
-
-    let group = groups.get(key);
-    if (!group) {
-      group = {
-        hero1: sorted[0],
-        hero2: sorted[1],
-        month,
-        hero1Wins: 0,
-        hero2Wins: 0,
-        draws: 0,
-        total: 0,
-        byFormat: new Map(),
-        byRated: new Map(),
-        byEventType: new Map(),
-        byFormatEventType: new Map(),
-      };
-      groups.set(key, group);
-    }
-
-    // Tally: attribute win/loss based on whether this user's hero is hero1 or hero2
-    if (m.result === MatchResult.Win) {
-      if (isHero1) group.hero1Wins++;
-      else group.hero2Wins++;
-    } else if (m.result === MatchResult.Loss) {
-      if (isHero1) group.hero2Wins++;
-      else group.hero1Wins++;
-    } else if (m.result === MatchResult.Draw) {
-      group.draws++;
-    }
-    group.total++;
-
-    // Format breakdown
-    const fmt = m.format || "Unknown";
-    let fmtGroup = group.byFormat.get(fmt);
-    if (!fmtGroup) {
-      fmtGroup = { hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0 };
-      group.byFormat.set(fmt, fmtGroup);
-    }
-    if (m.result === MatchResult.Win) {
-      if (isHero1) fmtGroup.hero1Wins++;
-      else fmtGroup.hero2Wins++;
-    } else if (m.result === MatchResult.Loss) {
-      if (isHero1) fmtGroup.hero2Wins++;
-      else fmtGroup.hero1Wins++;
-    } else if (m.result === MatchResult.Draw) fmtGroup.draws++;
-    fmtGroup.total++;
-
-    // Event type breakdown
-    const eventType = getMatchEventType(m);
-    let eventGroup = group.byEventType.get(eventType);
-    if (!eventGroup) {
-      eventGroup = { hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0 };
-      group.byEventType.set(eventType, eventGroup);
-    }
-    addTally(eventGroup, m.result, isHero1);
-
-    let formatEventMap = group.byFormatEventType.get(fmt);
-    if (!formatEventMap) {
-      formatEventMap = new Map();
-      group.byFormatEventType.set(fmt, formatEventMap);
-    }
-    let formatEventGroup = formatEventMap.get(eventType);
-    if (!formatEventGroup) {
-      formatEventGroup = { hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0 };
-      formatEventMap.set(eventType, formatEventGroup);
-    }
-    addTally(formatEventGroup, m.result, isHero1);
-
-    // Rated breakdown
-    const ratedKey = isRatedMatch(m) ? "rated" : "unrated";
-    let ratedGroup = group.byRated.get(ratedKey);
-    if (!ratedGroup) {
-      ratedGroup = { hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0 };
-      group.byRated.set(ratedKey, ratedGroup);
-    }
-    if (m.result === MatchResult.Win) {
-      if (isHero1) ratedGroup.hero1Wins++;
-      else ratedGroup.hero2Wins++;
-    } else if (m.result === MatchResult.Loss) {
-      if (isHero1) ratedGroup.hero2Wins++;
-      else ratedGroup.hero1Wins++;
-    } else if (m.result === MatchResult.Draw) ratedGroup.draws++;
-    ratedGroup.total++;
-  }
-
-  if (groups.size === 0) return;
-
-  // Phase 1: Batch set main fields (set + merge creates docs if needed)
-  const setBatch = writeBatch(db);
-  const formatUpdates: { ref: ReturnType<typeof doc>; data: Record<string, unknown> }[] = [];
-  let count = 0;
-
-  for (const [, g] of groups) {
-    const docId = getHeroMatchupDocId(g.hero1, g.hero2, g.month);
-    const ref = doc(db, "heroMatchups", docId);
-
-    setBatch.set(ref, {
-      hero1: g.hero1,
-      hero2: g.hero2,
-      month: g.month,
-      hero1Wins: increment(g.hero1Wins),
-      hero2Wins: increment(g.hero2Wins),
-      draws: increment(g.draws),
-      total: increment(g.total),
-      updatedAt: new Date().toISOString(),
-    }, { merge: true });
-
-    // Collect byFormat + byRated data for phase 2 (updateDoc handles dot-notation as field paths)
-    const nestedData: Record<string, unknown> = {};
-    for (const [fmt, fData] of g.byFormat) {
-      const prefix = `byFormat.${fmt}`;
-      nestedData[`${prefix}.hero1Wins`] = increment(fData.hero1Wins);
-      nestedData[`${prefix}.hero2Wins`] = increment(fData.hero2Wins);
-      nestedData[`${prefix}.draws`] = increment(fData.draws);
-      nestedData[`${prefix}.total`] = increment(fData.total);
-    }
-    for (const [rKey, rData] of g.byRated) {
-      const prefix = `byRated.${rKey}`;
-      nestedData[`${prefix}.hero1Wins`] = increment(rData.hero1Wins);
-      nestedData[`${prefix}.hero2Wins`] = increment(rData.hero2Wins);
-      nestedData[`${prefix}.draws`] = increment(rData.draws);
-      nestedData[`${prefix}.total`] = increment(rData.total);
-    }
-    for (const [eventType, eData] of g.byEventType) {
-      const prefix = `byEventType.${eventType}`;
-      nestedData[`${prefix}.hero1Wins`] = increment(eData.hero1Wins);
-      nestedData[`${prefix}.hero2Wins`] = increment(eData.hero2Wins);
-      nestedData[`${prefix}.draws`] = increment(eData.draws);
-      nestedData[`${prefix}.total`] = increment(eData.total);
-    }
-    for (const [fmt, eventMap] of g.byFormatEventType) {
-      for (const [eventType, feData] of eventMap) {
-        const prefix = `byFormatEventType.${fmt}.${eventType}`;
-        nestedData[`${prefix}.hero1Wins`] = increment(feData.hero1Wins);
-        nestedData[`${prefix}.hero2Wins`] = increment(feData.hero2Wins);
-        nestedData[`${prefix}.draws`] = increment(feData.draws);
-        nestedData[`${prefix}.total`] = increment(feData.total);
-      }
-    }
-    if (Object.keys(nestedData).length > 0) {
-      formatUpdates.push({ ref, data: nestedData });
-    }
-
-    count++;
-    if (count >= 400) break; // Firestore batch limit safety
-  }
-
-  if (count > 0) {
-    await setBatch.commit();
-  }
-
-  // Phase 2: Update byFormat fields (update interprets dot-notation as nested field paths)
-  if (formatUpdates.length > 0) {
-    const updateBatch = writeBatch(db);
-    for (const { ref, data } of formatUpdates) {
-      updateBatch.update(ref, data);
-    }
-    await updateBatch.commit();
-  }
-}
-
-// ── Decrement: When matches are deleted ──
-
-/**
- * Decrement community hero matchup counters for deleted matches.
- * Mirrors the logic of updateCommunityHeroMatchups but with negative increments.
- */
-export async function decrementCommunityHeroMatchups(
-  userId: string,
-  matches: MatchRecord[],
-): Promise<void> {
-  const linked = matches.filter(
-    (m) =>
-      m.opponentHero &&
-      m.opponentHero !== "Unknown" &&
-      m.result !== MatchResult.Bye,
+/** For a merging set(): the same tree with increments, which creates the doc if needed */
+function asIncrements(counts: CountTree): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(counts).map(([key, n]) => [key, typeof n === "number" ? increment(n) : asIncrements(n)]),
   );
-
-  if (linked.length === 0) return;
-
-  // Group by (hero pair, month) — same grouping logic as update
-  const groups = new Map<
-    string,
-    { hero1: string; hero2: string; month: string; hero1Wins: number; hero2Wins: number; draws: number; total: number; byFormat: Map<string, { hero1Wins: number; hero2Wins: number; draws: number; total: number }>; byEventType: Map<string, { hero1Wins: number; hero2Wins: number; draws: number; total: number }>; byFormatEventType: Map<string, Map<string, { hero1Wins: number; hero2Wins: number; draws: number; total: number }>> }
-  >();
-
-  for (const m of linked) {
-    const sorted = [m.heroPlayed, m.opponentHero].sort();
-    const isHero1 = m.heroPlayed === sorted[0];
-
-    if (m.heroPlayed === m.opponentHero) {
-      if (!m.opponentGemId || userId >= m.opponentGemId) continue;
-    }
-
-    const month = getMonth(m.date);
-    const key = `${sorted[0]}_${sorted[1]}_${month}`;
-
-    let group = groups.get(key);
-    if (!group) {
-      group = { hero1: sorted[0], hero2: sorted[1], month, hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0, byFormat: new Map(), byEventType: new Map(), byFormatEventType: new Map() };
-      groups.set(key, group);
-    }
-
-    if (m.result === MatchResult.Win) {
-      if (isHero1) group.hero1Wins++;
-      else group.hero2Wins++;
-    } else if (m.result === MatchResult.Loss) {
-      if (isHero1) group.hero2Wins++;
-      else group.hero1Wins++;
-    } else if (m.result === MatchResult.Draw) {
-      group.draws++;
-    }
-    group.total++;
-
-    const fmt = m.format || "Unknown";
-    let fmtGroup = group.byFormat.get(fmt);
-    if (!fmtGroup) {
-      fmtGroup = { hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0 };
-      group.byFormat.set(fmt, fmtGroup);
-    }
-    if (m.result === MatchResult.Win) {
-      if (isHero1) fmtGroup.hero1Wins++;
-      else fmtGroup.hero2Wins++;
-    } else if (m.result === MatchResult.Loss) {
-      if (isHero1) fmtGroup.hero2Wins++;
-      else fmtGroup.hero1Wins++;
-    } else if (m.result === MatchResult.Draw) fmtGroup.draws++;
-    fmtGroup.total++;
-
-    const eventType = getMatchEventType(m);
-    let eventGroup = group.byEventType.get(eventType);
-    if (!eventGroup) {
-      eventGroup = { hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0 };
-      group.byEventType.set(eventType, eventGroup);
-    }
-    addTally(eventGroup, m.result, isHero1);
-
-    let formatEventMap = group.byFormatEventType.get(fmt);
-    if (!formatEventMap) {
-      formatEventMap = new Map();
-      group.byFormatEventType.set(fmt, formatEventMap);
-    }
-    let formatEventGroup = formatEventMap.get(eventType);
-    if (!formatEventGroup) {
-      formatEventGroup = { hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0 };
-      formatEventMap.set(eventType, formatEventGroup);
-    }
-    addTally(formatEventGroup, m.result, isHero1);
-  }
-
-  if (groups.size === 0) return;
-
-  // Batch decrement (negative increments)
-  const batch = writeBatch(db);
-  let count = 0;
-
-  for (const [, g] of groups) {
-    const docId = getHeroMatchupDocId(g.hero1, g.hero2, g.month);
-    const ref = doc(db, "heroMatchups", docId);
-
-    const data: Record<string, unknown> = {
-      hero1Wins: increment(-g.hero1Wins),
-      hero2Wins: increment(-g.hero2Wins),
-      draws: increment(-g.draws),
-      total: increment(-g.total),
-      updatedAt: new Date().toISOString(),
-    };
-
-    for (const [fmt, fData] of g.byFormat) {
-      const prefix = `byFormat.${fmt}`;
-      data[`${prefix}.hero1Wins`] = increment(-fData.hero1Wins);
-      data[`${prefix}.hero2Wins`] = increment(-fData.hero2Wins);
-      data[`${prefix}.draws`] = increment(-fData.draws);
-      data[`${prefix}.total`] = increment(-fData.total);
-    }
-    for (const [eventType, eData] of g.byEventType) {
-      const prefix = `byEventType.${eventType}`;
-      data[`${prefix}.hero1Wins`] = increment(-eData.hero1Wins);
-      data[`${prefix}.hero2Wins`] = increment(-eData.hero2Wins);
-      data[`${prefix}.draws`] = increment(-eData.draws);
-      data[`${prefix}.total`] = increment(-eData.total);
-    }
-    for (const [fmt, eventMap] of g.byFormatEventType) {
-      for (const [eventType, feData] of eventMap) {
-        const prefix = `byFormatEventType.${fmt}.${eventType}`;
-        data[`${prefix}.hero1Wins`] = increment(-feData.hero1Wins);
-        data[`${prefix}.hero2Wins`] = increment(-feData.hero2Wins);
-        data[`${prefix}.draws`] = increment(-feData.draws);
-        data[`${prefix}.total`] = increment(-feData.total);
-      }
-    }
-
-    batch.update(ref, data);
-    count++;
-    if (count >= 400) break;
-  }
-
-  if (count > 0) {
-    await batch.commit().catch(() => {});
-  }
-
-  invalidateMatchupCaches();
 }
 
-// ── Adjust: Hero edit on a single match ──
+/** For update(), which only touches a doc that exists: field paths with increments */
+function asFieldPaths(counts: CountTree, prefix = ""): Record<string, FieldValue> {
+  return Object.assign(
+    {},
+    ...Object.entries(counts).map(([key, n]) =>
+      typeof n === "number" ? { [prefix + key]: increment(n) } : asFieldPaths(n, `${prefix}${key}.`),
+    ),
+  );
+}
 
-/**
- * When a user edits their heroPlayed, adjust the community hero matchup
- * counters: decrement the old pairing and increment the new one.
- */
-export async function adjustHeroMatchupOnEdit(
+function addToBatch(batch: WriteBatch, { hero1, hero2, month, counts }: MatchupChange): WriteBatch {
+  const ref = doc(db, "heroMatchups", getHeroMatchupDocId(hero1, hero2, month));
+  const updatedAt = new Date().toISOString();
+  return counts.total > 0
+    ? batch.set(ref, { hero1, hero2, month, ...asIncrements(counts), updatedAt }, { merge: true })
+    : batch.update(ref, { ...asFieldPaths(counts), updatedAt });
+}
+
+/** Bring the community counters in line: these matches are new, those are gone. */
+async function countMatchups(
   userId: string,
-  match: MatchRecord,
-  oldHero: string,
-  newHero: string,
+  added: readonly MatchRecord[],
+  removed: readonly MatchRecord[] = [],
 ): Promise<void> {
-  if (!match.opponentHero || match.opponentHero === "Unknown") return;
-  if (match.result === MatchResult.Bye) return;
-  if (oldHero === newHero) return;
-
-  const opponentHero = match.opponentHero!;
-  const month = getMonth(match.date);
-  const fmt = match.format || "Unknown";
-  const eventType = getMatchEventType(match);
-
-  // Skip mirror match adjustments when no opponentGemId or userId is not the counting side
-  const oldIsMirror = oldHero === opponentHero;
-  const newIsMirror = newHero === opponentHero;
-  const shouldCountOld = oldIsMirror ? (!!match.opponentGemId && userId < match.opponentGemId) : true;
-  const shouldCountNew = newIsMirror ? (!!match.opponentGemId && userId < match.opponentGemId) : true;
-
-  // Decrement old pairing
-  if (shouldCountOld) {
-    const oldSorted = [oldHero, opponentHero].sort();
-    const oldIsHero1 = oldHero === oldSorted[0];
-    const ref = doc(db, "heroMatchups", getHeroMatchupDocId(oldHero, opponentHero, month));
-    const [h1Win, h2Win, draw] = resultDeltas(match.result, -1, oldIsHero1);
-    await updateDoc(ref, {
-      hero1Wins: increment(h1Win), hero2Wins: increment(h2Win),
-      draws: increment(draw), total: increment(-1),
-      updatedAt: new Date().toISOString(),
-      [`byFormat.${fmt}.hero1Wins`]: increment(h1Win),
-      [`byFormat.${fmt}.hero2Wins`]: increment(h2Win),
-      [`byFormat.${fmt}.draws`]: increment(draw),
-      [`byFormat.${fmt}.total`]: increment(-1),
-      [`byEventType.${eventType}.hero1Wins`]: increment(h1Win),
-      [`byEventType.${eventType}.hero2Wins`]: increment(h2Win),
-      [`byEventType.${eventType}.draws`]: increment(draw),
-      [`byEventType.${eventType}.total`]: increment(-1),
-      [`byFormatEventType.${fmt}.${eventType}.hero1Wins`]: increment(h1Win),
-      [`byFormatEventType.${fmt}.${eventType}.hero2Wins`]: increment(h2Win),
-      [`byFormatEventType.${fmt}.${eventType}.draws`]: increment(draw),
-      [`byFormatEventType.${fmt}.${eventType}.total`]: increment(-1),
-    }).catch(() => {}); // doc might not exist if data was never aggregated
+  const changes = tallyMatchups(userId, added, removed);
+  for (let i = 0; i < changes.length; i += 400) {
+    const group = changes.slice(i, i + 400);
+    const batch = writeBatch(db);
+    for (const change of group) addToBatch(batch, change);
+    await batch.commit().catch((err) => {
+      if (group.every((change) => change.counts.total > 0)) throw err;
+      // A pair that was never counted has no doc and fails the whole batch: one at a time, then
+      return Promise.allSettled(group.map((change) => addToBatch(writeBatch(db), change).commit()));
+    });
   }
-
-  // Increment new pairing
-  if (shouldCountNew) {
-    const newSorted = [newHero, opponentHero].sort();
-    const newIsHero1 = newHero === newSorted[0];
-    const ref = doc(db, "heroMatchups", getHeroMatchupDocId(newHero, opponentHero, month));
-    const [h1Win, h2Win, draw] = resultDeltas(match.result, 1, newIsHero1);
-    await setDoc(ref, {
-      hero1: newSorted[0], hero2: newSorted[1], month,
-      hero1Wins: increment(h1Win), hero2Wins: increment(h2Win),
-      draws: increment(draw), total: increment(1),
-      updatedAt: new Date().toISOString(),
-    }, { merge: true });
-    await updateDoc(ref, {
-      [`byFormat.${fmt}.hero1Wins`]: increment(h1Win),
-      [`byFormat.${fmt}.hero2Wins`]: increment(h2Win),
-      [`byFormat.${fmt}.draws`]: increment(draw),
-      [`byFormat.${fmt}.total`]: increment(1),
-      [`byEventType.${eventType}.hero1Wins`]: increment(h1Win),
-      [`byEventType.${eventType}.hero2Wins`]: increment(h2Win),
-      [`byEventType.${eventType}.draws`]: increment(draw),
-      [`byEventType.${eventType}.total`]: increment(1),
-      [`byFormatEventType.${fmt}.${eventType}.hero1Wins`]: increment(h1Win),
-      [`byFormatEventType.${fmt}.${eventType}.hero2Wins`]: increment(h2Win),
-      [`byFormatEventType.${fmt}.${eventType}.draws`]: increment(draw),
-      [`byFormatEventType.${fmt}.${eventType}.total`]: increment(1),
-    }).catch(() => {});
-  }
-
-  // Invalidate cache so next read picks up the change
-  invalidateMatchupCaches();
+  if (changes.length > 0) invalidateMatchupCaches();
 }
 
-/**
- * When a user edits opponentHero on a match, adjust the community hero matchup
- * counters: decrement the old pairing and increment the new one.
- */
-export async function adjustOpponentHeroMatchupOnEdit(
+/** Count new matches. The counters only add up: never pass matches that were counted before. */
+export function updateCommunityHeroMatchups(userId: string, matches: MatchRecord[]): Promise<void> {
+  return countMatchups(userId, matches);
+}
+
+/** Take deleted matches out again. */
+export function decrementCommunityHeroMatchups(userId: string, matches: MatchRecord[]): Promise<void> {
+  return countMatchups(userId, [], matches);
+}
+
+/** After an edit: `matches` as they were, `updates` as the player changed them. */
+export function recountEditedMatches(
   userId: string,
-  match: MatchRecord,
-  oldOpponentHero: string,
-  newOpponentHero: string,
+  matches: MatchRecord[],
+  updates: Partial<MatchRecord>,
 ): Promise<void> {
-  if (!match.heroPlayed || match.heroPlayed === "Unknown") return;
-  if (match.result === MatchResult.Bye) return;
-  if (oldOpponentHero === newOpponentHero) return;
-
-  const heroPlayed = match.heroPlayed;
-  const month = getMonth(match.date);
-  const fmt = match.format || "Unknown";
-  const eventType = getMatchEventType(match);
-
-  // Decrement old pairing (only if old opponent was a real hero)
-  if (oldOpponentHero && oldOpponentHero !== "Unknown") {
-    const oldIsMirror = heroPlayed === oldOpponentHero;
-    const shouldCountOld = oldIsMirror ? (!!match.opponentGemId && userId < match.opponentGemId) : true;
-    if (shouldCountOld) {
-      const oldSorted = [heroPlayed, oldOpponentHero].sort();
-      const oldIsHero1 = heroPlayed === oldSorted[0];
-      const ref = doc(db, "heroMatchups", getHeroMatchupDocId(heroPlayed, oldOpponentHero, month));
-      const [h1Win, h2Win, draw] = resultDeltas(match.result, -1, oldIsHero1);
-      await updateDoc(ref, {
-        hero1Wins: increment(h1Win), hero2Wins: increment(h2Win),
-        draws: increment(draw), total: increment(-1),
-        updatedAt: new Date().toISOString(),
-        [`byFormat.${fmt}.hero1Wins`]: increment(h1Win),
-        [`byFormat.${fmt}.hero2Wins`]: increment(h2Win),
-        [`byFormat.${fmt}.draws`]: increment(draw),
-        [`byFormat.${fmt}.total`]: increment(-1),
-        [`byEventType.${eventType}.hero1Wins`]: increment(h1Win),
-        [`byEventType.${eventType}.hero2Wins`]: increment(h2Win),
-        [`byEventType.${eventType}.draws`]: increment(draw),
-        [`byEventType.${eventType}.total`]: increment(-1),
-        [`byFormatEventType.${fmt}.${eventType}.hero1Wins`]: increment(h1Win),
-        [`byFormatEventType.${fmt}.${eventType}.hero2Wins`]: increment(h2Win),
-        [`byFormatEventType.${fmt}.${eventType}.draws`]: increment(draw),
-        [`byFormatEventType.${fmt}.${eventType}.total`]: increment(-1),
-      }).catch(() => {});
-    }
-  }
-
-  // Increment new pairing (only if new opponent is a real hero)
-  if (newOpponentHero && newOpponentHero !== "Unknown") {
-    const newIsMirror = heroPlayed === newOpponentHero;
-    const shouldCountNew = newIsMirror ? (!!match.opponentGemId && userId < match.opponentGemId) : true;
-    if (shouldCountNew) {
-      const newSorted = [heroPlayed, newOpponentHero].sort();
-      const newIsHero1 = heroPlayed === newSorted[0];
-      const ref = doc(db, "heroMatchups", getHeroMatchupDocId(heroPlayed, newOpponentHero, month));
-      const [h1Win, h2Win, draw] = resultDeltas(match.result, 1, newIsHero1);
-      await setDoc(ref, {
-        hero1: newSorted[0], hero2: newSorted[1], month,
-        hero1Wins: increment(h1Win), hero2Wins: increment(h2Win),
-        draws: increment(draw), total: increment(1),
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
-      await updateDoc(ref, {
-        [`byFormat.${fmt}.hero1Wins`]: increment(h1Win),
-        [`byFormat.${fmt}.hero2Wins`]: increment(h2Win),
-        [`byFormat.${fmt}.draws`]: increment(draw),
-        [`byFormat.${fmt}.total`]: increment(1),
-        [`byEventType.${eventType}.hero1Wins`]: increment(h1Win),
-        [`byEventType.${eventType}.hero2Wins`]: increment(h2Win),
-        [`byEventType.${eventType}.draws`]: increment(draw),
-        [`byEventType.${eventType}.total`]: increment(1),
-        [`byFormatEventType.${fmt}.${eventType}.hero1Wins`]: increment(h1Win),
-        [`byFormatEventType.${fmt}.${eventType}.hero2Wins`]: increment(h2Win),
-        [`byFormatEventType.${fmt}.${eventType}.draws`]: increment(draw),
-        [`byFormatEventType.${fmt}.${eventType}.total`]: increment(1),
-      }).catch(() => {});
-    }
-  }
-
-  invalidateMatchupCaches();
-}
-
-/** Map a match result to [hero1WinsDelta, hero2WinsDelta, drawsDelta].
- *  isHero1 = whether the current user's hero is hero1 (alphabetically first) in the doc. */
-function resultDeltas(result: string, sign: 1 | -1, isHero1: boolean): [number, number, number] {
-  if (result === MatchResult.Win) return isHero1 ? [sign, 0, 0] : [0, sign, 0];
-  if (result === MatchResult.Loss) return isHero1 ? [0, sign, 0] : [sign, 0, 0];
-  if (result === MatchResult.Draw) return [0, 0, sign];
-  return [0, 0, 0];
+  return countMatchups(
+    userId,
+    matches.map((m) => ({ ...m, ...updates })),
+    matches,
+  );
 }
 
 // ── Read: Fetch community matchup data ──
@@ -672,7 +194,9 @@ async function fetchMatchupDocs(months: string[]): Promise<HeroMatchupDoc[]> {
 
   const p = (async () => {
     try {
-      const docs = (await readMatchupSnapshot(months).catch(() => null)) ?? (await queryMatchupDocs(months));
+      const stored = (await readMatchupSnapshot(months).catch(() => null)) ?? (await queryMatchupDocs(months));
+      // Browsers write these counters: only show heroes that exist
+      const docs = stored.filter((d) => getHeroByName(d.hero1) && getHeroByName(d.hero2));
       if (rawDocCache.size >= RAW_CACHE_SLOTS) {
         // Evict the oldest slot (Map iteration is insertion-ordered).
         const oldest = rawDocCache.keys().next().value;

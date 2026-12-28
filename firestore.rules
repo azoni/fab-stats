@@ -61,6 +61,103 @@ service cloud.firestore {
         && get(friendshipPath(request.auth.uid, userId)).data.participants.hasAll([request.auth.uid, userId]);
     }
 
+    // Teams and groups work the same way: {club}/{id}/members/{uid}, with the
+    // roles owner, admin and member. The owner and admins run it.
+    function clubMember(club, clubId, uid) {
+      return /databases/$(database)/documents/$(club)/$(clubId)/members/$(uid);
+    }
+    function runsClub(club, clubId) {
+      return request.auth != null
+        && get(clubMember(club, clubId, request.auth.uid)).data.role in ["owner", "admin"];
+    }
+    function ownsClub(club, clubId) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/$(club)/$(clubId)).data.ownerUid == request.auth.uid;
+    }
+    // An invite's id is {clubId}_{targetUid}. It lets its target in until answered.
+    function isInvitedTo(invites, clubId) {
+      let invite = get(/databases/$(database)/documents/$(invites)/$(clubId + '_' + request.auth.uid)).data;
+      return invite.targetUid == request.auth.uid && invite.status == "pending";
+    }
+    function sendsInvite(club, clubId, inviteId) {
+      return request.resource.data.inviterUid == request.auth.uid
+        && request.resource.data.status == "pending"
+        && inviteId == clubId + '_' + request.resource.data.targetUid
+        && runsClub(club, clubId);
+    }
+    function answersInvite() {
+      return request.auth != null
+        && resource.data.targetUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ["accepted", "declined"];
+    }
+    // Joining and leaving count yourself in or out, in the same batch
+    function countsYourself(club, clubId) {
+      let me = clubMember(club, clubId, request.auth.uid);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+        && request.resource.data.memberCount
+          == resource.data.memberCount + (existsAfter(me) ? 1 : 0) - (exists(me) ? 1 : 0);
+    }
+
+    // A profile's teams. Profiles from before 2026 have one teamId and no list.
+    function teamsOf(data) {
+      return data.get('teamIds', []).size() > 0 ? data.teamIds
+        : data.get('teamId', '') != '' ? [data.teamId] : [];
+    }
+    function onlyTeamFields() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamId', 'teamIds', 'primaryTeamId']);
+    }
+    function takesOffTheirTeam() {
+      let left = request.resource.data.get('teamIds', []);
+      let gone = teamsOf(resource.data).removeAll(left);
+      return onlyTeamFields()
+        && gone.size() == 1
+        && teamsOf(resource.data).hasAll(left)
+        && runsClub('teams', gone[0]);
+    }
+
+    // One kudos more or less, in the same batch as the kudos itself, which `last` names
+    function countsOneKudos(role, uid) {
+      let now = request.resource.data;
+      let before = resource == null ? {'total': 0} : resource.data;
+      let path = /databases/$(database)/documents/kudos/$(now.last);
+      let step = (existsAfter(path) ? 1 : 0) - (exists(path) ? 1 : 0);
+      let kudos = step > 0 ? getAfter(path).data : get(path).data;
+      return step != 0
+        && kudos.giverId == request.auth.uid
+        && kudos[role] == uid
+        && now.total == before.get('total', 0) + step
+        && now[kudos.kudosType] == before.get(kudos.kudosType, 0) + step
+        && now.diff(before).affectedKeys().hasOnly(['last', 'total', kudos.kudosType]);
+    }
+
+    // One player's matches of one month and hero pair: never more than 200
+    function smallStep(after, before) {
+      return after is number && after - before <= 200 && before - after <= 200;
+    }
+    function fewParts(data, name) {
+      return data.get(name, {}).size() <= 40;
+    }
+    function movesMatchupTotals(docId) {
+      let now = request.resource.data;
+      let before = resource == null ? {'total': 0} : resource.data;
+      let one = now.hero1.replace('/', '___');
+      let two = now.hero2.replace('/', '___');
+      return now.keys().hasOnly(['hero1', 'hero2', 'month', 'hero1Wins', 'hero2Wins', 'draws', 'total',
+          'byFormat', 'byRated', 'byEventType', 'byFormatEventType', 'updatedAt'])
+        && docId in [one + '_' + two + '_' + now.month, two + '_' + one + '_' + now.month]
+        && (resource == null || !now.diff(before).affectedKeys().hasAny(['hero1', 'hero2', 'month']))
+        && fewParts(now, 'byFormat') && fewParts(now, 'byRated')
+        && fewParts(now, 'byEventType') && fewParts(now, 'byFormatEventType')
+        && smallStep(now.get('hero1Wins', 0), before.get('hero1Wins', 0))
+        && smallStep(now.get('hero2Wins', 0), before.get('hero2Wins', 0))
+        && smallStep(now.get('draws', 0), before.get('draws', 0))
+        && now.get('total', 0) - before.get('total', 0)
+          == now.get('hero1Wins', 0) - before.get('hero1Wins', 0)
+          + now.get('hero2Wins', 0) - before.get('hero2Wins', 0)
+          + now.get('draws', 0) - before.get('draws', 0);
+    }
+
     // Profile background catalog validation guards
     function validBackgroundKind(kind) {
       return kind in ["key-art", "playmat", "hero-art"];
@@ -171,12 +268,11 @@ service cloud.firestore {
     match /users/{userId}/profile/{docId} {
       // Owner can read/write their own profile
       allow read, write: if request.auth != null && request.auth.uid == userId;
-      // Any authenticated user can update only the team membership fields
-      // (for kick, disband, join, leave, force-add). teamIds is the canonical
-      // multi-team list; primaryTeamId is the active default; teamId is kept
-      // as a legacy mirror of primaryTeamId for one release.
-      allow update: if request.auth != null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamId', 'teamIds', 'primaryTeamId']);
+      // Team fields: whoever runs a team takes a player off it (kick, disband),
+      // site admins add one. teamIds is the list, primaryTeamId the default,
+      // teamId its mirror from the time of one team per player.
+      allow update: if request.auth != null && takesOffTheirTeam();
+      allow update: if isAdmin() && onlyTeamFields();
       // Public profiles, one at a time. Not as a list: there, get() with a default
       // answers with the default, and hideFromGuests would hide nobody.
       allow get: if isPublicProfileData(resource.data)
@@ -225,33 +321,12 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
       // Admin can read all matches (for aggregate stats)
       allow read: if isAdmin();
-      // Any authenticated user can update ONLY commentCount (and must be a valid increment)
+      // Match linking: the opponent of this match can say which hero they played
       allow update: if request.auth != null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentCount'])
-        && request.resource.data.commentCount is int
-        && request.resource.data.commentCount >= 0;
-      // Cross-player match linking: any authenticated user can set opponentHero
-      allow update: if request.auth != null
+        && get(/databases/$(database)/documents/gemIds/$(resource.data.opponentGemId)).data.userId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['opponentHero'])
         && request.resource.data.opponentHero is string
         && request.resource.data.opponentHero.size() <= 100;
-
-      // ── Comments on matches ──
-      match /comments/{commentId} {
-        allow read: if request.auth != null && (
-          request.auth.uid == userId ||
-          isPublicProfileData(get(/databases/$(database)/documents/users/$(userId)/profile/main).data)
-        );
-        allow create: if request.auth != null
-          && request.resource.data.authorUid == request.auth.uid
-          && maxLen(request.resource.data.text, 1000);
-        allow update: if request.auth != null
-          && resource.data.authorUid == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-          && maxLen(request.resource.data.text, 1000);
-        allow delete: if request.auth != null
-          && (resource.data.authorUid == request.auth.uid || request.auth.uid == userId);
-      }
     }
 
     // ── Soft-deleted matches (recycle bin / restore) ──
@@ -333,7 +408,9 @@ service cloud.firestore {
     // ── Group memberships (tracks which groups a user belongs to) ──
     match /users/{userId}/groups/{groupId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+      // Kick and disband
+      allow delete: if runsClub('groups', groupId);
     }
 
     // ── Daily-game activity (played-dates map for streaks + calendar) ──
@@ -434,37 +511,8 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow read: if request.auth != null && resource.data.authorUid == request.auth.uid;
 
-      allow create: if request.auth != null
-        && request.resource.data.authorUid == request.auth.uid
-        && request.resource.data.status in ["draft", "published", "archived"]
-        && maxLen(request.resource.data.title, 180)
-        && maxLen(request.resource.data.slug, 180)
-        && maxLen(request.resource.data.excerpt, 600)
-        && maxLen(request.resource.data.searchText, 8000)
-        && request.resource.data.contentBlocks is list
-        && request.resource.data.heroTags is list
-        && request.resource.data.tags is list
-        && request.resource.data.viewCount is int
-        && request.resource.data.commentCount is int
-        && (!("reactionCounts" in request.resource.data) || validArticleReactionCounts(request.resource.data.reactionCounts));
-
-      allow update: if request.auth != null
-        && resource.data.authorUid == request.auth.uid
-        && request.resource.data.authorUid == request.auth.uid
-        && request.resource.data.status in ["draft", "published", "archived"]
-        && maxLen(request.resource.data.title, 180)
-        && maxLen(request.resource.data.slug, 180)
-        && maxLen(request.resource.data.excerpt, 600)
-        && maxLen(request.resource.data.searchText, 8000)
-        && request.resource.data.contentBlocks is list
-        && request.resource.data.heroTags is list
-        && request.resource.data.tags is list
-        && request.resource.data.viewCount is int
-        && request.resource.data.commentCount is int
-        && (!("reactionCounts" in request.resource.data) || validArticleReactionCounts(request.resource.data.reactionCounts));
-
-      allow delete: if request.auth != null && resource.data.authorUid == request.auth.uid;
-      allow update, delete: if isAdmin();
+      // Written by admins and by the server
+      allow create, update, delete: if isAdmin();
 
       allow update: if request.auth != null
         && articleIsPublished(articleId)
@@ -698,7 +746,7 @@ service cloud.firestore {
 
     // ── Analytics (page views, creator clicks) ──
     match /analytics/{docId} {
-      allow write: if request.auth != null;
+      allow create, update: if request.auth != null;
       // Only admins can read analytics data
       allow read: if isAdmin();
     }
@@ -781,18 +829,20 @@ service cloud.firestore {
     match /h2h/{pairId} {
       // The two players themselves: the Versus page always compares with yourself
       allow get: if request.auth != null && request.auth.uid in pairId.split('_');
-      // Only participants can write their own H2H records
-      allow write: if request.auth != null
-        && (request.resource.data.p1 == request.auth.uid
-            || request.resource.data.p2 == request.auth.uid);
+      // ... and only they write it
+      allow create, update: if request.auth != null
+        && request.auth.uid in pairId.split('_')
+        && pairId == request.resource.data.p1 + '_' + request.resource.data.p2;
     }
 
     // ── Community Hero Matchups (aggregated hero-vs-hero win rates) ──
     match /heroMatchups/{docId} {
       // Public read (community stats)
       allow read: if true;
-      // Any authenticated user can write (aggregation runs client-side after import)
-      allow write: if request.auth != null;
+      // Every import adds its matches in the browser, clearing them takes them out again
+      allow create, update: if request.auth != null && movesMatchupTotals(docId);
+      // Rebuilding all of them
+      allow write: if isAdmin();
     }
 
     // ── Kudos (peer-to-peer endorsements) ──
@@ -804,6 +854,7 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.giverId == request.auth.uid
         && request.resource.data.recipientId != request.auth.uid
+        && kudosId == request.resource.data.recipientId + '_' + request.auth.uid + '_' + request.resource.data.kudosType
         && request.resource.data.kudosType in ["props", "good_sport", "skilled", "helpful"];
       // Delete: only the giver can revoke
       allow delete: if request.auth != null
@@ -813,15 +864,13 @@ service cloud.firestore {
     match /kudosCounts/{recipientId} {
       // Anyone can read (displayed on profiles)
       allow read: if true;
-      // Authenticated users can create/update (increment/decrement counters)
-      allow create, update: if request.auth != null;
+      allow create, update: if request.auth != null && countsOneKudos('recipientId', recipientId);
     }
     // Aggregated kudos given counts per giver
     match /kudosGivenCounts/{giverId} {
       // Anyone can read (displayed on profiles and leaderboard)
       allow read: if true;
-      // Authenticated users can create/update (increment/decrement counters)
-      allow create, update: if request.auth != null;
+      allow create, update: if request.auth != null && countsOneKudos('giverId', giverId);
     }
 
     // ── FaBdoku (daily hero puzzle game) ──
@@ -1204,12 +1253,6 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Admin stats: any authed user can increment deletedAccounts (during account deletion)
-    match /admin/stats {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
-    }
-
     match /admin/{docId} {
       // Any authenticated user can read (needed for client-side admin check in isAdmin helper above)
       // Note: This exposes the admin email list to authenticated users. This is an accepted
@@ -1232,84 +1275,64 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && maxLen(request.resource.data.name, 50)
         && request.resource.data.memberCount is int;
-      // Any authenticated user can update memberCount + updatedAt only (for join/leave/accept)
-      allow update: if request.auth != null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount', 'updatedAt']);
+      allow update: if request.auth != null && countsYourself('teams', teamId);
       // Owner/admin can update any fields (except ownerUid unless owner)
-      allow update: if request.auth != null
-        && (
-          resource.data.ownerUid == request.auth.uid
-          || (exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
-              && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role in ["owner", "admin"])
-        )
+      allow update: if (ownsClub('teams', teamId) || runsClub('teams', teamId))
         && (
           !('ownerUid' in request.resource.data.diff(resource.data).affectedKeys())
           || resource.data.ownerUid == request.auth.uid
         );
+      // Site admins add players by hand
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount', 'updatedAt']);
       allow delete: if request.auth != null
         && resource.data.ownerUid == request.auth.uid;
 
       match /members/{memberId} {
         allow read: if true;
-        // Team creator adds themselves as owner
+        // Its creator, as the owner
         allow create: if request.auth != null
           && request.auth.uid == memberId
           && request.resource.data.role == "owner"
-          && get(/databases/$(database)/documents/teams/$(teamId)).data.ownerUid == request.auth.uid;
-        // Self-join on open teams
+          && ownsClub('teams', teamId);
+        // Joining yourself: it's open, or you have an invite
         allow create: if request.auth != null
           && request.auth.uid == memberId
           && request.resource.data.role == "member"
-          && get(/databases/$(database)/documents/teams/$(teamId)).data.joinMode == "open";
-        // Self-add via invite acceptance (user adds themselves as member)
-        allow create: if request.auth != null
-          && request.auth.uid == memberId
-          && request.resource.data.role == "member";
-        // Owner/admin can add members
-        allow create: if request.auth != null
-          && exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
-          && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role in ["owner", "admin"];
-        // Owner/admin can update roles (only owner can promote to owner for transfers)
-        allow update: if request.auth != null
-          && exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
-          && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role in ["owner", "admin"]
+          && (get(/databases/$(database)/documents/teams/$(teamId)).data.joinMode == "open"
+              || isInvitedTo('teamInvites', teamId));
+        // Site admins add players by hand
+        allow create: if isAdmin() && request.resource.data.role == "member";
+        // Roles and titles. The owner's own entry changes only when they hand over.
+        allow update: if runsClub('teams', teamId)
           && (
-            request.resource.data.role in ["admin", "member"]
-            || (request.resource.data.role == "owner"
-                && get(/databases/$(database)/documents/teams/$(teamId)).data.ownerUid == request.auth.uid)
+            (request.resource.data.role in ["admin", "member"] && resource.data.role != "owner")
+            || (request.resource.data.role == resource.data.role)
+            || ownsClub('teams', teamId)
           );
-        // Self-leave or owner/admin kick
+        // Leave, or be removed by whoever runs it
         allow delete: if request.auth != null
           && (request.auth.uid == memberId
-              || (exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
-                  && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role in ["owner", "admin"]));
+              || (runsClub('teams', teamId) && resource.data.role != "owner"));
       }
     }
 
     match /teamnames/{nameLower} {
       allow read: if true;
-      allow create: if request.auth != null;
-      allow delete: if request.auth != null
-        && resource.data.teamId != null
-        && get(/databases/$(database)/documents/teams/$(resource.data.teamId)).data.ownerUid == request.auth.uid;
+      allow create: if ownsClub('teams', request.resource.data.teamId) || runsClub('teams', request.resource.data.teamId);
+      allow delete: if ownsClub('teams', resource.data.teamId) || runsClub('teams', resource.data.teamId);
     }
 
     match /teamInvites/{inviteId} {
       allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.inviterUid == request.auth.uid
-        && request.resource.data.status == "pending";
-      allow update: if request.auth != null
-        && (
-          // Target can accept/decline
-          (resource.data.targetUid == request.auth.uid
-            && request.resource.data.status in ["accepted", "declined"])
-          // Any authenticated user can re-send (overwrite declined invite)
-          || request.resource.data.status == "pending"
-        );
+      // Whoever runs the team invites, and invites again after a no
+      allow create, update: if request.auth != null
+        && sendsInvite('teams', request.resource.data.teamId, inviteId);
+      allow update: if answersInvite();
       allow delete: if request.auth != null
         && (resource.data.inviterUid == request.auth.uid
-            || resource.data.targetUid == request.auth.uid);
+            || resource.data.targetUid == request.auth.uid
+            || runsClub('teams', resource.data.teamId));
     }
 
     // ── Groups ──
@@ -1320,14 +1343,9 @@ service cloud.firestore {
         && request.resource.data.ownerUid == request.auth.uid
         && maxLen(request.resource.data.name, 50)
         && request.resource.data.memberCount is int;
-      allow update: if request.auth != null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount', 'updatedAt']);
-      allow update: if request.auth != null
-        && (
-          resource.data.ownerUid == request.auth.uid
-          || (exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
-              && get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role in ["owner", "admin"])
-        )
+      allow update: if request.auth != null && countsYourself('groups', groupId);
+      // Owner/admin can update any fields (except ownerUid unless owner)
+      allow update: if (ownsClub('groups', groupId) || runsClub('groups', groupId))
         && (
           !('ownerUid' in request.resource.data.diff(resource.data).affectedKeys())
           || resource.data.ownerUid == request.auth.uid
@@ -1337,57 +1355,47 @@ service cloud.firestore {
 
       match /members/{memberId} {
         allow read: if true;
+        // Its creator, as the owner
         allow create: if request.auth != null
           && request.auth.uid == memberId
           && request.resource.data.role == "owner"
-          && get(/databases/$(database)/documents/groups/$(groupId)).data.ownerUid == request.auth.uid;
+          && ownsClub('groups', groupId);
+        // Joining yourself: it's open, or you have an invite
         allow create: if request.auth != null
           && request.auth.uid == memberId
           && request.resource.data.role == "member"
-          && get(/databases/$(database)/documents/groups/$(groupId)).data.joinMode == "open";
-        allow create: if request.auth != null
-          && request.auth.uid == memberId
-          && request.resource.data.role == "member";
-        allow create: if request.auth != null
-          && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
-          && get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role in ["owner", "admin"];
-        allow update: if request.auth != null
-          && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
-          && get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role in ["owner", "admin"]
+          && (get(/databases/$(database)/documents/groups/$(groupId)).data.joinMode == "open"
+              || isInvitedTo('groupInvites', groupId));
+        // Roles and titles. The owner's own entry changes only when they hand over.
+        allow update: if runsClub('groups', groupId)
           && (
-            request.resource.data.role in ["admin", "member"]
-            || (request.resource.data.role == "owner"
-                && get(/databases/$(database)/documents/groups/$(groupId)).data.ownerUid == request.auth.uid)
+            (request.resource.data.role in ["admin", "member"] && resource.data.role != "owner")
+            || (request.resource.data.role == resource.data.role)
+            || ownsClub('groups', groupId)
           );
+        // Leave, or be removed by whoever runs it
         allow delete: if request.auth != null
           && (request.auth.uid == memberId
-              || (exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
-                  && get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.role in ["owner", "admin"]));
+              || (runsClub('groups', groupId) && resource.data.role != "owner"));
       }
     }
 
     match /groupnames/{nameLower} {
       allow read: if true;
-      allow create: if request.auth != null;
-      allow delete: if request.auth != null
-        && resource.data.groupId != null
-        && get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.ownerUid == request.auth.uid;
+      allow create: if ownsClub('groups', request.resource.data.groupId) || runsClub('groups', request.resource.data.groupId);
+      allow delete: if ownsClub('groups', resource.data.groupId) || runsClub('groups', resource.data.groupId);
     }
 
     match /groupInvites/{inviteId} {
       allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.inviterUid == request.auth.uid
-        && request.resource.data.status == "pending";
-      allow update: if request.auth != null
-        && (
-          (resource.data.targetUid == request.auth.uid
-            && request.resource.data.status in ["accepted", "declined"])
-          || request.resource.data.status == "pending"
-        );
+      // Whoever runs the group invites, and invites again after a no
+      allow create, update: if request.auth != null
+        && sendsInvite('groups', request.resource.data.groupId, inviteId);
+      allow update: if answersInvite();
       allow delete: if request.auth != null
         && (resource.data.inviterUid == request.auth.uid
-            || resource.data.targetUid == request.auth.uid);
+            || resource.data.targetUid == request.auth.uid
+            || runsClub('groups', resource.data.groupId));
     }
 
     // ── Leagues ──
@@ -1399,9 +1407,7 @@ service cloud.firestore {
         && maxLen(request.resource.data.name, 80)
         && request.resource.data.memberCount is int
         && request.resource.data.storeSlugs is list;
-      // Any authenticated user can update memberCount + updatedAt (for join/leave)
-      allow update: if request.auth != null
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount', 'updatedAt']);
+      allow update: if request.auth != null && countsYourself('leagues', leagueId);
       // Owner (organizerUid) can update everything — including the adminUids list —
       // but cannot hand off ownership (transfer not supported v1).
       allow update: if request.auth != null
@@ -1502,7 +1508,8 @@ service cloud.firestore {
 
     match /leaguenames/{slug} {
       allow read: if true;
-      allow create: if request.auth != null;
+      allow create: if request.auth != null
+        && get(/databases/$(database)/documents/leagues/$(request.resource.data.leagueId)).data.organizerUid == request.auth.uid;
       allow delete: if request.auth != null
         && resource.data.leagueId != null
         && (get(/databases/$(database)/documents/leagues/$(resource.data.leagueId)).data.organizerUid == request.auth.uid

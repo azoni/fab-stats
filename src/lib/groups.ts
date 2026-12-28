@@ -210,42 +210,28 @@ export async function disbandGroup(groupId: string, ownerUid: string): Promise<v
   const group = groupSnap.data() as Group;
   if (group.ownerUid !== ownerUid) throw new Error("Only the group owner can disband.");
 
-  // Get all members
-  const membersSnap = await getDocs(membersCollection(groupId));
-
-  // Batch delete in groups of 225 (each member = 2 ops: member doc + user groups doc)
-  const memberDocs = membersSnap.docs;
-  for (let i = 0; i < memberDocs.length; i += 225) {
+  // Everything that needs somebody who runs the group goes first, the owner and
+  // the group itself last
+  const [invites, members] = await Promise.all([
+    getDocs(query(groupInvitesCollection(), where("groupId", "==", groupId), where("status", "==", "pending"))),
+    getDocs(membersCollection(groupId)),
+  ]);
+  const removals = [
+    ...invites.docs.map((d) => d.ref),
+    ...members.docs.filter((m) => m.id !== ownerUid).flatMap((m) => [m.ref, userGroupsDoc(m.id, groupId)]),
+  ];
+  for (let i = 0; i < removals.length; i += 400) {
     const batch = writeBatch(db);
-    const chunk = memberDocs.slice(i, i + 450);
-    for (const memberDoc of chunk) {
-      batch.delete(memberDoc.ref);
-      batch.delete(userGroupsDoc(memberDoc.id, groupId));
-    }
-    if (i === 0) {
-      batch.delete(doc(db, "groups", groupId));
-      batch.delete(doc(db, "groupnames", group.nameLower));
-    }
+    removals.slice(i, i + 400).forEach((ref) => batch.delete(ref));
     await batch.commit();
   }
 
-  // If no members at all (shouldn't happen), still clean up
-  if (memberDocs.length === 0) {
-    const batch = writeBatch(db);
-    batch.delete(doc(db, "groups", groupId));
-    batch.delete(doc(db, "groupnames", group.nameLower));
-    await batch.commit();
-  }
-
-  // Clean up pending invites for this group
-  const invitesSnap = await getDocs(
-    query(groupInvitesCollection(), where("groupId", "==", groupId), where("status", "==", "pending"))
-  );
-  for (let i = 0; i < invitesSnap.docs.length; i += 500) {
-    const batch = writeBatch(db);
-    invitesSnap.docs.slice(i, i + 500).forEach((d) => batch.delete(d.ref));
-    await batch.commit();
-  }
+  const batch = writeBatch(db);
+  batch.delete(doc(membersCollection(groupId), ownerUid));
+  batch.delete(userGroupsDoc(ownerUid, groupId));
+  batch.delete(doc(db, "groupnames", group.nameLower));
+  batch.delete(doc(db, "groups", groupId));
+  await batch.commit();
 }
 
 // ── Members ──

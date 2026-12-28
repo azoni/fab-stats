@@ -6,7 +6,7 @@ import { MatchList } from "@/components/matches/MatchList";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { updateLeaderboardEntry } from "@/lib/leaderboard";
 import { propagateHeroToOpponent } from "@/lib/match-linking";
-import { adjustHeroMatchupOnEdit, adjustOpponentHeroMatchupOnEdit } from "@/lib/hero-matchups";
+import { recountEditedMatches } from "@/lib/hero-matchups";
 import type { MatchRecord, UserProfile } from "@/types";
 import type { User } from "firebase/auth";
 
@@ -33,18 +33,10 @@ export function MatchesTab({ matches, user, profile, updateMatch, deleteMatch, h
         const updated = matches.map((m) => m.id === id ? { ...m, ...updates } : m);
         updateLeaderboardEntry(profile, updated).catch(() => {});
       }
-      if (updates.heroPlayed && user) {
-        const match = matches.find((m) => m.id === id);
-        if (match) {
-          propagateHeroToOpponent(user.uid, match, updates.heroPlayed).catch(() => {});
-          adjustHeroMatchupOnEdit(user.uid, match, match.heroPlayed, updates.heroPlayed).catch(() => {});
-        }
-      }
-      if (updates.opponentHero && user) {
-        const match = matches.find((m) => m.id === id);
-        if (match && match.opponentHero) {
-          adjustOpponentHeroMatchupOnEdit(user.uid, match, match.opponentHero, updates.opponentHero).catch(() => {});
-        }
+      const match = matches.find((m) => m.id === id);
+      if (user && match) {
+        if (updates.heroPlayed) propagateHeroToOpponent(user.uid, match, updates.heroPlayed).catch(() => {});
+        recountEditedMatches(user.uid, [match], updates).catch(() => {});
       }
     },
     [updateMatch, profile, matches, user]

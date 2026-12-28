@@ -1,5 +1,6 @@
-import type { HeroMatchupDoc } from "@/types";
-import { refineEventType } from "@/lib/stats";
+import { MatchResult, type HeroMatchupDoc, type MatchRecord } from "@/types";
+import { getHeroByName, resolveHeroName } from "@/lib/heroes";
+import { getEventType, isRatedMatch, refineEventType } from "@/lib/stats";
 
 export interface CommunityMatchupCell {
   hero1: string;
@@ -72,6 +73,74 @@ export function getMonthsForPreset(preset: string, now = new Date()): string[] {
 }
 
 type MatchupTally = Pick<CommunityMatchupCell, "hero1Wins" | "hero2Wins" | "draws" | "total">;
+
+/** Numbers at the ends of a tree, laid out like a HeroMatchupDoc */
+export type CountTree = { [key: string]: number | CountTree };
+
+/** By how much the counters of one hero pair and month change */
+export interface MatchupChange {
+  hero1: string;
+  hero2: string;
+  month: string;
+  counts: CountTree & MatchupTally;
+}
+
+const changesNothing = (counts: CountTree): boolean =>
+  Object.values(counts).every((n) => (typeof n === "number" ? n === 0 : changesNothing(n)));
+
+/**
+ * What the community counters gain from these matches, and lose from others. Every
+ * place that adds, removes or edits matches goes through here, so that whatever was
+ * counted once can be taken out again. Heroes that aren't in the card list don't count.
+ */
+export function tallyMatchups(
+  userId: string,
+  added: readonly MatchRecord[],
+  removed: readonly MatchRecord[] = [],
+): MatchupChange[] {
+  const changes = new Map<string, MatchupChange>();
+
+  const count = (match: MatchRecord, step: 1 | -1) => {
+    const { result } = match;
+    if (result !== MatchResult.Win && result !== MatchResult.Loss && result !== MatchResult.Draw) return;
+    const mine = getHeroByName(resolveHeroName(match.heroPlayed) ?? "")?.name;
+    const theirs = getHeroByName(resolveHeroName(match.opponentHero ?? "") ?? "")?.name;
+    if (!mine || !theirs) return;
+    // Both players of a mirror match may import it: only one side counts
+    if (mine === theirs && (!match.opponentGemId || userId >= match.opponentGemId)) return;
+
+    const [hero1, hero2] = [mine, theirs].sort();
+    const month = match.date.slice(0, 7);
+    const key = `${hero1}|${hero2}|${month}`;
+    let change = changes.get(key);
+    if (!change) {
+      change = { hero1, hero2, month, counts: { hero1Wins: 0, hero2Wins: 0, draws: 0, total: 0 } };
+      changes.set(key, change);
+    }
+
+    const outcome =
+      result === MatchResult.Draw ? "draws" : (result === MatchResult.Win) === (mine === hero1) ? "hero1Wins" : "hero2Wins";
+    const format = match.format || "Unknown";
+    const eventType = getEventType(match);
+    for (const path of [
+      [],
+      ["byFormat", format],
+      ["byRated", isRatedMatch(match) ? "rated" : "unrated"],
+      ["byEventType", eventType],
+      ["byFormatEventType", format, eventType],
+    ]) {
+      let node: CountTree = change.counts;
+      for (const part of path) node = (node[part] ??= {}) as CountTree;
+      for (const field of ["hero1Wins", "hero2Wins", "draws", "total"]) {
+        node[field] = ((node[field] as number) ?? 0) + (field === outcome || field === "total" ? step : 0);
+      }
+    }
+  };
+
+  added.forEach((m) => count(m, 1));
+  removed.forEach((m) => count(m, -1));
+  return [...changes.values()].filter((c) => !changesNothing(c.counts));
+}
 
 const EVENT_TYPE_ALIASES: Record<string, string> = {
   calling: "The Calling",

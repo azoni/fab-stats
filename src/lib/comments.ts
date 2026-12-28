@@ -73,19 +73,6 @@ export async function addComment(
   // Add comment to shared thread
   const docRef = await addDoc(threadCommentsCollection(fingerprint), clean);
 
-  // Update commentCount on the viewing user's match doc
-  const matchRef = doc(db, "users", matchOwnerUid, "matches", matchId);
-  try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(matchRef);
-      tx.update(matchRef, {
-        commentCount: (snap.data()?.commentCount || 0) + 1,
-      });
-    });
-  } catch {
-    // Match doc update is non-critical
-  }
-
   // Update/create thread doc and collect participants for notifications
   const threadRef = doc(db, "matchThreads", fingerprint);
   let participants: string[] = [];
@@ -167,9 +154,7 @@ export async function updateComment(
 
 export async function deleteComment(
   fingerprint: string,
-  commentId: string,
-  matchOwnerUid: string,
-  matchId: string
+  commentId: string
 ): Promise<void> {
   const commentRef = doc(
     db,
@@ -179,19 +164,6 @@ export async function deleteComment(
     commentId
   );
   await deleteDoc(commentRef);
-
-  // Decrement commentCount on the viewing user's match doc
-  const matchRef = doc(db, "users", matchOwnerUid, "matches", matchId);
-  try {
-    await runTransaction(db, async (tx) => {
-      const snap = await tx.get(matchRef);
-      tx.update(matchRef, {
-        commentCount: Math.max(0, (snap.data()?.commentCount || 0) - 1),
-      });
-    });
-  } catch {
-    // Non-critical
-  }
 
   // Decrement commentCount on thread doc
   const threadRef = doc(db, "matchThreads", fingerprint);

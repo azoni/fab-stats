@@ -38,6 +38,8 @@ npm run format:check      # Check formatting without writing
 - **Read a match's event and round with `splitNotes()`** from `src/lib/match-notes.ts`. Notes look like `Event | Round 3`, but some stores put ` | ` in their event names, and CSV files add a rating behind the round.
 - **Ask `eventFinish()` how far a player got and `inOrderPlayed()` for the order of matches** (both in `src/lib/stats.ts`). Lists that worked these out themselves disagreed with each other.
 - **Venues and stores:** show a match's venue with `getMatchVenue()`. `storeName()` tells a store from an event title or a prize text, `slugifyStoreName()` gives its address (`src/lib/venue-normalize.ts`, also used by the server functions). After a change of these rules count up `RULES` in `netlify/functions/store-aggregator.mts`, or the store pages keep the old ones for up to a day.
+- **Community matchups:** the `heroMatchups` counters only add up. Every import, edit and deletion goes through `tallyMatchups()` in `src/lib/hero-matchup-data.ts`, so what was counted once can be taken out again.
+- **Shared counters move together with what they count, in one batch:** `memberCount` with the member entry, `kudosCounts` with the kudos that its field `last` names. `firestore.rules` refuses anything else.
 - **Check Netlify redirect rules** when adding new dynamic routes. Static export needs explicit `[[redirects]]` in `netlify.toml` for any `/route/*` pattern (see `/team/*`, `/group/*`, `/player/*` as examples).
 
 ## Rules — Don't Do This

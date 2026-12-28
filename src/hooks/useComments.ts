@@ -78,15 +78,10 @@ export function useComments(
   const removeComment = useCallback(
     async (commentId: string) => {
       if (!fingerprint) return;
-      await deleteCommentFirestore(
-        fingerprint,
-        commentId,
-        matchOwnerUid,
-        matchId
-      );
+      await deleteCommentFirestore(fingerprint, commentId);
       setComments((prev) => prev.filter((c) => c.id !== commentId));
     },
-    [fingerprint, matchOwnerUid, matchId]
+    [fingerprint]
   );
 
   return {

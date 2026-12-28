@@ -1,8 +1,8 @@
 /** Run with `tsx scripts/hero-matchups.test.ts`; no Firebase or browser required. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { HeroMatchupDoc } from "@/types";
-import { aggregateCommunityHeroMatchups, getMonthsForPreset } from "@/lib/hero-matchup-data";
+import { MatchResult, type HeroMatchupDoc, type MatchRecord } from "@/types";
+import { aggregateCommunityHeroMatchups, getMonthsForPreset, tallyMatchups } from "@/lib/hero-matchup-data";
 
 const now = new Date("2026-10-26T01:00:00.000Z");
 
@@ -160,4 +160,94 @@ test("missing and zero-count dimensions return no invented cells", () => {
   assert.deepEqual(aggregateCommunityHeroMatchups([doc({ byRated: undefined })], undefined, "rated"), []);
   assert.deepEqual(aggregateCommunityHeroMatchups([doc({ ...tally(0, 0, 0), byFormat: undefined })]), []);
   assert.deepEqual(aggregateCommunityHeroMatchups([doc()], "Draft"), []);
+});
+
+// ── What imports, edits and deletions change in the counters ──
+
+const IRA = "Ira, Scarlet Revenger";
+const KATSU = "Katsu, the Wanderer";
+const PRISM = "Prism, Awakener of Sol";
+
+function game(result: MatchResult, extra: Partial<MatchRecord> = {}): MatchRecord {
+  return {
+    id: "m",
+    date: "2026-11-07",
+    heroPlayed: IRA,
+    opponentHero: KATSU,
+    result,
+    format: "Blitz",
+    eventType: "Armory",
+    rated: false,
+    createdAt: "2026-11-07T10:00:00.000Z",
+    ...extra,
+  } as MatchRecord;
+}
+
+test("a match counts for the pair, its format, event type and rating", () => {
+  const [change, ...rest] = tallyMatchups("me", [game(MatchResult.Win), game(MatchResult.Loss), game(MatchResult.Draw)]);
+  const each = { hero1Wins: 1, hero2Wins: 1, draws: 1, total: 3 };
+  assert.deepEqual(rest, []);
+  assert.deepEqual(change, {
+    hero1: IRA,
+    hero2: KATSU,
+    month: "2026-11",
+    counts: {
+      ...each,
+      byFormat: { Blitz: each },
+      byRated: { unrated: each },
+      byEventType: { Armory: each },
+      byFormatEventType: { Blitz: { Armory: each } },
+    },
+  });
+});
+
+test("wins go to the right side, whoever plays the hero", () => {
+  const seen = (m: MatchRecord) => tallyMatchups("me", [m])[0].counts;
+  assert.equal(seen(game(MatchResult.Win)).hero1Wins, 1);
+  assert.equal(seen(game(MatchResult.Win, { heroPlayed: KATSU, opponentHero: IRA })).hero2Wins, 1);
+  assert.equal(seen(game(MatchResult.Loss, { heroPlayed: KATSU, opponentHero: IRA })).hero1Wins, 1);
+});
+
+test("byes, unknown heroes and names outside the card list don't count", () => {
+  const skipped = [
+    game(MatchResult.Bye),
+    game(MatchResult.Win, { heroPlayed: "Unknown" }),
+    game(MatchResult.Win, { opponentHero: "Unknown" }),
+    game(MatchResult.Win, { opponentHero: undefined }),
+    game(MatchResult.Win, { opponentHero: "Nobody Special" }),
+  ];
+  assert.deepEqual(tallyMatchups("me", skipped), []);
+  assert.deepEqual(tallyMatchups("me", [], skipped), []);
+});
+
+test("deleting takes out exactly what importing put in", () => {
+  const matches = [
+    game(MatchResult.Win),
+    game(MatchResult.Loss, { heroPlayed: "Unknown" }),
+    game(MatchResult.Draw, { opponentHero: PRISM, format: "Classic Constructed" as MatchRecord["format"] }),
+  ];
+  assert.deepEqual(tallyMatchups("me", matches, matches), []);
+  const negated = JSON.stringify(tallyMatchups("me", matches)).replace(/:(\d+)/g, (_, n) => `:${n === "0" ? 0 : -n}`);
+  assert.equal(JSON.stringify(tallyMatchups("me", [], matches)), negated);
+  // Never minus zero: the database would store it as a decimal
+  assert.ok(!Object.is(tallyMatchups("me", [], matches)[0].counts.draws, -0));
+});
+
+test("an edit moves only what changed", () => {
+  const before = game(MatchResult.Win);
+  assert.deepEqual(tallyMatchups("me", [{ ...before, matchNotes: "close one" }], [before]), []);
+
+  const hero = tallyMatchups("me", [{ ...before, heroPlayed: PRISM }], [before]);
+  assert.deepEqual(hero.map((c) => [c.hero1, c.hero2, c.counts.total]), [[KATSU, PRISM, 1], [IRA, KATSU, -1]]);
+
+  const [format] = tallyMatchups("me", [{ ...before, format: "Silver Age" as MatchRecord["format"] }], [before]);
+  assert.equal(format.counts.total, 0);
+  assert.deepEqual(
+    Object.entries(format.counts.byFormat).map(([name, n]) => [name, (n as { total: number }).total]),
+    [["Silver Age", 1], ["Blitz", -1]],
+  );
+
+  // A hero filled in later was never counted before
+  const filled = tallyMatchups("me", [before], [{ ...before, opponentHero: "Unknown" }]);
+  assert.deepEqual(filled.map((c) => c.counts.total), [1]);
 });
