@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { cards } from "@flesh-and-blood/cards";
 import { CONNECTIONS_PUZZLES } from "../src/lib/connections/puzzle-bank";
+import { WORD_BANK } from "../src/lib/crossword/word-bank";
 import { fitsAt } from "../src/lib/timeline/placement";
 import { TIMELINE_ITEMS } from "../src/lib/timeline/item-bank";
 import { TRIVIA_QUESTIONS } from "../src/lib/trivia/question-bank";
@@ -43,4 +45,29 @@ test("Every Connections word fits its own group and none of the others", () => {
       }
     }
   }
+});
+
+test("Crossword clues keep their answer to themselves", () => {
+  for (const { word, clue } of WORD_BANK) assert.ok(!clue.toUpperCase().split(/[^A-Z]+/).includes(word), `${word}: ${clue}`);
+});
+
+test("Crossword clues give a card its own class and talent", () => {
+  const traits = new Map<string, Set<string>>();
+  for (const { name, classes, talents } of cards) {
+    const known = traits.get(name) ?? new Set<string>();
+    for (const trait of [...(classes ?? []), ...(talents ?? [])]) known.add(trait);
+    traits.set(name, known);
+  }
+  const claimable = new Set([...traits.values()].flatMap((known) => [...known]));
+  let checked = 0;
+  for (const { word, clue } of WORD_BANK) {
+    // "___ to the Chase, Assassin attack reaction": the card's name, then what it is.
+    const [, name, claim] = clue.match(/^(.*___.*), (.*)$/) ?? [];
+    const filled = name?.toLowerCase().replaceAll("___", word.toLowerCase());
+    const card = filled && [...traits.keys()].find((known) => known.toLowerCase() === filled);
+    if (!card) continue;
+    checked++;
+    for (const trait of claim.split(/[^A-Za-z]+/)) if (claimable.has(trait)) assert.ok(traits.get(card)?.has(trait), `${word}: ${card} is not ${trait}`);
+  }
+  assert.ok(checked > 300, `only ${checked} clues name a card`);
 });
