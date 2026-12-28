@@ -1,5 +1,6 @@
 "use client";
 import { getHeroByName, getHeroPortraitUrl } from "@/lib/heroes";
+import { heroThumbUrl, nextHeroPicture } from "@/lib/image-cdn";
 import { CountUp } from "@/components/games/fx";
 import type { MatchupRound } from "@/lib/matchupmania/types";
 
@@ -21,7 +22,7 @@ function HeroSide({
   onClick: () => void;
 }) {
   const hero = getHeroByName(heroName);
-  const imgSrc = getHeroPortraitUrl(heroName) || hero?.imageUrl || "";
+  const portrait = getHeroPortraitUrl(heroName);
   // Reveal beats: the winner pulses gold, a wrong pick shakes. The entrance class
   // must be DROPPED at reveal time — game-rise is declared later in globals.css, so
   // stacked on one element it would win the cascade and swallow both reveal beats.
@@ -42,13 +43,14 @@ function HeroSide({
       }`}
       style={{ animationDelay: `${entranceDelayMs}ms` }}
     >
-      {imgSrc && (
+      {portrait && (
         <img
-          src={imgSrc}
+          src={heroThumbUrl(portrait, 160)}
           alt={heroName}
           className={`w-20 h-20 rounded-full object-cover object-top border transition-all ${
             revealed && isWinner ? "border-fab-gold ring-2 ring-fab-gold/50" : "border-fab-border"
           }`}
+          onError={(e) => { nextHeroPicture(e.currentTarget, portrait, hero?.imageUrl); }}
         />
       )}
       <p className="text-sm font-bold text-fab-text text-center leading-tight">{heroName}</p>

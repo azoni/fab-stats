@@ -70,3 +70,18 @@ export function swapToOriginalOnce(img: HTMLImageElement, original: string | nul
   img.src = original;
   return true;
 }
+
+/**
+ * onError helper for hero pictures: thumbnail → full portrait → card art. The
+ * newest heroes have no portrait yet. Returns false when nothing is left to try.
+ */
+export function nextHeroPicture(
+  img: HTMLImageElement,
+  portrait: string | null | undefined,
+  cardArt: string | null | undefined,
+): boolean {
+  if (swapToOriginalOnce(img, portrait)) return true;
+  if (!cardArt || img.getAttribute("src") === cardArt) return false;
+  img.src = cardArt;
+  return true;
+}
