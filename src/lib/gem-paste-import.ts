@@ -1,6 +1,6 @@
 import type { MatchRecord } from "@/types";
 import { MatchResult, GameFormat } from "@/types";
-import { resolveHeroName } from "@/lib/heroes";
+import { findHeroByText, resolveHeroName } from "@/lib/heroes";
 import { expandEventName } from "@/lib/event-name";
 
 export interface PasteImportEvent {
@@ -480,6 +480,14 @@ export function parseGemPaste(text: string): PasteImportResult {
   return { events, totalMatches, skippedEventNames };
 }
 
+/** The hero of an extension or bookmarklet entry. Their own hero list ends at
+ *  their last release; this site's is always current. */
+function importedHero(entry: { hero?: string; heroText?: unknown }): string {
+  if (entry.hero && entry.hero !== "Unknown") return entry.hero;
+  const texts = Array.isArray(entry.heroText) ? entry.heroText.filter((t) => typeof t === "string") : [];
+  return findHeroByText(texts) ?? "Unknown";
+}
+
 export function parseExtensionJson(json: string): PasteImportResult {
   const parsed = JSON.parse(json);
 
@@ -492,6 +500,8 @@ export function parseExtensionJson(json: string): PasteImportResult {
     format?: string;
     rated?: boolean;
     hero?: string;
+    /** Decklist text the importer sends along when it doesn't know the hero. */
+    heroText?: string[];
     round?: number;
     roundLabel?: string;
     opponent?: string;
@@ -570,7 +580,7 @@ export function parseExtensionJson(json: string): PasteImportResult {
 
     group.matches.push({
       date: entry.date || group.info.date,
-      heroPlayed: entry.hero || "Unknown",
+      heroPlayed: importedHero(entry),
       opponentHero: "Unknown",
       opponentName: entry.opponent || "Unknown",
       opponentGemId: entry.opponentGemId || undefined,

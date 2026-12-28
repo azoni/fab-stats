@@ -3,6 +3,8 @@
  * using cheerio. Handles login, pagination, and HTML parsing of gem.fabtcg.com.
  */
 import * as cheerio from "cheerio";
+import type { Element } from "domhandler";
+import heroData from "../../../src/lib/generated/hero-data.json";
 
 const GEM_BASE = "https://gem.fabtcg.com";
 const USER_AGENT =
@@ -46,49 +48,12 @@ export class GemLoginError extends Error {
 
 // ── Known Data ───────────────────────────────────────────────────
 
-const KNOWN_HEROES = new Set([
-  "Arakni","Arakni, Huntsman","Arakni, Marionette","Arakni, Solitary Confinement","Arakni, Web of Deceit",
-  "Aurora","Aurora, Shooting Star","Azalea","Azalea, Ace in the Hole",
-  "Benji, the Piercing Wind","Betsy","Betsy, Skin in the Game","Blaze, Firemind",
-  "Boltyn","Bravo","Bravo, Showstopper","Bravo, Star of the Show",
-  "Brevant, Civic Protector","Briar","Briar, Warden of Thorns",
-  "Chane","Chane, Bound by Shadow","Cindra","Cindra, Dracai of Retribution",
-  "Dash","Dash I/O","Dash, Database","Dash, Inventor Extraordinaire","Data Doll MKII",
-  "Dorinthea","Dorinthea Ironsong","Dorinthea, Quicksilver Prodigy",
-  "Dromai","Dromai, Ash Artist","Emperor, Dracai of Aesir",
-  "Enigma","Enigma, Ledger of Ancestry","Enigma, New Moon",
-  "Fai","Fai, Rising Rebellion","Fang","Fang, Dracai of Blades",
-  "Florian","Florian, Rotwood Harbinger",
-  "Ira, Crimson Haze","Ira, Scarlet Revenger",
-  "Iyslander","Iyslander, Stormbind",
-  "Kano","Kano, Dracai of Aether",
-  "Kassai","Kassai of the Golden Sand","Kassai, Cintari Sellsword",
-  "Katsu","Katsu, the Wanderer",
-  "Kayo","Kayo, Armed and Dangerous","Kayo, Berserker Runt","Kayo, Strong-arm",
-  "Levia","Levia, Shadowborn Abomination","Lexi","Lexi, Livewire",
-  "Maxx","Maxx, the Hype","Melody","Melody, Sing-along",
-  "Nuu","Nuu, Alluring Desire",
-  "Oldhim","Oldhim, Grandfather of Eternity",
-  "Olympia","Olympia, Prized Fighter",
-  "Oscilio","Oscilio, Constella Intelligence",
-  "Pheano, High Philosopher",
-  "Prism","Prism, Advent of Thrones","Prism, Sculptor of Arc Light",
-  "Rhinar","Rhinar, Reckless Rampage",
-  "Riptide","Riptide, Lurker of the Deep",
-  "Runeblood",
-  "Shiyana","Shiyana, Diamond Gemini",
-  "Squizzy, Sporespreader",
-  "Teklovossen","Teklovossen, Esteemed Magnate",
-  "Terra","Terra, Steward of the Wild",
-  "Uzuri","Uzuri, Switchblade",
-  "Viserai","Viserai, Rune Blood",
-  "Vynnset","Vynnset, Iron Maiden",
-  "Zen","Zen, Tamer of Purpose",
-]);
+const KNOWN_HEROES = new Set(heroData.heroes.map((h) => h.name));
 
 const KNOWN_FORMATS = [
   "Classic Constructed", "Silver Age", "Blitz", "Draft",
   "Sealed", "Clash", "Ultimate Pit Fight", "Living Legend",
+  "Golden Age", "Commoner",
 ];
 
 const FORMAT_ALIASES: Record<string, string> = {
@@ -226,6 +191,7 @@ function parseDate(text: string): string {
 
 function guessEventType(text: string): string {
   const lower = text.toLowerCase();
+  if (/super armory/i.test(lower)) return "Super Armory";
   if (/armory/i.test(lower)) return "Armory";
   if (/pre.?release/i.test(lower)) return "Pre-Release";
   if (/on demand/i.test(lower)) return "On Demand";
@@ -244,6 +210,7 @@ function guessEventType(text: string): string {
 function getEventTier(eventType: string): string {
   switch (eventType) {
     case "Armory":
+    case "Super Armory":
     case "On Demand":
     case "Pre-Release":
       return "casual";
@@ -348,7 +315,7 @@ function classifyPlayoffRound(roundText: string): string {
 
 // ── HTML Parsing (Cheerio) ───────────────────────────────────────
 
-function parseMatchTable($details: cheerio.Cheerio<cheerio.Element>, $root: cheerio.CheerioAPI): GemScrapedMatch[] {
+function parseMatchTable($details: cheerio.Cheerio<Element>, $root: cheerio.CheerioAPI): GemScrapedMatch[] {
   const matches: GemScrapedMatch[] = [];
 
   $details.find("table").each((_, table) => {
@@ -420,9 +387,9 @@ function parseMatchTable($details: cheerio.Cheerio<cheerio.Element>, $root: chee
   return matches;
 }
 
-function extractHeroFromDetails($details: cheerio.Cheerio<cheerio.Element>, $: cheerio.CheerioAPI): string {
+function extractHeroFromDetails($details: cheerio.Cheerio<Element>, $: cheerio.CheerioAPI): string {
   // Look for "Decklists" heading
-  let decklistHeading: cheerio.Element | null = null;
+  let decklistHeading: Element | null = null;
   $details.find("h5").each((_, h5) => {
     if ($(h5).text().trim() === "Decklists") {
       decklistHeading = h5;
@@ -456,7 +423,7 @@ function extractHeroFromDetails($details: cheerio.Cheerio<cheerio.Element>, $: c
   return "Unknown";
 }
 
-function extractHeroFromEventCard($event: cheerio.Cheerio<cheerio.Element>, $: cheerio.CheerioAPI): string {
+function extractHeroFromEventCard($event: cheerio.Cheerio<Element>, $: cheerio.CheerioAPI): string {
   const $decklists = $event.find(".event__decklists");
   if (!$decklists.length) return "Unknown";
   let hero = "Unknown";
@@ -470,7 +437,7 @@ function extractHeroFromEventCard($event: cheerio.Cheerio<cheerio.Element>, $: c
   return hero;
 }
 
-function parseOneEvent($event: cheerio.Cheerio<cheerio.Element>, $: cheerio.CheerioAPI): GemScrapedEvent | null {
+function parseOneEvent($event: cheerio.Cheerio<Element>, $: cheerio.CheerioAPI): GemScrapedEvent | null {
   const gemEventId = $event.attr("id") || "";
   const titleEl = $event.find("h4.event__title, .event__title").first();
   const title = titleEl.text().trim();
