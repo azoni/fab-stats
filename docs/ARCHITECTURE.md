@@ -27,7 +27,7 @@ flowchart TB
     subgraph Netlify["NETLIFY (CDN)"]
         STATIC["static out/<br/>one _.html per route family"]
         EDGE["EDGE — Deno<br/>og-rewrite + JSON-LD injection"]
-        FUNC["FUNCTIONS — Node<br/>store-aggregator (cron 30m/24h)<br/>og-image (satori+resvg)<br/>kg-* · jsonld · gem-sync · lab-data"]
+        FUNC["FUNCTIONS — Node<br/>store-aggregator (cron 30m/24h)<br/>leaderboard-compactor · community-aggregator<br/>player-matches · og-image (satori+resvg)<br/>kg-* · jsonld · gem-sync · lab-data"]
     end
 
     NEO["Neo4j<br/>knowledge graph + vector ANN"]
@@ -53,17 +53,20 @@ Raw matches stay private; every public surface is a derived, precomputed project
 
 ```mermaid
 flowchart LR
-    PRI["PRIVATE<br/>users/uid/matches/*<br/>(raw decklists & results)"]
-    PRI -->|"updateLeaderboardEntry (client, on import)"| LB["leaderboard/uid<br/>denormalized public stats<br/>+ venueBreakdown + venueSlugs"]
+    PRI["PRIVATE<br/>users/uid/matches/*<br/>(opponents, results, notes)"]
+    PRI -->|"updateLeaderboardEntry (client, on every change)"| LB["leaderboard/uid<br/>denormalized public stats<br/>+ venueBreakdown + venueSlugs"]
     PRI -->|"updateCommunityHeroMatchups (client)"| HM["heroMatchups<br/>monthly community meta"]
-    PRI -->|"computeH2HForUser (client)"| H2H["h2h/pairId"]
+    PRI -->|"computeH2HForUser (client)"| H2H["h2h/pairId<br/>(the two players only)"]
+    PRI -->|"player-matches (on request, admin SDK)"| PM["a public profile's matches,<br/>opponents without names"]
+    LB -->|"leaderboard-compactor + community-aggregator (cron)"| CO["community/*<br/>rankings, meta, player directory"]
+    HM -->|"matchup-snapshot (daily)"| MS["ready-made matchup totals"]
     LB -->|"store-aggregator (cron, admin SDK)"| SA["storeAggregates/slug<br/>+ _directory"]
     LB -->|"kg-sync (nightly, admin SDK)"| KG["Neo4j graph<br/>Player/Hero/Team nodes"]
     LB -->|"Firestore REST (edge)"| OG["OG images + meta tags"]
     classDef priv fill:#3a1f1f,stroke:#a33,color:#fff
     classDef pub fill:#1f2f3a,stroke:#39c,color:#fff
-    class PRI priv
-    class LB,HM,H2H,SA,KG,OG pub
+    class PRI,H2H priv
+    class LB,HM,PM,CO,MS,SA,KG,OG pub
 ```
 
 ---
@@ -78,7 +81,7 @@ flowchart LR
     RW -->|"/player/* → /player/_.html (status 200)"| STUB["/player/_.html<br/>single static stub"]
     STUB --> HY["React hydrates"]
     HY --> PN["read slug via usePathname()<br/>(useParams returns the generated '_')"]
-    PN --> DATA["fetch leaderboard{alex}<br/>+ owner-only matches if self/admin"]
+    PN --> DATA["fetch the profile of alex<br/>+ the matches a visitor may see"]
     DATA --> RENDER["compute stats (useMemo) → render"]
 ```
 
@@ -164,8 +167,14 @@ sequenceDiagram
     B->>N: GET /player/alex
     N-->>B: /player/_.html (static stub)
     B->>B: hydrate, read slug from usePathname()
-    B->>FS: getProfileByUsername (leaderboard)
-    B->>FS: if owner/admin, load private matches
+    B->>FS: getProfileByUsername
+    alt your own profile, or an admin's visit
+        B->>FS: load the matches
+    else somebody else's public profile
+        B->>N: POST /api/player-matches
+        N->>FS: read them with the admin SDK
+        N-->>B: the matches, opponents without names
+    end
     B->>B: compute stats in useMemo, render
 ```
 

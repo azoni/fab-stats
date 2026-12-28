@@ -1,5 +1,6 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { getDateOffset } from "@/lib/games/date";
 import { logToEcosystem } from "../mcp-webhook";
 import type { CrosswordResult, CrosswordStats } from "./types";
 
@@ -93,13 +94,4 @@ export async function markShared(uid: string): Promise<void> {
   const statsRef = doc(db, "users", uid, STATS_DOC, "data");
   await setDoc(statsRef, { hasShared: true }, { merge: true }).catch((e) => console.error("markShared subcol:", e));
   await setDoc(doc(db, STATS_PUBLIC_COL, uid), { hasShared: true }, { merge: true }).catch((e) => console.error("markShared public:", e));
-}
-
-function getDateOffset(dateStr: string, days: number): string {
-  const d = new Date(dateStr + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${dd}`;
 }

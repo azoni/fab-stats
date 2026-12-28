@@ -1,17 +1,12 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { getDateOffset } from "@/lib/games/date";
 import { logToEcosystem } from "../mcp-webhook";
 import type { TimelineResult, TimelineStats } from "./types";
 
 const RESULTS_COL = "timeline-results";
 const STATS_DOC = "timeline-stats";
 const STATS_PUBLIC_COL = "timelinePlayerStats";
-
-function getDateOffset(dateStr: string, days: number): string {
-  const d = new Date(dateStr + "T12:00:00");
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 function defaultStats(): TimelineStats {
   return {

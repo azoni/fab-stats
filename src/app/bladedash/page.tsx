@@ -11,15 +11,11 @@ import { createFreshGameState, loadGameState, saveGameState, cleanupOldStates } 
 import { saveResult, loadStats, markShared } from "@/lib/bladedash/firestore";
 import { createBladeDashFeedEvent } from "@/lib/feed";
 import { logActivity } from "@/lib/activity-log";
+import { getTodayDateStr } from "@/lib/games/date";
 import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
 import type { BladeDashGameState, BladeDashStats } from "@/lib/bladedash/types";
-
-function getTodayDateStr(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
 
 export default function BladeDashPage() {
   const { user, profile } = useAuth();

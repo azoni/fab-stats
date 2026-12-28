@@ -24,13 +24,18 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-semibold text-fab-text mb-2">1. What We Collect</h2>
           <p>When you create an account, we collect:</p>
           <ul className="list-disc list-inside mt-2 space-y-1">
-            <li><strong className="text-fab-text">Account info:</strong> email address (via Firebase Authentication)</li>
-            <li><strong className="text-fab-text">Profile info:</strong> username, display name, first/last name (optional), profile photo (optional)</li>
+            <li><strong className="text-fab-text">Account info:</strong> email address (via Firebase Authentication). If you sign in with Google, Firebase also receives the name and picture of your Google account</li>
+            <li><strong className="text-fab-text">Profile info:</strong> username and display name; optionally your first and last name, profile photo, GEM ID, earnings and links to your other profiles</li>
             <li><strong className="text-fab-text">Match data:</strong> match results, dates, heroes played, opponent names, event details, and notes you enter or import</li>
-            <li><strong className="text-fab-text">Usage data:</strong> browser-stored preferences (localStorage) such as user count cache and guest mode data</li>
+            <li><strong className="text-fab-text">What you do here:</strong> comments, kudos, messages, friends, results of the daily games, and your teams, groups and leagues</li>
+            <li><strong className="text-fab-text">Visits:</strong> on how many days you visited, when you were last here, and which sharing and profile features you used. Only the site&apos;s admin sees this. We also count how often each page is opened, but not by whom</li>
           </ul>
           <p className="mt-2">
-            In guest mode, all data is stored locally in your browser. No data is sent to any server until you create an account.
+            When you are signed in and open somebody&apos;s public profile, you appear in its list of recent visitors,
+            unless your own profile is private, for friends only or hidden from guests.
+          </p>
+          <p className="mt-2">
+            In guest mode, your matches are stored only in your browser until you create an account.
           </p>
         </section>
 
@@ -38,7 +43,7 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-semibold text-fab-text mb-2">2. How We Use Your Data</h2>
           <ul className="list-disc list-inside space-y-1">
             <li>Display your profile, match history, and statistics to you</li>
-            <li>Show your public profile and aggregated stats on the leaderboard (if you opt in)</li>
+            <li>Show your public profile and aggregated stats on the leaderboard (while your profile is public)</li>
             <li>Display match import activity in the public activity feed</li>
             <li>Enable match commenting and notifications between users</li>
             <li>Process bug reports and feature requests you submit</li>
@@ -89,6 +94,14 @@ export default function PrivacyPage() {
             If you are located in the EU/EEA, your data may be transferred to and processed in the
             United States by Google. Google provides Standard Contractual Clauses as a transfer mechanism.
           </p>
+          <p className="mt-2">These services also help to run FaB Stats:</p>
+          <ul className="list-disc list-inside mt-2 space-y-1">
+            <li><strong className="text-fab-text">Netlify</strong> hosts the site and runs its server functions</li>
+            <li><strong className="text-fab-text">Anthropic:</strong> the assistant and the screenshot reader use Claude, an AI model by Anthropic. When you use them, Anthropic receives your question and the stats needed to answer it, or the picture you upload. We don&apos;t keep the picture</li>
+            <li><strong className="text-fab-text">Neo4j:</strong> Player Scout searches a Neo4j database with the names and stats of public players. If you make your profile private, hide it from guests or delete your account, you are taken out within a day</li>
+            <li><strong className="text-fab-text">Pictures and videos:</strong> some load directly from other sites, such as TCGplayer and YouTube. Like any website, these see your IP address when they do</li>
+            <li><strong className="text-fab-text">azoni.ai</strong>, the site of FaB Stats&apos; developer, receives simple counts such as &quot;a game was finished&quot;, without names or accounts</li>
+          </ul>
         </section>
 
         <section>
@@ -97,8 +110,8 @@ export default function PrivacyPage() {
             FaB Stats uses the following browser storage mechanisms:
           </p>
           <ul className="list-disc list-inside mt-2 space-y-1">
-            <li><strong className="text-fab-text">Firebase Auth cookies:</strong> essential for keeping you signed in (session management)</li>
-            <li><strong className="text-fab-text">localStorage:</strong> caches non-sensitive data like user count and guest mode match data to reduce server requests</li>
+            <li><strong className="text-fab-text">Firebase sign-in data:</strong> essential for keeping you signed in (session management)</li>
+            <li><strong className="text-fab-text">localStorage:</strong> your settings, the state of the daily games, guest mode matches, and copies of public lists that save server requests</li>
           </ul>
           <p className="mt-2">
             We do not use advertising cookies, third-party tracking pixels, or analytics services.
@@ -109,8 +122,10 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-lg font-semibold text-fab-text mb-2">7. Data Retention</h2>
           <ul className="list-disc list-inside space-y-1">
-            <li><strong className="text-fab-text">Account &amp; match data:</strong> retained until you delete your account</li>
-            <li><strong className="text-fab-text">Notifications:</strong> automatically deleted after 30 days</li>
+            <li><strong className="text-fab-text">Account, match and visit data:</strong> retained until you delete your account. Matches you delete can be restored for 30 days</li>
+            <li><strong className="text-fab-text">Assistant:</strong> your questions and the answers are kept with your account email until you delete your account, so we can check how the assistant is doing</li>
+            <li><strong className="text-fab-text">Backups:</strong> we keep weekly copies of the database for four weeks. What you delete can remain in them until then</li>
+            <li><strong className="text-fab-text">Notifications:</strong> deleted after 30 days, the next time you mark your notifications as read</li>
             <li><strong className="text-fab-text">Feedback submissions:</strong> retained indefinitely for product improvement; contact us to request deletion</li>
             <li><strong className="text-fab-text">Guest mode data:</strong> stored in your browser only; cleared when you clear browser storage</li>
           </ul>

@@ -17,10 +17,13 @@ export function getTodayDateStr(): string {
 
 /** Get yesterday's date string in YYYY-MM-DD format (UTC). */
 export function getYesterdayDateStr(): string {
-  const now = new Date();
-  now.setUTCDate(now.getUTCDate() - 1);
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(now.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return getDateOffset(getTodayDateStr(), -1);
+}
+
+/** The date `days` after a YYYY-MM-DD date (before it with a minus). Reckoned in UTC: with local
+ *  time the day before came out one day too early in New Zealand, and no streak ever grew there. */
+export function getDateOffset(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }

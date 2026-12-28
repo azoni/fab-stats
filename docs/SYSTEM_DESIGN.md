@@ -39,7 +39,7 @@ almost every other design decision in the system.
 | Auth | **Firebase Auth** (email/password, Google OAuth, guest mode) |
 | Primary DB | **Firestore** (client SDK with `persistentLocalCache` + multi-tab manager) |
 | Hosting / CDN | **Netlify** (static `out/`, redirects, cache + security headers) |
-| Serverless | **Netlify Functions** (Node Lambda): store aggregator, OG image, KG, JSON-LD, lab data, GEM sync |
+| Serverless | **Netlify Functions** (Node Lambda): scheduled roll-ups, public profiles' matches, account deletion, OG image, KG, JSON-LD, GEM sync, assistant |
 | Edge | **Netlify Edge Functions** (Deno): OG meta-tag rewriting |
 | OG images | **satori** (JSX→SVG) + **@resvg/resvg-js** (SVG→PNG), WOFF fonts |
 | Knowledge graph | **Neo4j** (property graph + vector ANN) + **MiniLM** 384-dim embeddings |
@@ -70,7 +70,7 @@ flowchart TB
     subgraph Netlify["NETLIFY (CDN)"]
         STATIC["static out/<br/>one _.html per route family"]
         EDGE["EDGE — Deno<br/>og-rewrite + JSON-LD injection"]
-        FUNC["FUNCTIONS — Node<br/>store-aggregator (cron 30m/24h)<br/>og-image (satori+resvg)<br/>kg-* · jsonld · gem-sync · lab-data"]
+        FUNC["FUNCTIONS — Node<br/>store-aggregator (cron 30m/24h)<br/>leaderboard-compactor · community-aggregator<br/>player-matches · og-image (satori+resvg)<br/>kg-* · jsonld · gem-sync · lab-data"]
     end
 
     NEO["Neo4j<br/>knowledge graph + vector ANN"]
@@ -150,9 +150,9 @@ Firebase; serverless/edge functions fill the gaps.
 |---|---|
 | No SSR → dynamic routes can't be pre-rendered per entity | `generateStaticParams` emits one `_.html` stub per route; client reads the real slug from `usePathname()`; Netlify redirects `/player/*` → `/player/_.html` |
 | No server → can't put per-entity data in HTML for crawlers | **Edge functions** rewrite OG/Twitter meta + JSON-LD at request time |
-| Firebase API keys ship in client JS | Firestore **security rules** are the real boundary; keys are domain-restricted but assumed public |
-| Clients can't read *other* users' private matches | **Serverless aggregators** (admin SDK) precompute public rollups (leaderboard, stores, meta, H2H) |
-| No backend to rate-limit / validate writes | Rules do field validation; some abuse vectors are accepted (see §11) |
+| Firebase API keys ship in client JS | Firestore **security rules** are the real boundary; the keys are public by design |
+| Clients can't read *other* users' private matches | **Serverless aggregators** (admin SDK) precompute public rollups (leaderboard, stores, meta), and `player-matches` hands out a public profile's matches without the opponents' names |
+| No backend to rate-limit / validate writes | Rules check fields, and who may change a shared number and by how much |
 
 This is the thread that ties the whole system together: **anything a single client can compute about
 itself is done client-side; anything that requires crossing the public/private boundary is precomputed
@@ -172,9 +172,10 @@ entry or feed event only belongs to the first one while its player is public:
   OG images, store aggregation, and the KG, all without touching private data.
 - **`storeAggregates/{slug}`** + `_directory` — precomputed store pages (written only by the
   aggregator via admin SDK).
+- **`community/*`** — ready-made copies for the first page load: rankings, totals, meta, player
+  directory. Those ending in `_auth` need a sign-in, because they include players who hide from guests.
 - **`heroMatchups/{docId}`** — community hero-vs-hero tallies, **bucketed by month** to bound doc
   growth; split by format / event type / rated.
-- **`h2h/{pairId}`** — precomputed head-to-head between two FaB Stats users (`pairId` = sorted UIDs).
 - **`feedEvents/{id}`** — public activity stream (imports, achievements, placements, game results).
 - **`teams/`, `groups/`, `leagues/`** (+ `teamnames/`, `groupnames/`, `leaguenames/` slug indexes,
   + `members` subcollections).
@@ -182,9 +183,12 @@ entry or feed event only belongs to the first one while its player is public:
   cross-player fingerprint.
 - Per-game results + public stats (`fabdoku-results`, `crosswordPlayerStats`, …).
 
-### Private (owner-only)
-- **`users/{uid}/matches/{matchId}`** — the raw match records. *The crown jewels* — kept private so
-  strategy/meta knowledge isn't leaked.
+### Private (the player and admins)
+- **`users/{uid}/matches/{matchId}`** — the raw match records, with opponents' names and notes. Visitors
+  of a public profile get them through `player-matches`, which leaves out private notes and the names
+  of opponents who don't show theirs.
+- **`h2h/{pairId}`** — precomputed head-to-head between two FaB Stats users (`pairId` = sorted UIDs),
+  readable by these two.
 - **`users/{uid}/notifications`, `/groups`, per-game `-stats`** etc.
 - **`conversations/{id}` + `/messages`** — gated by a `participants` array; deterministic `id` =
   sorted UIDs.
@@ -194,22 +198,25 @@ entry or feed event only belongs to the first one while its player is public:
   `admin/badges`, `admin/mutedWallUsers`, `admin/discord-bot/*`.
 
 **Key insight:** the public/private split is the spine of the whole system. Raw matches are private;
-every public surface (rank, store, meta, H2H, KG, OG image) is a **derived, precomputed projection**
+every public surface (rank, store, meta, KG, OG image) is a **derived, precomputed projection**
 of those matches that deliberately exposes only aggregate or opted-in (`isPublic`) data.
 
 ```mermaid
 flowchart LR
-    PRI["PRIVATE<br/>users/uid/matches/*<br/>(raw decklists & results)"]
-    PRI -->|"updateLeaderboardEntry (client, on import)"| LB["leaderboard/uid<br/>denormalized public stats<br/>+ venueBreakdown + venueSlugs"]
+    PRI["PRIVATE<br/>users/uid/matches/*<br/>(opponents, results, notes)"]
+    PRI -->|"updateLeaderboardEntry (client, on every change)"| LB["leaderboard/uid<br/>denormalized public stats<br/>+ venueBreakdown + venueSlugs"]
     PRI -->|"updateCommunityHeroMatchups (client)"| HM["heroMatchups<br/>monthly community meta"]
-    PRI -->|"computeH2HForUser (client)"| H2H["h2h/pairId"]
+    PRI -->|"computeH2HForUser (client)"| H2H["h2h/pairId<br/>(the two players only)"]
+    PRI -->|"player-matches (on request, admin SDK)"| PM["a public profile's matches,<br/>opponents without names"]
+    LB -->|"leaderboard-compactor + community-aggregator (cron)"| CO["community/*<br/>rankings, meta, player directory"]
+    HM -->|"matchup-snapshot (daily)"| MS["ready-made matchup totals"]
     LB -->|"store-aggregator (cron, admin SDK)"| SA["storeAggregates/slug<br/>+ _directory"]
     LB -->|"kg-sync (nightly, admin SDK)"| KG["Neo4j graph<br/>Player/Hero/Team nodes"]
     LB -->|"Firestore REST (edge)"| OG["OG images + meta tags"]
     classDef priv fill:#3a1f1f,stroke:#a33,color:#fff
     classDef pub fill:#1f2f3a,stroke:#39c,color:#fff
-    class PRI priv
-    class LB,HM,H2H,SA,KG,OG pub
+    class PRI,H2H priv
+    class LB,HM,PM,CO,MS,SA,KG,OG pub
 ```
 
 `MatchRecord` core fields: `date`, `heroPlayed`, `opponentHero`, `opponentName`, `opponentGemId`,
@@ -228,8 +235,9 @@ flowchart LR
   `/teams/*`, `/group/*`, `/leagues/*`, `/stores/*`, `/inbox/*` to their `_.html` stubs. The
   component then reads the **real** slug from `usePathname()` (because `useParams()` returns the
   generated `"_"`). This is the single most important — and most error-prone — frontend pattern.
-- **State:** React + module-level caches in hooks (e.g. `useMatches` caches per-uid across
-  mount/unmount); real-time `onSnapshot` listeners for messages/notifications.
+- **State:** React + module-level caches. The player's own matches live in one shared list
+  (`match-store.ts`), so an edit or an import on one page shows on all others at once; real-time
+  `onSnapshot` listeners for messages/notifications.
 - **Theming:** Tailwind v4 `@theme` compiles utilities to `var(--color-…)`, so switching
   `<html data-theme>` re-skins the app with no CSS rebuild. An inline `<head>` script applies the
   saved theme before paint to avoid a flash.
@@ -270,13 +278,16 @@ no cached aggregates for the *owner's* view. `stats.ts` derives overall/hero/opp
 stats, playoff finishes, streaks, tournament analytics (start patterns, bounce-back, rolling 10-event
 win rate, submarine runs), day-2 boundaries, and event-type classification
 (`override → refineEventType → guessFromNotes`, lowest-prestige wins, a qualifier is never the major it leads to).
-Achievements (200+) are pure checks; only earned IDs are persisted, and `detectNewAchievements`
+Achievements (300+) are pure checks; only earned IDs are persisted, and `detectNewAchievements`
 diffs before/after. Mastery tiers and badge tiers are count-based.
 
 ### 6.5 Aggregation & Serverless (the public projections)
 This is where the public/private boundary is crossed, server-side:
-- **`updateLeaderboardEntry`** (client, on import) writes the per-user public stats doc incl.
-  `venueBreakdown` + `venueSlugs`.
+- **`updateLeaderboardEntry`** (client, after every import, edit and deletion) writes the per-user
+  public stats doc incl. `venueBreakdown` + `venueSlugs`.
+- **`leaderboard-compactor.mts`** (every 30 min) and **`community-aggregator.mts`** (twice a day)
+  publish ready-made copies in `community/*`: rankings, totals, home page meta, player directory. The
+  second one also corrects copies of privacy settings that got out of step with the profile.
 - **`store-aggregator.mts`** (cron **every 30 min**; **full** resync if >24h since last full, else
   **incremental**): reads leaderboard docs via admin SDK, rolls up per-venue player/hero/format stats
   into `storeAggregates/{slug}`. Incremental finds changed docs since the last run, collects affected
@@ -284,12 +295,13 @@ This is where the public/private boundary is crossed, server-side:
   totals but are **not named** (`isPublic` filter). Full sync corrects drift (e.g. a player who *left*
   a store — incremental can't see removals). See §9.2 for the full flow.
 - **`hero-matchups.ts`** — incremental community meta, month-bucketed, mirror-deduped by
-  `opponentGemId` + lexicographic UID order.
+  `opponentGemId` + lexicographic UID order. `matchup-snapshot.mts` adds the closed months up once a day,
+  so the matchup page reads a ready-made copy plus the current month instead of thousands of counters.
 - **`h2h.ts`** — precomputed pairwise records for instant `/compare`.
 - **Knowledge graph** — nightly `kg-sync` ingests public leaderboard + matchups + articles into
   **Neo4j** (Player/Hero/Team nodes, `MATCHUP_WITH` edges). `kg-search` embeds free-text queries with
-  a ~90 MB MiniLM model and runs vector ANN (optionally graph-filtered). `kg-graph`/`kg-stats`/
-  `jsonld`/`lab-data` expose graph data, schema.org JSON-LD, and the `/lab` admin console.
+  a ~90 MB MiniLM model and runs vector ANN (optionally graph-filtered). `jsonld` serves
+  schema.org JSON-LD; `kg-graph`/`kg-stats`/`lab-data` feed the `/lab` console and answer admins only.
 
 ### 6.6 OG Images & SEO
 The static-export consequence: there's no per-entity HTML, so social previews are built at the edge.
@@ -306,7 +318,7 @@ The static-export consequence: there's no per-entity HTML, so social previews ar
 Teams, groups (with user-scoped membership docs for fast enumeration), leagues (scoring rules +
 on-demand standings), friendships and DMs (**deterministic sorted-UID IDs** to avoid duplicate docs),
 a global activity **feed** (visibility-filtered, deduped by user+type+date), **match comment threads**
-(fingerprint-keyed across both players), polls, **featured profiles** (22 "reason" pools shuffled per
+(fingerprint-keyed across both players), polls, **featured profiles** ("reason" pools shuffled per
 load), unified **SmartSearch** (players + teams + stores), the **store directory** (3-tier
 memory→localStorage(SWR)→cold-aggregation cache), and a **mute/block** layer that filters spam from
 every public surface.
@@ -341,9 +353,11 @@ The system is **eventually consistent** by design, with caching at many layers:
 | OG images | CDN `s-maxage=1h` + `swr=1d` | ≤ 1h |
 | Firestore client | `persistentLocalCache` | until revalidation |
 | Store directory | memory + localStorage SWR, 15-min TTL | ≤ 15 min |
-| Leaderboard doc | recomputed on import (not live) | until next import/backfill |
+| Leaderboard doc | recomputed when the player's matches change | seconds |
+| Rankings, totals, player directory | cron 30 min / twice a day | ≤ 30 min / ≤ 12 h |
 | Store aggregates | cron 30 min / full 24h | ≤ 30 min (≤ 24h for removals) |
-| Community meta / H2H | on import + backfill | minutes–hours |
+| Community matchups | current month live, closed months published once a day | seconds (≤ 24h for older months) |
+| H2H | recomputed when either player's matches change | seconds |
 | Knowledge graph | nightly sync | ≤ 24h |
 | Admin status | in-memory, 10-min TTL | ≤ 10 min |
 
@@ -355,17 +369,22 @@ consistency is not worth the complexity (see the store-aggregation discussion in
 
 ## 8. Security & Privacy Model
 
-- **Firestore rules are the only real boundary** (no server to mediate). Public docs are world- or
-  auth-readable; private match data is owner-only; `admin/*` writes require the admin email list.
-- **Public/private split** keeps raw decklists/matches private while still powering rich public
+- **Firestore rules are the boundary** for everything the browser reads and writes. Public docs are
+  world- or auth-readable; match records belong to the player and admins; `admin/*` writes require the
+  admin email list. For a list, a rule only knows the fields the query filters, so every list filters
+  `isPublic` (and `hideFromGuests` for guests).
+- **Server functions use the admin SDK, which skips the rules.** What they hand out is their own
+  responsibility: `player-matches` checks the profile's visibility, admin tools check the admin list.
+- **Public/private split** keeps match records private while still powering rich public
   features via aggregates.
 - **`isPublic` / `hideFromGuests` / `hideFromFeed` / `hideFromSpotlight`** give users graduated
   visibility control; aggregators and the KG honor them. They are repeated in the leaderboard entry
   and the feed events, and a public player's name in the search index: `updateProfile` changes these
   copies together with the setting, and `community-aggregator` corrects what is left twice a day.
-- **Accepted risks** (no backend to prevent them): client could spam community counters
-  (`heroMatchups`, `kudos`, `commentCount`) — mitigated by throttles + field validation, not hard
-  auth; Firebase keys are public (rules-gated); admin emails are discoverable by any authed user.
+- **Shared numbers** move together with what they count, in one batch: `memberCount` with the member
+  entry, a kudos counter with the kudos. The rules refuse one without the other.
+- **Account deletion** runs on the server (`delete-account.mts`). A test compares the collections in
+  `firestore.rules` with what the deletion covers, so a new collection can't be forgotten.
 - **CSP / security headers** in `netlify.toml` (X-Frame-Options DENY, HSTS, Referrer-Policy, etc.);
   CSP must permit `unsafe-inline` script for the Firebase auth flow.
 
@@ -435,7 +454,7 @@ private matches, so the page *must* read a precomputed public doc built by somet
 access. (2) **Read amplification** — rebuilding a store re-reads every player at it; doing that
 synchronously on every import (×N stores, ×many concurrent importers) is wasteful; the cron
 **coalesces**. (3) **Self-healing** — the nightly full sync fixes drift incremental can't see (e.g.
-a player who *left* a store). An on-demand trigger (`?mode=incremental`) exists for instant refresh.
+a player who *left* a store).
 
 ### 9.3 Social share / OG image
 
@@ -472,36 +491,43 @@ sequenceDiagram
     B->>N: GET /player/alex
     N-->>B: /player/_.html (static stub)
     B->>B: hydrate, read slug from usePathname()
-    B->>FS: getProfileByUsername (leaderboard)
-    B->>FS: if owner/admin, load private matches
+    B->>FS: getProfileByUsername
+    alt your own profile, or an admin's visit
+        B->>FS: load the matches
+    else somebody else's public profile
+        B->>N: POST /api/player-matches
+        N->>FS: read them with the admin SDK
+        N-->>B: the matches, opponents without names
+    end
     B->>B: compute stats in useMemo, render
 ```
 
 ```
 /player/alex → Netlify rewrite → /player/_.html (static)
   → React hydrates, reads slug from usePathname()
-  → getProfileByUsername (leaderboard) → if owner/admin: load private matches
+  → getProfileByUsername → own profile or admin: load the matches from Firestore
+                          → otherwise: POST /api/player-matches (opponents without names)
   → compute*Stats (client, useMemo) → render
 ```
 
 ---
 
-## 10. The Big Tradeoffs (interview meat)
+## 10. The Big Tradeoffs
 
 | Decision | Why | What it costs |
 |---|---|---|
 | **Static export, no server** | Cheap, auto-scaling, zero ops | No SSR; `_.html` stub trick; OG at edge; keys client-side |
-| **Client-side Firebase + rules** | No auth backend; per-user data is client-shaped | Keys public; no central rate-limit/validation; abuse vectors accepted |
+| **Client-side Firebase + rules** | No auth backend; per-user data is client-shaped | Keys public; no central rate limit; every shared counter needs its own rule |
 | **Public/private doc split** | Protect raw matches; still enable public features | Must maintain *derived* public docs in sync with private source |
 | **Precomputed aggregates (store/meta/H2H)** | Clients can't read others' private data; read scales with #stores not #matches | Backend complexity; staleness; consistency upkeep |
 | **Batch cron aggregation (30m/24h)** | Coalesces redundant rebuilds; cheap | ≤30 min latency; removals only caught by full sync |
 | **Stats computed client-side (pure fns)** | Real-time UI on edit; no compute layer; matches are small (<1k) | Slow on huge histories; can't query "top players" without iteration → hence leaderboard doc |
-| **Leaderboard = single denormalized doc** | One read per player to rank | Must re-sync on every change; stale until import/backfill |
-| **Edge OG rewrite** | Per-entity previews without per-entity HTML | Firestore call per crawl; Deno can't import `src/` → duplicated helpers (drift risk) |
+| **Leaderboard = single denormalized doc** | One read per player to rank | Must be rewritten after every change of the player's matches |
+| **Edge OG rewrite** | Per-entity previews without per-entity HTML | Firestore call per crawl; the edge functions keep copies of a few helpers (drift risk) |
 | **satori+resvg over headless Chrome** | <1 MB vs 500 MB; sub-second; cheap | Layout quirks; explicit sizes; WOFF-only fonts |
 | **Guest mode (localStorage) + migrate** | Zero-friction trial | Data lost if storage cleared; no cross-device |
 | **Per-game isolated collections** | Independent evolution; safe deletion | Schema duplication per game; no cross-game aggregation |
-| **UTC-only game seeds** | Same puzzle worldwide; deterministic | Easy to break with local-time date calls (lint-enforced) |
+| **UTC-only game seeds** | Same puzzle worldwide; deterministic | Easy to break with local-time date calls → one shared helper (`games/date.ts`), tested in five time zones |
 | **Frozen FaBdoku hash** | Preserves all historical puzzles | Two hash impls forever; legacy debt |
 | **Deterministic IDs (friendships/convos/H2H/threads)** | Idempotent, dedup without a server | 3rd participant needs new scheme; UID exposure |
 | **Analytics as bucketed counters** | Avoids Firestore hot-doc write limit | Can't slice by user/precise time |
@@ -518,17 +544,15 @@ fault lines if it grew 100×:
    `useMemo` on the main thread. *Fix:* web worker, or precompute a per-user stats cache server-side.
 2. **`importMatchesFirestore` reads *all* existing matches** to build the dedup set on every import.
    *Fix:* maintain a fingerprint index doc, or query by date range.
-3. **No central rate-limiting / write validation.** Community counters (`heroMatchups`, `kudos`,
-   `commentCount`) are client-writable. *Fix:* move these writes behind a serverless function /
-   callable with server-side validation and quotas.
+3. **Community counters are written by the browser**, within what the rules allow. *Fix:* count on the
+   server, from the match records.
 4. **Leaderboard re-sync is O(all users)** in 25-user batches with no checkpointing — hours at scale,
    restart-from-zero on crash. *Fix:* incremental/cursored backfill, or event-driven recompute.
 5. **Store aggregation coalesced at 30 min** but full sync re-reads the entire leaderboard. *Fix:*
    for freshness, **trigger a scoped incremental sync on import** (debounced) — re-reads only that
-   user's 1–3 stores; keep the cron as a safety net. (Discussed with the team; deferred because ≤30
-   min is acceptable UX.)
-6. **Edge/Lambda ↔ `src/` duplication** (Deno can't import the app tree). *Fix:* a shared package
-   compiled for both runtimes, or codegen, to kill drift between `og-rewrite*` and `og-image`.
+   user's 1–3 stores; keep the cron as a safety net. (Deferred: ≤30 min is acceptable.)
+6. **Helpers copied into the edge functions.** The Node functions import light modules from `src/lib`
+   directly; the edge functions still carry their own versions. *Fix:* share them there too.
 7. **KG nightly sync** → 24h lag for new players / privacy changes. *Fix:* incremental KG upserts on
    import for opted-in public players.
 8. **OG cold-start** (satori + ~font load) can exceed crawler timeouts on first share. *Fix:* warm
@@ -553,7 +577,7 @@ fault lines if it grew 100×:
 - Overall / hero / opponent / matchup / event / venue stats; format splitting
 - Playoff finish classification, trophy case, best finish
 - Tournament analytics (start patterns, bounce-back, rolling win rate, submarine runs, after-bye, etc.)
-- 200+ achievements, hero mastery tiers, profile/event/admin badges, kudos
+- 300+ achievements, hero mastery tiers, profile/event/admin badges, kudos
 - Profile customization (themes, backgrounds, card borders, underlines, emblems, showcase)
 - Public/private visibility controls; "On This Day"; share cards
 

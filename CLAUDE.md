@@ -6,8 +6,9 @@ Flesh and Blood TCG stats tracker with daily minigames. Built for fabstats.net.
 
 ```bash
 npx tsc --noEmit          # Type check — run after every change
+npm test                  # Unit tests (scripts/*.test.ts) — CI runs these and the type check
 npm run build             # Full build (extension zip + Next.js static export)
-npm run dev               # Dev server
+npm run dev               # Dev server (without the Netlify functions: other players' matches stay empty)
 npm run lint              # ESLint
 npm run format            # Prettier — format all src files
 npm run format:check      # Check formatting without writing
@@ -26,9 +27,9 @@ npm run format:check      # Check formatting without writing
 
 ## Rules — Do This
 
-- **Always use UTC for game dates.** `getTodayDateStr()` from `src/lib/games/date.ts` is canonical (re-exported by `src/lib/fabdoku/puzzle-generator.ts`, but import from `games/date` unless you also need the puzzle pools — the generator drags the frozen pools + card manifest along). Use `getUTCFullYear()`, `getUTCMonth()`, `getUTCDate()` — never local-time variants for game logic.
+- **Always use UTC for game dates.** `getTodayDateStr()` from `src/lib/games/date.ts` is canonical (re-exported by `src/lib/fabdoku/puzzle-generator.ts`, but import from `games/date` unless you also need the puzzle pools — the generator drags the frozen pools + card manifest along). Use `getUTCFullYear()`, `getUTCMonth()`, `getUTCDate()` — never local-time variants for game logic. The day before a puzzle is `getDateOffset(date, -1)` from the same file.
 - **Run `npx tsc --noEmit` after every change.** It catches most bugs in ~5 seconds.
-- **Use the ref pattern for callbacks in useEffect.** Keep `react-hooks/exhaustive-deps` clean — `npm run lint` flags violations (Next 16 no longer lints during `next build`, and CI runs only tsc, so lint drift ships silently unless you run it). If a callback is used inside a useEffect, access it via a ref:
+- **Use the ref pattern for callbacks in useEffect.** Keep `react-hooks/exhaustive-deps` clean — `npm run lint` flags violations (Next 16 no longer lints during `next build`, and CI doesn't lint either, so lint drift ships silently unless you run it). If a callback is used inside a useEffect, access it via a ref:
   ```tsx
   const fnRef = useRef(fn);
   fnRef.current = fn;
@@ -56,7 +57,7 @@ npm run format:check      # Check formatting without writing
 ### Data Model
 
 - **Public data:** `leaderboard/{userId}` — used by OG image function. Others can read an entry only while its player is public, so every query filters `isPublic` (and `hideFromGuests` for guests)
-- **Private data:** `users/{userId}/matches/{matchId}` — only readable by owner
+- **Private data:** `users/{userId}/matches/{matchId}` — only the player and admins can read it. Visitors of a public profile get the matches from `/api/player-matches` (`netlify/functions/player-matches.mts`), which decides with `src/lib/public-matches.ts` what they may see: no private notes or GEM IDs, and an opponent's name only if that player shows it
 - **Privacy settings:** `usernames`, `leaderboard` and `feedEvents` repeat names or settings of the profile. `updateProfile()` keeps them in line, and `netlify/functions/lib/profile-copies.ts` corrects leftovers twice a day (and removes visits by players who are no longer public). A new copy belongs in both
 - **Lists and rules:** for a list, Firestore only knows the fields the query filters. A rule with `resource.data.get('field', default)` then sees the default and lets everything through; read the field directly (`resource.data.field == false`), so that a list without the filter is refused
 - **Teams:** `teams/{teamId}` + `teams/{teamId}/members/{uid}` + `teamnames/{slug}`

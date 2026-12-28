@@ -10,6 +10,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { getDateOffset } from "@/lib/games/date";
 import { logToEcosystem } from "../mcp-webhook";
 import type {
   FaBdokuResult,
@@ -285,14 +286,4 @@ export function buildPicksFromResults(results: FaBdokuResult[]): PickData {
     }
   }
   return { totalPlayers: results.length, cells };
-}
-
-/** Helper: offset a YYYY-MM-DD date string by N days (UTC). */
-function getDateOffset(dateStr: string, days: number): string {
-  const d = new Date(dateStr + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${dd}`;
 }

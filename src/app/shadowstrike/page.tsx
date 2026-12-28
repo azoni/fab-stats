@@ -11,16 +11,12 @@ import { createFreshGameState, loadGameState, saveGameState, cleanupOldStates } 
 import { saveResult, loadStats, markShared } from "@/lib/shadowstrike/firestore";
 import { createShadowStrikeFeedEvent } from "@/lib/feed";
 import { logActivity } from "@/lib/activity-log";
+import { getTodayDateStr } from "@/lib/games/date";
 import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
 import { useGameFx } from "@/components/games/fx";
 import type { ShadowStrikeGameState, ShadowStrikeStats } from "@/lib/shadowstrike/types";
-
-function getTodayDateStr(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-}
 
 export default function ShadowStrikePage() {
   const { user, profile } = useAuth();

@@ -381,7 +381,7 @@ export default function FaBdokuPage() {
               <li>Tap a filled cell to <strong className="text-fab-text">replace</strong> your pick &mdash; this uses another guess.</li>
               <li>Each card can only be used <strong className="text-fab-text">once</strong> across the entire grid.</li>
               <li>Pitch variants (Red, Yellow, Blue) count as <strong className="text-fab-text">separate cards</strong>.</li>
-              <li>A new puzzle appears every day at midnight.</li>
+              <li>A new puzzle appears every day at midnight UTC.</li>
             </ul>
           </div>
         )}
@@ -449,7 +449,7 @@ export default function FaBdokuPage() {
             <li>You have <strong className="text-fab-text">12 guesses</strong> to fill all 9 cells. That gives you <strong className="text-fab-text">3 extra</strong> to change your mind.</li>
             <li>Tap a filled cell to <strong className="text-fab-text">replace</strong> your pick &mdash; this uses another guess.</li>
             <li>Each hero can only be used <strong className="text-fab-text">once</strong> across the entire grid.</li>
-            <li>A new puzzle appears every day at midnight.</li>
+            <li>A new puzzle appears every day at midnight UTC.</li>
           </ul>
 
           <div className="border-t border-fab-border pt-3">

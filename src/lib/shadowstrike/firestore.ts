@@ -1,17 +1,12 @@
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { getDateOffset } from "@/lib/games/date";
 import { logToEcosystem } from "../mcp-webhook";
 import type { ShadowStrikeResult, ShadowStrikeStats } from "./types";
 
 const RESULTS_COL = "shadowstrike-results";
 const STATS_DOC = "shadowstrike-stats";
 const STATS_PUBLIC_COL = "shadowstrikePlayerStats";
-
-function getDateOffset(dateStr: string, days: number): string {
-  const d = new Date(dateStr + "T12:00:00");
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 function defaultStats(): ShadowStrikeStats {
   return {

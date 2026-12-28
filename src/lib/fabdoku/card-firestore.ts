@@ -10,6 +10,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { getDateOffset } from "@/lib/games/date";
 import type { FaBdokuResult, FaBdokuStats, PickData, UniquenessData } from "./types";
 import type { CardGameState } from "./card-game-state";
 
@@ -223,13 +224,4 @@ export function buildLocalCardPicks(state: CardGameState): PickData {
     }
   }
   return { totalPlayers: 1, cells };
-}
-
-function getDateOffset(dateStr: string, days: number): string {
-  const d = new Date(dateStr + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${dd}`;
 }
