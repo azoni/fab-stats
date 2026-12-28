@@ -138,9 +138,6 @@ export interface LeaderboardEntry {
   uniqueHeroes: number;
   topHero: string;
   topHeroMatches: number;
-  nemesis?: string;
-  nemesisWinRate?: number;
-  nemesisMatches?: number;
   weeklyMatches: number;
   weeklyWins: number;
   weekStart: string;

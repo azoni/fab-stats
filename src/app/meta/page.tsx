@@ -136,7 +136,7 @@ function MetaPageInner() {
   // Don't load anything until the dates are known, or the whole history comes in.
   const waiting =
     (periodSelection.startsWith("season:") && seasonsLoading) || (periodSelection === "custom" && typing);
-  const { entries, loading: entriesLoading, error, reload } = useLeaderboard(true, { since: sinceDate, enabled: !waiting });
+  const { entries, loading: entriesLoading, error, reload } = useLeaderboard("public", { since: sinceDate, enabled: !waiting });
   const loading = waiting || entriesLoading;
 
   const allFormats = useMemo(

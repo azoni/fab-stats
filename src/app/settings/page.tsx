@@ -22,7 +22,7 @@ import {
   EmailAuthProvider,
   reauthenticateWithCredential,
 } from "firebase/auth";
-import { deleteAllFeedEventsForUser, syncFeedEventsVisibility } from "@/lib/feed";
+import { deleteAllFeedEventsForUser } from "@/lib/feed";
 import { SparklesIcon } from "@/components/icons/NavIcons";
 import { FeedbackModal } from "@/components/feedback/FeedbackModal";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -208,6 +208,33 @@ function YearInReview() {
   );
 }
 
+const PRIVACY_SWITCHES = [
+  {
+    field: "showNameOnProfiles",
+    label: "Show Name on Opponent Profiles",
+    on: "Your display name is visible when you appear as an opponent on other players' profiles.",
+    off: "Your name is hidden when you appear as an opponent on other players' profiles.",
+  },
+  {
+    field: "hideFromSpotlight",
+    label: "Hide from Player Spotlight",
+    on: "You won't appear in the Player Spotlight section on the homepage.",
+    off: "You may be featured in the Player Spotlight on the homepage based on your activity.",
+  },
+  {
+    field: "hideFromFeed",
+    label: "Hide from Activity Feed",
+    on: "Your imports, achievements, and placements won't appear in the community feed.",
+    off: "Your activity (imports, achievements, placements) is shown in the community feed.",
+  },
+  {
+    field: "hideFromGuests",
+    label: "Hide from Guests",
+    on: "Users who are not logged in cannot see your profile, stats, or leaderboard entry.",
+    off: "Anyone — even without an account — can view your profile and stats.",
+  },
+] as const;
+
 export default function SettingsPage() {
   const { user, profile, signOut, isGuest, refreshProfile } = useAuth();
   const { refreshMatches } = useMatches();
@@ -228,18 +255,8 @@ export default function SettingsPage() {
   const [needsPassword, setNeedsPassword] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [profileVisibility, setProfileVisibility] = useState<"public" | "friends" | "private">(
-    profile?.profileVisibility ?? (profile?.isPublic ? "public" : "private")
-  );
-  const [togglingPublic, setTogglingPublic] = useState(false);
-  const [showNameOnProfiles, setShowNameOnProfiles] = useState(profile?.showNameOnProfiles ?? false);
-  const [togglingName, setTogglingName] = useState(false);
-  const [hideFromSpotlight, setHideFromSpotlight] = useState(profile?.hideFromSpotlight ?? false);
-  const [togglingSpotlight, setTogglingSpotlight] = useState(false);
-  const [hideFromFeed, setHideFromFeed] = useState(profile?.hideFromFeed ?? false);
-  const [togglingFeed, setTogglingFeed] = useState(false);
-  const [hideFromGuests, setHideFromGuests] = useState(profile?.hideFromGuests ?? false);
-  const [togglingGuests, setTogglingGuests] = useState(false);
+  const profileVisibility = profile?.profileVisibility ?? (profile?.isPublic ? "public" : "private");
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(true);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -320,13 +337,12 @@ export default function SettingsPage() {
       const oldGemId = profile?.gemId;
 
       await updateProfile(user.uid, {
+        // An emptied field is saved as "" or 0; undefined would keep the old value.
         displayName: displayName.trim(),
-        firstName: firstName.trim() || undefined,
-        lastName: lastName.trim() || undefined,
-        searchName: searchName || undefined,
-        earnings: earnings ? parseFloat(earnings) : undefined,
-        // Write "" (not undefined) on clear so the field is actually blanked and
-        // stays consistent with the gemIds reservation delete below.
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        searchName,
+        earnings: parseFloat(earnings) || 0,
         gemId: trimmedGemId,
       });
 
@@ -377,6 +393,19 @@ export default function SettingsPage() {
     toast.success("Photo updated");
   }
 
+  async function savePrivacy(updates: Parameters<typeof updateProfile>[1]) {
+    if (!user) return;
+    setSavingPrivacy(true);
+    try {
+      await updateProfile(user.uid, updates);
+      await refreshProfile();
+    } catch {
+      toast.error("Failed to update privacy setting.");
+    } finally {
+      setSavingPrivacy(false);
+    }
+  }
+
   async function handleSaveDiscover(e: React.FormEvent) {
     e.preventDefault();
     if (!user || !profile) return;
@@ -425,10 +454,7 @@ export default function SettingsPage() {
     try {
       await updateProfile(user.uid, {
         socialLinks: Object.keys(links).length > 0 ? (links as NonNullable<typeof profile.socialLinks>) : {},
-        isPublic: true,
-        profileVisibility: "public",
       });
-      setProfileVisibility("public");
       await refreshProfile();
       toast.success("Discover links saved");
     } catch {
@@ -750,7 +776,8 @@ export default function SettingsPage() {
 
             <div className="flex flex-col gap-3 border-t border-fab-border pt-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-xs leading-5 text-fab-muted">
-                Tags are comma separated and searchable on the Players page. Your Discord stays on the profile card so people can connect without turning it into a public link.
+                {profileVisibility !== "public" && "Your profile isn't public, so other players won't see these links until you change that under Privacy. "}
+                Links and tags appear on the Players page within 12 hours, and players can search for the tags. Your Discord stays on the profile card so people can connect without turning it into a public link.
               </p>
               <div className="flex shrink-0 gap-2">
                 <Link
@@ -786,30 +813,11 @@ export default function SettingsPage() {
                   ? "Only your friends can view your profile. Others will see a private profile page."
                   : "Your profile is private. Only you can see your data."}
               </p>
-              <div className={`flex rounded-lg border border-fab-border overflow-hidden ${togglingPublic ? "opacity-50 pointer-events-none" : ""}`}>
+              <div className={`flex rounded-lg border border-fab-border overflow-hidden ${savingPrivacy ? "opacity-50 pointer-events-none" : ""}`}>
                 {(["public", "friends", "private"] as const).map((opt) => (
                   <button
                     key={opt}
-                    onClick={async () => {
-                      if (!user || profileVisibility === opt) return;
-                      setTogglingPublic(true);
-                      try {
-                        const nextPublic = opt === "public";
-                        await updateProfile(user.uid, { isPublic: nextPublic, profileVisibility: opt });
-                        setProfileVisibility(opt);
-                        // Sync feed events visibility in background
-                        if (profile) {
-                          const updatedProfile = { ...profile, isPublic: nextPublic };
-                          getMatchesByUserId(user.uid)
-                            .then((matches) => syncFeedEventsVisibility(updatedProfile, matches))
-                            .catch(() => {});
-                        }
-                      } catch {
-                        toast.error("Failed to update privacy setting.");
-                      } finally {
-                        setTogglingPublic(false);
-                      }
-                    }}
+                    onClick={() => profileVisibility !== opt && savePrivacy({ isPublic: opt === "public", profileVisibility: opt })}
                     className={`flex-1 px-3 py-2 text-xs font-semibold transition-colors ${
                       profileVisibility === opt
                         ? opt === "public"
@@ -826,117 +834,20 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between mt-4 pt-4 border-t border-fab-border">
-              <div>
-                <p className="text-sm text-fab-text">Show Name on Opponent Profiles</p>
-                <p className="text-xs text-fab-dim mt-0.5">
-                  {showNameOnProfiles
-                    ? "Your display name is visible when you appear as an opponent on other players' profiles."
-                    : "Your name is hidden when you appear as an opponent on other players' profiles."}
-                </p>
+            {PRIVACY_SWITCHES.map(({ field, label, on, off }) => (
+              <div key={field} className="flex items-center justify-between mt-4 pt-4 border-t border-fab-border">
+                <div>
+                  <p className="text-sm text-fab-text">{label}</p>
+                  <p className="text-xs text-fab-dim mt-0.5">{profile?.[field] ? on : off}</p>
+                </div>
+                <Switch
+                  checked={!!profile?.[field]}
+                  onCheckedChange={(next) => savePrivacy({ [field]: next } as Parameters<typeof updateProfile>[1])}
+                  disabled={savingPrivacy}
+                  label={label}
+                />
               </div>
-              <Switch
-                checked={showNameOnProfiles}
-                onCheckedChange={async (next) => {
-                  if (!user) return;
-                  setTogglingName(true);
-                  try {
-                    await updateProfile(user.uid, { showNameOnProfiles: next });
-                    setShowNameOnProfiles(next);
-                  } catch {
-                    toast.error("Failed to update setting.");
-                  } finally {
-                    setTogglingName(false);
-                  }
-                }}
-                disabled={togglingName}
-                label="Show Name on Opponent Profiles"
-              />
-            </div>
-
-            <div className="flex items-center justify-between mt-4 pt-4 border-t border-fab-border">
-              <div>
-                <p className="text-sm text-fab-text">Hide from Player Spotlight</p>
-                <p className="text-xs text-fab-dim mt-0.5">
-                  {hideFromSpotlight
-                    ? "You won't appear in the Player Spotlight section on the homepage."
-                    : "You may be featured in the Player Spotlight on the homepage based on your activity."}
-                </p>
-              </div>
-              <Switch
-                checked={hideFromSpotlight}
-                onCheckedChange={async (next) => {
-                  if (!user) return;
-                  setTogglingSpotlight(true);
-                  try {
-                    await updateProfile(user.uid, { hideFromSpotlight: next });
-                    setHideFromSpotlight(next);
-                  } catch {
-                    toast.error("Failed to update setting.");
-                  } finally {
-                    setTogglingSpotlight(false);
-                  }
-                }}
-                disabled={togglingSpotlight}
-                label="Hide from Player Spotlight"
-              />
-            </div>
-
-            <div className="flex items-center justify-between mt-4 pt-4 border-t border-fab-border">
-              <div>
-                <p className="text-sm text-fab-text">Hide from Activity Feed</p>
-                <p className="text-xs text-fab-dim mt-0.5">
-                  {hideFromFeed
-                    ? "Your imports, achievements, and placements won't appear in the community feed."
-                    : "Your activity (imports, achievements, placements) is shown in the community feed."}
-                </p>
-              </div>
-              <Switch
-                checked={hideFromFeed}
-                onCheckedChange={async (next) => {
-                  if (!user) return;
-                  setTogglingFeed(true);
-                  try {
-                    await updateProfile(user.uid, { hideFromFeed: next });
-                    setHideFromFeed(next);
-                  } catch {
-                    toast.error("Failed to update setting.");
-                  } finally {
-                    setTogglingFeed(false);
-                  }
-                }}
-                disabled={togglingFeed}
-                label="Hide from Activity Feed"
-              />
-            </div>
-
-            <div className="flex items-center justify-between mt-4 pt-4 border-t border-fab-border">
-              <div>
-                <p className="text-sm text-fab-text">Hide from Guests</p>
-                <p className="text-xs text-fab-dim mt-0.5">
-                  {hideFromGuests
-                    ? "Users who are not logged in cannot see your profile, stats, or leaderboard entry."
-                    : "Anyone — even without an account — can view your profile and stats."}
-                </p>
-              </div>
-              <Switch
-                checked={hideFromGuests}
-                onCheckedChange={async (next) => {
-                  if (!user) return;
-                  setTogglingGuests(true);
-                  try {
-                    await updateProfile(user.uid, { hideFromGuests: next });
-                    setHideFromGuests(next);
-                  } catch {
-                    toast.error("Failed to update setting.");
-                  } finally {
-                    setTogglingGuests(false);
-                  }
-                }}
-                disabled={togglingGuests}
-                label="Hide from Guests"
-              />
-            </div>
+            ))}
           </div>
         </Collapsible>
       </div>

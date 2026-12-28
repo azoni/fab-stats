@@ -24,11 +24,15 @@ async function fetchPlayer(username: string): Promise<PlayerData | null> {
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: "leaderboard" }],
+          // The filters after the username are the ones the rules ask of a visitor.
           where: {
-            fieldFilter: {
-              field: { fieldPath: "username" },
-              op: "EQUAL",
-              value: { stringValue: username.toLowerCase() },
+            compositeFilter: {
+              op: "AND",
+              filters: [
+                { fieldFilter: { field: { fieldPath: "username" }, op: "EQUAL", value: { stringValue: username.toLowerCase() } } },
+                { fieldFilter: { field: { fieldPath: "isPublic" }, op: "EQUAL", value: { booleanValue: true } } },
+                { fieldFilter: { field: { fieldPath: "hideFromGuests" }, op: "EQUAL", value: { booleanValue: false } } },
+              ],
             },
           },
           limit: 1,

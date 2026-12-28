@@ -22,9 +22,13 @@
 //                               headline numbers the /meta OG tags + image show;
 //                               previously recomputed from a 500-doc leaderboard
 //                               scan on EVERY /meta page view (and per OG render)
+//   Copies of names and privacy settings that differ from the profile, see
+//   ./lib/profile-copies.ts
 
 import type { Config } from "@netlify/functions";
+import type { DocumentSnapshot, QuerySnapshot } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebase-admin.ts";
+import { PROFILE_FIELDS, correctProfileCopies, type ProfileCopy } from "./lib/profile-copies.ts";
 
 // Hard-blocked test/spam accounts — mirror of src/lib/blocked-users.ts.
 const BLOCKED_USER_IDS = new Set<string>([
@@ -34,16 +38,18 @@ const BLOCKED_USER_IDS = new Set<string>([
 // Keep well under Firestore's 1MB doc limit (leave headroom for metadata).
 const DOC_SIZE_LIMIT = 900_000;
 
-interface UsernameDoc {
-  userId?: string;
-  displayName?: string;
-  searchName?: string;
+// The heavy arrays (per hero, per store) stay out of the read.
+const LEADERBOARD_FIELDS = [
+  "userId", "photoUrl", "topHero", "topHeroMatches", "totalMatches", "totalWins", "heroBreakdown", "winRate",
+  "eloRating", "teamName", "teamIconUrl", "teamVisibility", "createdAt", "updatedAt",
+] as const;
+
+interface ProfileDoc extends ProfileCopy {
+  socialLinks?: SocialLinks;
 }
 
 interface LeaderboardDoc {
   userId: string;
-  username?: string;
-  displayName?: string;
   photoUrl?: string;
   topHero?: string;
   topHeroMatches?: number;
@@ -55,23 +61,8 @@ interface LeaderboardDoc {
   teamName?: string;
   teamIconUrl?: string;
   teamVisibility?: "public" | "private";
-  hideFromSpotlight?: boolean;
-  hideFromGuests?: boolean;
-  isPublic?: boolean;
   createdAt?: string;
   updatedAt?: string;
-}
-
-/** users/{uid}/profile/main — the source of truth for privacy flags (the
- *  leaderboard mirror can be stale, and account-only users have no leaderboard
- *  doc at all). */
-interface ProfileDoc {
-  uid?: string;
-  displayName?: string;
-  isPublic?: boolean;
-  profileVisibility?: string;
-  hideFromSpotlight?: boolean;
-  hideFromGuests?: boolean;
 }
 
 /** Compact directory record — short keys to fit thousands of players in one
@@ -88,13 +79,29 @@ interface CompactPlayer {
   ti?: string; // teamIconUrl (public team only)
   c?: number; // createdAt (epoch seconds) — for "newest" sort
   v?: number; // lastVisit (epoch DAY seconds) — for "recently active" default sort
+  l?: SocialLinks; // the links and tags the Players page shows
+}
+
+type SocialLinks = Record<string, string | string[]>;
+
+// A Discord name stays on the profile (Settings says so).
+const LINK_FIELDS = [
+  "twitter", "fabrary", "fabraryName", "metafy", "metafyTitle", "metafyGuide", "metafyGuideTitle", "metafyProfile", "discoverTags",
+];
+const LINKS_MAX = 2_000; // characters; everybody shares one document
+
+function directoryLinks(links: SocialLinks | undefined): SocialLinks | undefined {
+  const shown = Object.fromEntries(LINK_FIELDS.filter((f) => links?.[f]?.length).map((f) => [f, links![f]]));
+  const size = JSON.stringify(shown).length;
+  return size > 2 && size <= LINKS_MAX ? shown : undefined;
 }
 
 // ── /meta headline summary ────────────────────────────────────────────────
 // Same aggregation the og-rewrite-meta edge function and og-image used to run
 // inline over a 500-doc slice of the leaderboard on every request. Computed
 // here over EVERY guest-visible entry instead (the slice made the totals an
-// arbitrary subset) and published as one small doc.
+// arbitrary subset, the logged-out /meta page shows the same set) and published
+// as one small doc.
 
 interface MetaHeroAgg {
   hero: string;
@@ -133,8 +140,6 @@ function buildMetaSummary(docs: LeaderboardDoc[]): MetaSummary {
 
   for (const d of docs) {
     if (!d.userId || BLOCKED_USER_IDS.has(d.userId)) continue;
-    // Guest-visible entries only — the same set the logged-out /meta page shows.
-    if (d.isPublic !== true || d.hideFromGuests === true) continue;
     playerCount++;
     totalMatches += Number(d.totalMatches || 0);
 
@@ -179,126 +184,35 @@ function buildMetaSummary(docs: LeaderboardDoc[]): MetaSummary {
   return { totalPlayers: playerCount, totalMatches, totalHeroes: heroMap.size, mostPlayed, bestWinRate };
 }
 
-async function buildPlayers(): Promise<{
-  all: CompactPlayer[];
-  guest: CompactPlayer[];
-  total: number;
-  withStats: number;
-  healedPrivacyFields: number;
-  metaSummary: MetaSummary;
-}> {
-  const db = getAdminDb();
-  const [unameSnap, lbSnap, visitSnap, profileSnap] = await Promise.all([
-    db.collection("usernames").get(),
-    db.collection("leaderboard").get(),
-    db.collection("analytics").doc("userLastVisit").get(),
-    // Only the privacy fields — avoids pulling full profile docs (bios, links…).
-    db
-      .collectionGroup("profile")
-      .select("uid", "isPublic", "profileVisibility", "hideFromSpotlight", "hideFromGuests", "displayName")
-      .get(),
-  ]);
-
+function buildPlayers(
+  usernames: QuerySnapshot,
+  profiles: Map<string, ProfileDoc>,
+  entries: LeaderboardDoc[],
+  visits: DocumentSnapshot,
+): { all: CompactPlayer[]; guest: CompactPlayer[]; withStats: number } {
   // uid -> last site-visit ISO timestamp (written on each signed-in page view).
-  const lastVisitByUid = (visitSnap.data() as Record<string, string> | undefined) || {};
-
-  const lbByUid = new Map<string, LeaderboardDoc>();
-  const lbDocs: LeaderboardDoc[] = [];
-  for (const doc of lbSnap.docs) {
-    const data = doc.data() as LeaderboardDoc;
-    lbDocs.push(data);
-    if (data.userId) lbByUid.set(data.userId, data);
-  }
-
-  // Profile is the privacy source of truth (users/{uid}/profile/main).
-  const profByUid = new Map<string, ProfileDoc>();
-  for (const doc of profileSnap.docs) {
-    const data = doc.data() as ProfileDoc;
-    const uid = data.uid || doc.ref.parent.parent?.id;
-    if (uid) profByUid.set(uid, data);
-  }
-
-  // ── Heal missing privacy fields on leaderboard docs ─────────────────────
-  // The client's guest query is where(isPublic==true) + where(hideFromGuests==false),
-  // and Firestore equality NEVER matches an absent field — so legacy docs written
-  // before updateLeaderboardEntry stamped both fields were invisible to guests
-  // (the logged-out home/leaderboard/meta rendered empty). Patch them here with
-  // the profile as the privacy source of truth; entries rewritten by the client
-  // keep the fields going forward.
-  let healedPrivacyFields = 0;
-  {
-    const toPatch: { ref: FirebaseFirestore.DocumentReference; patch: Record<string, unknown> }[] = [];
-    for (const doc of lbSnap.docs) {
-      const data = doc.data() as LeaderboardDoc;
-      if (data.isPublic !== undefined && data.hideFromGuests !== undefined) continue;
-      const prof = data.userId ? profByUid.get(data.userId) : undefined;
-      const explicitlyPrivate =
-        prof?.isPublic === false ||
-        prof?.profileVisibility === "private" ||
-        prof?.profileVisibility === "friends";
-      const publicIntent =
-        prof?.isPublic === true || prof?.profileVisibility === "public" || data.isPublic === true;
-      const patch: Record<string, unknown> = {};
-      if (data.isPublic === undefined) patch.isPublic = !explicitlyPrivate && publicIntent;
-      if (data.hideFromGuests === undefined) patch.hideFromGuests = prof?.hideFromGuests === true;
-      toPatch.push({ ref: doc.ref, patch });
-    }
-    for (let i = 0; i < toPatch.length; i += 400) {
-      const batch = db.batch();
-      for (const p of toPatch.slice(i, i + 400)) batch.update(p.ref, p.patch);
-      await batch.commit();
-    }
-    healedPrivacyFields = toPatch.length;
-    if (healedPrivacyFields > 0) {
-      console.log(`[community-aggregator] Healed privacy fields on ${healedPrivacyFields} leaderboard docs`);
-      // Reflect the patch in this run's in-memory docs so the summary below
-      // sees the same visibility the client queries will.
-      for (const { ref, patch } of toPatch) {
-        const data = lbByUid.get(ref.id);
-        if (data) Object.assign(data, patch);
-      }
-    }
-  }
-
-  const metaSummary = buildMetaSummary(lbDocs);
+  const lastVisitByUid = (visits.data() as Record<string, string> | undefined) || {};
+  const lbByUid = new Map(entries.map((d) => [d.userId, d]));
 
   const all: CompactPlayer[] = []; // includes hideFromGuests players (auth-only doc)
   const guest: CompactPlayer[] = []; // excludes hideFromGuests players (public doc)
   let withStats = 0;
 
-  for (const doc of unameSnap.docs) {
+  for (const doc of usernames.docs) {
     const uname = doc.id; // username is the doc id (already lowercase)
     if (!uname) continue;
-    const urec = doc.data() as UsernameDoc;
-    const uid = urec.userId;
+    const uid = doc.get("userId") as string | undefined;
     if (!uid || BLOCKED_USER_IDS.has(uid)) continue;
 
+    // Public players who didn't opt out of the spotlight.
+    const prof = profiles.get(uid);
+    if (!prof?.isPublic || prof.hideFromSpotlight) continue;
+
     const lb = lbByUid.get(uid);
-    const prof = profByUid.get(uid);
-
-    // ── Privacy gate ──────────────────────────────────────────────────────
-    // Never publish anyone who is explicitly private or opted out of the
-    // spotlight. Profile is source of truth; the leaderboard mirror can be
-    // stale and account-only users have no leaderboard doc.
-    const explicitlyPrivate =
-      prof?.isPublic === false ||
-      prof?.profileVisibility === "private" ||
-      prof?.profileVisibility === "friends";
-    if (explicitlyPrivate) continue;
-    if (prof?.hideFromSpotlight || lb?.hideFromSpotlight) continue;
-    // Require a positive public signal (signup default is public).
-    const publicIntent =
-      prof?.isPublic === true || prof?.profileVisibility === "public" || lb?.isPublic === true;
-    if (!publicIntent) continue;
-
-    const hideGuests = !!(prof?.hideFromGuests || lb?.hideFromGuests);
-
-    const rec: CompactPlayer = {
-      u: uname,
-      d: (lb?.displayName || prof?.displayName || urec.displayName || uname).slice(0, 60),
-    };
-    // Only surface stats from a public leaderboard doc.
-    if (lb && lb.isPublic !== false) {
+    const rec: CompactPlayer = { u: uname, d: (prof.displayName || uname).slice(0, 60) };
+    const links = directoryLinks(prof.socialLinks);
+    if (links) rec.l = links;
+    if (lb) {
       if (lb.topHero && lb.topHero !== "Unknown") rec.h = lb.topHero;
       if (lb.totalMatches && lb.totalMatches > 0) {
         rec.m = lb.totalMatches;
@@ -330,7 +244,7 @@ async function buildPlayers(): Promise<{
     }
 
     all.push(rec);
-    if (!hideGuests) guest.push(rec);
+    if (!prof.hideFromGuests) guest.push(rec);
   }
 
   // Default order: most-active first. Also makes the size-guard drop the
@@ -338,7 +252,7 @@ async function buildPlayers(): Promise<{
   const byMatches = (a: CompactPlayer, b: CompactPlayer) => (b.m || 0) - (a.m || 0);
   all.sort(byMatches);
   guest.sort(byMatches);
-  return { all, guest, total: all.length, withStats, healedPrivacyFields, metaSummary };
+  return { all, guest, withStats };
 }
 
 /** Serialize under the doc-size limit: drop photo URLs first, then truncate the
@@ -362,8 +276,21 @@ function fitToLimit(players: CompactPlayer[]): { list: CompactPlayer[]; truncate
 }
 
 async function run() {
-  const { all, guest, total, withStats, healedPrivacyFields, metaSummary } = await buildPlayers();
   const db = getAdminDb();
+  const [usernames, leaderboard, visits, profileDocs] = await Promise.all([
+    db.collection("usernames").get(),
+    db.collection("leaderboard").select(...new Set([...LEADERBOARD_FIELDS, ...PROFILE_FIELDS])).get(),
+    db.collection("analytics").doc("userLastVisit").get(),
+    db.collectionGroup("profile").select(...PROFILE_FIELDS, "socialLinks").get(),
+  ]);
+  // The profile says who may see a player; the leaderboard only repeats it, and
+  // players without matches have no entry there.
+  const profiles = new Map(profileDocs.docs.map((d) => [d.ref.parent.parent!.id, d.data() as ProfileDoc]));
+  const entries = leaderboard.docs.map((d) => d.data() as LeaderboardDoc);
+  const { all, guest, withStats } = buildPlayers(usernames, profiles, entries, visits);
+  const metaSummary = buildMetaSummary(
+    entries.filter((d) => profiles.get(d.userId)?.isPublic && !profiles.get(d.userId)?.hideFromGuests),
+  );
   const now = new Date().toISOString();
 
   // Two docs enforce hideFromGuests at the rules layer (a client-side flag on a
@@ -386,7 +313,7 @@ async function run() {
     db.collection("community").doc("_players_auth").set({
       v: 2,
       players: authFit.list,
-      count: total,
+      count: all.length,
       withStats,
       truncated: authFit.truncated,
       bytes: authFit.bytes,
@@ -399,11 +326,13 @@ async function run() {
     }),
   ]);
 
+  const corrected = await correctProfileCopies(db, profiles, usernames.docs, leaderboard.docs);
+
   return {
-    total,
+    total: all.length,
     guestCount: guest.length,
     withStats,
-    healedPrivacyFields,
+    corrected,
     metaSummary: {
       players: metaSummary.totalPlayers,
       matches: metaSummary.totalMatches,

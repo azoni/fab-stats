@@ -141,7 +141,7 @@ type StoreBucket = {
   totalMatches: number;
   // Every player who logged matches here (public + private) — the honest count.
   playerIds: Set<string>;
-  // Public players only — the named leaderboard shown on the store page.
+  // The named leaderboard shown on the store page: only players anyone may see.
   players: Map<string, PlayerStat>;
   // Aggregate hero + format mix (anonymous — includes private players' counts).
   heroes: Map<string, { matches: number; wins: number }>;
@@ -240,10 +240,9 @@ function aggregate(docs: LeaderboardDoc[], aliasGroups: StoreAliasGroup[] = []):
         bucket.formats.set(f.format, (bucket.formats.get(f.format) || 0) + f.matches);
       }
 
-      // Only explicitly-public profiles appear in the named list — private (or
-      // unset) players are counted above but never identified. Matches the
-      // client's `where("isPublic", "==", true)` exactly.
-      if (entry.isPublic !== true) continue;
+      // Anyone can read these docs, so players who are private or hide from
+      // guests are counted above but never identified.
+      if (entry.isPublic !== true || entry.hideFromGuests) continue;
       const existing = bucket.players.get(entry.userId);
       if (existing) {
         existing.matches += v.matches;

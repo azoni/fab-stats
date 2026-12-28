@@ -180,7 +180,6 @@ export interface UserProfile {
   hideFromFeed?: boolean;
   profileVisibility?: "public" | "friends" | "private";
   gemId?: string;
-  hasDiscoverLinks?: boolean;
   unlockedCans?: string[];
   showcase?: ShowcaseCard[];
   showcaseSecondary?: ShowcaseCard[];
@@ -676,9 +675,6 @@ export interface LeaderboardEntry {
   bothHeroesCompletionPct: number;
   topHero: string;
   topHeroMatches: number;
-  nemesis?: string;
-  nemesisWinRate?: number;
-  nemesisMatches?: number;
   weeklyMatches: number;
   weeklyWins: number;
   weekStart: string;

@@ -177,20 +177,13 @@ service cloud.firestore {
       // as a legacy mirror of primaryTeamId for one release.
       allow update: if request.auth != null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['teamId', 'teamIds', 'primaryTeamId']);
-      // Authenticated users can read public profiles
-      allow read: if isPublicProfileData(resource.data)
+      // Public profiles, one at a time. Not as a list: there, get() with a default
+      // answers with the default, and hideFromGuests would hide nobody.
+      allow get: if isPublicProfileData(resource.data)
         && (request.auth != null || resource.data.get('hideFromGuests', false) == false);
       // "Friends" profiles: accepted friends
       allow get: if resource.data.get('profileVisibility', '') == 'friends' && isFriendOf(userId);
       // Admin can read all profiles
-      allow read: if isAdmin();
-    }
-
-    // Profile collection group reads for Discover. This mirrors the public profile read
-    // rule above so collectionGroup(db, "profile") can return public profiles.
-    match /{path=**}/profile/{docId} {
-      allow read: if isPublicProfileData(resource.data)
-        && (request.auth != null || resource.data.get('hideFromGuests', false) == false);
       allow read: if isAdmin();
     }
 
@@ -529,9 +522,15 @@ service cloud.firestore {
 
     // Leaderboard
     match /leaderboard/{userId} {
-      // Authenticated users can read all entries; guests only see non-hidden entries
-      allow read: if request.auth != null
-        || resource.data.get('hideFromGuests', false) == false;
+      // Public players, minus those who hide from guests when nobody is signed in.
+      // Other entries are for the player and admins. Queries must carry these filters:
+      // both fields are read directly, because get() with a default lets every list pass.
+      allow read: if (
+          resource.data.isPublic == true
+          && (request.auth != null || resource.data.hideFromGuests == false)
+        )
+        || (request.auth != null && request.auth.uid == userId)
+        || isAdmin();
       // Only allow owner to write their own entry, or admin
       allow write: if request.auth != null && (request.auth.uid == userId || isAdmin())
         // Validate the userId field matches the doc ID (prevent spoofing another user's entry)
@@ -544,8 +543,14 @@ service cloud.firestore {
 
     // ── Activity feed ──
     match /feedEvents/{eventId} {
-      // Authenticated users only (feed is already hidden from guests in the UI)
-      allow read: if request.auth != null;
+      // Signed-in users only. Entries of players who went private or left the feed
+      // stay stored with isPublic false, for the player and admins.
+      allow read: if request.auth != null
+        && (
+          resource.data.isPublic == true
+          || resource.data.userId == request.auth.uid
+          || isAdmin()
+        );
       // Only public profiles can create feed events
       allow create: if request.auth != null
         && request.resource.data.userId == request.auth.uid
@@ -553,7 +558,7 @@ service cloud.firestore {
         && request.resource.data.isPublic == true;
       // Reactions + comment count: any authenticated user can toggle reactions and/or
       // bump the denormalized commentCount (kept in step with the comments subcollection).
-      // Decklist: the owner may set/clear only the decklistUrl on their own event.
+      // The owner may set or clear the decklistUrl of their own event, and show or hide it.
       allow update: if request.auth != null
         && (
           (
@@ -565,7 +570,8 @@ service cloud.firestore {
           )
           || (
             resource.data.userId == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['decklistUrl'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['decklistUrl', 'isPublic'])
+            && request.resource.data.get('isPublic', false) is bool
             && (
               !('decklistUrl' in request.resource.data)
               || (request.resource.data.decklistUrl is string && request.resource.data.decklistUrl.size() < 500)

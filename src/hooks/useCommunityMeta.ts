@@ -54,7 +54,7 @@ async function loadCommunityMeta(isAuthenticated: boolean): Promise<CommunityMet
     /* fall through to the client-side computation */
   }
   if (!meta) {
-    const entries = await getLeaderboardEntries(true, isAuthenticated);
+    const entries = await getLeaderboardEntries("public", isAuthenticated);
     meta = { ...computeMetaStats(entries), top8Heroes: computeTop8HeroMeta(entries) };
   }
   cache[tier] = { meta, ts: Date.now() };

@@ -8,11 +8,12 @@
 //   the list/rank fields. This function projects each entry onto those fields
 //   (src/lib/leaderboard-compact-format.ts) and writes a few sharded docs:
 //
-//     community/_lb_auth  + _lb_auth_{i}   — every entry, signed-in readers
-//     community/_lb_guest + _lb_guest_{i}  — isPublic && !hideFromGuests, public
+//     community/_lb_auth  + _lb_auth_{i}   — public players, for signed-in readers
+//     community/_lb_guest + _lb_guest_{i}  — the same minus hideFromGuests, for everyone
 //     community/_meta_home / _meta_home_auth — computeMetaStats() and
 //                                              computeTop8HeroMeta() output for the
 //                                              logged-out home and /meta/snapshot
+//     community/_totals                    — players and matches on the whole site
 //     community/_lb_state                  — run bookkeeping
 //
 // Schedule (every 30 min; the handler decides):
@@ -20,7 +21,7 @@
 //     base64 profile photos to Storage (a photo is ~15 KB — more than the rest
 //     of a row — and ~1,000 entries carried one), publish rows + meta docs.
 //   INCREMENTAL: leaderboard docs with updatedAt > last run, merged into the
-//     previous rows. A live count() shortfall (a doc was deleted) forces a
+//     previous rows. A live count() shortfall (an entry was deleted) forces a
 //     full rebuild, so removed accounts drop out within one cycle.
 //
 // First deploy: nothing is published until every base64 photo has been moved
@@ -31,7 +32,7 @@
 
 import type { Config } from "@netlify/functions";
 import { randomUUID } from "node:crypto";
-import { FieldValue } from "firebase-admin/firestore";
+import { AggregateField, FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { getAdminApp, getAdminDb } from "./firebase-admin.ts";
 import { packShards } from "./lib/pack-shards.ts";
@@ -59,7 +60,6 @@ const PHOTO_BUDGET_MS = 20_000;
 const PHOTO_WORKERS = 5;
 
 const IDX_USER = COMPACT_FIELDS.indexOf("userId");
-const IDX_PUBLIC = COMPACT_FIELDS.indexOf("isPublic");
 const IDX_HIDE_GUESTS = COMPACT_FIELDS.indexOf("hideFromGuests");
 
 type LbDoc = Partial<LeaderboardEntry> & Record<string, unknown> & { userId: string };
@@ -68,10 +68,10 @@ interface State {
   lastFullAt?: string;
   lastIncrementalAt?: string;
   photosPending?: number;
-  /** Raw collection size at the last publish — incremental runs compare it
-   *  against a live count() to notice deleted docs (which no updatedAt query
-   *  can return) and rebuild instead of republishing the stale row. */
-  docCount?: number;
+  /** Public entries that get no row (blocked accounts). Rows plus these is what a live
+   *  count() of public entries must reach; fewer means entries were deleted, which no
+   *  updatedAt query can return. */
+  skipped?: number;
   lastRun?: Record<string, unknown>;
 }
 
@@ -200,13 +200,9 @@ async function publishTier(base: "_lb_auth" | "_lb_guest", rows: CompactRow[], u
   return shards.length;
 }
 
-function isGuestVisible(row: CompactRow): boolean {
-  return row[IDX_PUBLIC] === true && row[IDX_HIDE_GUESTS] !== true;
-}
-
 async function publishRows(rows: CompactRow[]): Promise<{ updatedAt: string; authShards: number; guestShards: number; guestCount: number }> {
   const updatedAt = new Date().toISOString();
-  const guestRows = rows.filter(isGuestVisible);
+  const guestRows = rows.filter((row) => row[IDX_HIDE_GUESTS] !== true);
   const authShards = await publishTier("_lb_auth", rows, updatedAt);
   const guestShards = await publishTier("_lb_guest", guestRows, updatedAt);
   return { updatedAt, authShards, guestShards, guestCount: guestRows.length };
@@ -217,6 +213,7 @@ async function readPreviousRows(): Promise<Map<string, CompactRow> | null> {
   const col = db.collection("community");
   const man = (await col.doc("_lb_auth").get()).data() as Partial<CompactManifest> | undefined;
   if (!man || man.v !== COMPACT_FORMAT_VERSION || !man.shards) return null;
+  if (String(man.fields) !== String(COMPACT_FIELDS)) return null; // rows of an older layout
   const refs = Array.from({ length: man.shards }, (_, i) => col.doc(`_lb_auth_${i}`));
   const snaps = await db.getAll(...refs);
   const byUser = new Map<string, CompactRow>();
@@ -251,7 +248,7 @@ function withHeroCompletion(d: LbDoc): LbDoc {
 async function publishMeta(docs: LbDoc[], updatedAt: string): Promise<void> {
   const db = getAdminDb();
   const all = docs as unknown as LeaderboardEntry[];
-  const guest = docs.filter((d) => d.isPublic === true && d.hideFromGuests !== true) as unknown as LeaderboardEntry[];
+  const guest = docs.filter((d) => d.hideFromGuests !== true) as unknown as LeaderboardEntry[];
   const authMeta = { ...computeMetaStats(all), top8Heroes: computeTop8HeroMeta(all) };
   const guestMeta = { ...computeMetaStats(guest), top8Heroes: computeTop8HeroMeta(guest) };
   const batch = db.batch();
@@ -260,18 +257,32 @@ async function publishMeta(docs: LbDoc[], updatedAt: string): Promise<void> {
   await batch.commit();
 }
 
+/** The counters on the logged-out home. Private players count, so visitors can't add this up themselves. */
+async function publishTotals(): Promise<void> {
+  const db = getAdminDb();
+  const [players, matches] = await Promise.all([
+    db.collection("usernames").count().get(),
+    db.collection("leaderboard").aggregate({ total: AggregateField.sum("totalMatches") }).get(),
+  ]);
+  await db.collection("community").doc("_totals").set({
+    v: 1,
+    players: players.data().count,
+    matches: matches.data().total,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 // ── Runs ─────────────────────────────────────────────────────────────────
+
+const publicEntries = () => getAdminDb().collection("leaderboard").where("isPublic", "==", true);
+
+const hasRow = (d: LbDoc) => d.isPublic === true && !!d.userId && !BLOCKED_USER_IDS.has(d.userId);
 
 async function runFull(): Promise<Record<string, unknown>> {
   const t0 = Date.now();
   const db = getAdminDb();
-  const snap = await db.collection("leaderboard").get();
-  const docs: LbDoc[] = [];
-  for (const d of snap.docs) {
-    const data = d.data() as LbDoc;
-    if (!data.userId || BLOCKED_USER_IDS.has(data.userId)) continue;
-    docs.push(data);
-  }
+  const snap = await publicEntries().get();
+  const docs = snap.docs.map((d) => d.data() as LbDoc).filter(hasRow);
 
   const photos = await externalizePhotos(docs);
   const alreadyPublished = (await db.collection("community").doc("_lb_auth").get()).exists;
@@ -298,7 +309,7 @@ async function runFull(): Promise<Record<string, unknown>> {
     lastFullAt: pub.updatedAt,
     lastIncrementalAt: pub.updatedAt,
     photosPending: photos.pending,
-    docCount: snap.size,
+    skipped: snap.size - docs.length,
     lastRun: result,
   });
   return result;
@@ -308,29 +319,26 @@ async function runIncremental(sinceIso: string, state: State): Promise<Record<st
   const t0 = Date.now();
   const db = getAdminDb();
   const changedSnap = await db.collection("leaderboard").where("updatedAt", ">", sinceIso).get();
-  const changed: LbDoc[] = [];
-  for (const d of changedSnap.docs) {
-    const data = d.data() as LbDoc;
-    if (!data.userId || BLOCKED_USER_IDS.has(data.userId)) continue;
-    changed.push(data);
-  }
+  const all = changedSnap.docs.map((d) => d.data() as LbDoc);
+
+  const rows = await readPreviousRows();
+  if (!rows) return runFull();
+  const wentPrivate = all.filter((d) => !hasRow(d) && rows.delete(d.userId)).length;
+  const changed = all.filter(hasRow);
 
   // Deletions (account removal, admin cleanup) never appear in an updatedAt
-  // query. Compare the live document count with what the snapshot expects; a
-  // shortfall means something vanished → rebuild from the collection (a few
-  // billed reads via the aggregation) instead of republishing the stale row.
-  const previous = await readPreviousRows();
-  if (!previous) return runFull();
-  const liveCount = (await db.collection("leaderboard").count().get()).data().count;
-  const addedNow = changed.filter((d) => !previous.has(d.userId)).length;
-  const expected = (state.docCount ?? previous.size) + addedNow;
+  // query. Compare the live count with what the snapshot expects; a shortfall
+  // means something vanished → rebuild from the collection (a few billed reads
+  // via the aggregation) instead of republishing the stale row.
+  const liveCount = (await publicEntries().count().get()).data().count;
+  const expected = rows.size + changed.filter((d) => !rows.has(d.userId)).length + (state.skipped ?? 0);
   if (liveCount < expected) {
     console.log(`[leaderboard-compactor] ${expected - liveCount} doc(s) disappeared since the last publish — full rebuild`);
     return runFull();
   }
 
   const now = new Date().toISOString();
-  if (changed.length === 0) {
+  if (changed.length === 0 && wentPrivate === 0) {
     // Nothing to republish, but let clients know the snapshot is still being
     // maintained (their staleness check reads touchedAt).
     const col = db.collection("community");
@@ -340,15 +348,15 @@ async function runIncremental(sinceIso: string, state: State): Promise<Record<st
     }
     await batch.commit();
     const result = { mode: "incremental", changed: 0, ms: Date.now() - t0 };
-    await saveState({ lastIncrementalAt: now, docCount: liveCount, lastRun: result });
+    await saveState({ lastIncrementalAt: now, lastRun: result });
     return result;
   }
 
   const photos = await externalizePhotos(changed);
-  for (const d of changed) previous.set(d.userId, toCompactRow(withHeroCompletion(d)));
-  const pub = await publishRows([...previous.values()]);
-  const result = { mode: "incremental", changed: changed.length, rows: previous.size, ...pub, ...photos, ms: Date.now() - t0 };
-  await saveState({ lastIncrementalAt: pub.updatedAt, docCount: liveCount, lastRun: result });
+  for (const d of changed) rows.set(d.userId, toCompactRow(withHeroCompletion(d)));
+  const pub = await publishRows([...rows.values()]);
+  const result = { mode: "incremental", changed: changed.length, wentPrivate, rows: rows.size, ...pub, ...photos, ms: Date.now() - t0 };
+  await saveState({ lastIncrementalAt: pub.updatedAt, lastRun: result });
   return result;
 }
 
@@ -372,6 +380,7 @@ export default async function handler(req: Request) {
       mode === "full" || staleFull || !state.lastIncrementalAt
         ? await runFull()
         : await runIncremental(state.lastIncrementalAt, state);
+    await publishTotals();
     console.log("[leaderboard-compactor] Done:", JSON.stringify(result));
     return new Response(JSON.stringify({ ok: true, result }), {
       status: 200,

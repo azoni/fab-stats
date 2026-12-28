@@ -130,7 +130,6 @@ async function main() {
       top8sByEventType: d.top8sByEventType ?? {},
       longestWinStreak: d.longestWinStreak ?? 0,
       uniqueVenues: d.uniqueVenues ?? 0,
-      nemesis: d.nemesis,
     };
 
     const card = buildPlaystyleCard(input);

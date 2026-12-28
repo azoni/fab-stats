@@ -1,21 +1,15 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Search as SearchIcon, Store, Users } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHero } from "@/components/ui/PageHero";
-import { searchUsernames, getProfile } from "@/lib/firestore-storage";
+import { searchPlayers } from "@/lib/firestore-storage";
 import { searchTeams, getTeam } from "@/lib/teams";
 import { searchStores, type StoreDirectoryEntry } from "@/lib/store-directory";
 import { playerHref } from "@/lib/constants";
-import { useAuth } from "@/contexts/AuthContext";
 import type { UserProfile, Team } from "@/types";
-
-interface SearchResult {
-  username: string;
-  profile: UserProfile | null;
-}
 
 interface TeamSearchResult {
   teamId: string;
@@ -46,14 +40,15 @@ function SearchContent() {
   const router = useRouter();
   const initialQuery = searchParams.get("q") || "";
   const [query, setQuery] = useState(initialQuery);
-  const [results, setResults] = useState<SearchResult[]>([]);
+  const [results, setResults] = useState<UserProfile[]>([]);
   const [teamResults, setTeamResults] = useState<TeamSearchResult[]>([]);
   const [storeResults, setStoreResults] = useState<StoreDirectoryEntry[]>([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { isAdmin, user } = useAuth();
+  const latestSearch = useRef(0);
 
   async function doSearch(q: string, autoRedirect = false) {
+    const thisSearch = ++latestSearch.current; // a slow answer must not replace a later one
     if (!q.trim()) {
       setResults([]);
       setTeamResults([]);
@@ -64,38 +59,21 @@ function SearchContent() {
     setLoading(true);
     setSearched(true);
 
-    const [usernames, teams, stores] = await Promise.all([
-      searchUsernames(q.trim()).catch(() => []),
-      searchTeams(q.trim(), 10).catch(() => []),
+    const [players, teamsWithData, stores] = await Promise.all([
+      searchPlayers(q.trim()).catch(() => []),
+      searchTeams(q.trim(), 10)
+        .then((teams) => Promise.all(teams.map(async (t) => ({ ...t, team: await getTeam(t.teamId) }))))
+        .catch(() => []),
       searchStores(q.trim(), 10).catch(() => []),
     ]);
+    if (thisSearch !== latestSearch.current) return;
 
-    const withProfiles = await Promise.all(
-      usernames.map(async (u) => ({
-        username: u.username,
-        profile: await getProfile(u.userId),
-      })),
-    );
-
-    const filtered = withProfiles.filter((r) => {
-      if (!r.profile?.isPublic && !isAdmin) return false;
-      if (r.profile?.hideFromGuests && !user && !isAdmin) return false;
-      return true;
-    });
-
-    const teamsWithData = await Promise.all(
-      teams.map(async (t) => ({
-        ...t,
-        team: await getTeam(t.teamId),
-      })),
-    );
-
-    if (autoRedirect && filtered.length === 1 && teamsWithData.length === 0 && stores.length === 0) {
-      router.replace(`/player/${filtered[0].username}`);
+    if (autoRedirect && players.length === 1 && teamsWithData.length === 0 && stores.length === 0) {
+      router.replace(`/player/${players[0].username}`);
       return;
     }
 
-    setResults(filtered);
+    setResults(players);
     setTeamResults(teamsWithData);
     setStoreResults(stores);
     setLoading(false);
@@ -258,21 +236,21 @@ function SearchContent() {
                 className="block rounded-lg border border-fab-border bg-fab-surface/95 p-4 transition-colors hover:border-fab-gold/30 hover:bg-fab-surface-hover"
               >
                 <div className="flex items-center gap-3">
-                  {r.profile?.photoUrl ? (
-                    <img src={r.profile.photoUrl} alt="" className="h-11 w-11 rounded-full object-cover" loading="lazy" />
+                  {r.photoUrl ? (
+                    <img src={r.photoUrl} alt="" className="h-11 w-11 rounded-full object-cover" loading="lazy" />
                   ) : (
                     <div className="flex h-11 w-11 items-center justify-center rounded-full bg-fab-gold/20 font-bold text-fab-gold">
-                      {(r.profile?.displayName || r.username).charAt(0).toUpperCase()}
+                      {(r.displayName || r.username).charAt(0).toUpperCase()}
                     </div>
                   )}
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-fab-text">{r.profile?.displayName || r.username}</p>
+                    <p className="truncate font-semibold text-fab-text">{r.displayName || r.username}</p>
                     <div className="flex items-center gap-2">
                       <p className="text-sm text-fab-dim">@{r.username}</p>
-                      {!r.profile?.isPublic && <span className="rounded bg-fab-dim/10 px-1.5 py-0.5 text-[9px] text-fab-dim">Private</span>}
-                      {r.profile?.firstName && (
+                      {!r.isPublic && <span className="rounded bg-fab-dim/10 px-1.5 py-0.5 text-[9px] text-fab-dim">Private</span>}
+                      {r.firstName && (
                         <p className="truncate text-sm text-fab-muted">
-                          {r.profile.firstName}{r.profile.lastName ? ` ${r.profile.lastName}` : ""}
+                          {r.firstName}{r.lastName ? ` ${r.lastName}` : ""}
                         </p>
                       )}
                     </div>

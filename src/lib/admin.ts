@@ -214,7 +214,7 @@ export async function getDeletedAccountCount(): Promise<number> {
   }
 }
 
-/** Backfill leaderboard entries for all users (re-computes nemesis, etc.) */
+/** Backfill leaderboard entries for all users (re-computes every stat) */
 export async function backfillLeaderboard(
   onProgress?: (done: number, total: number) => void
 ): Promise<{ updated: number; skipped: number; failed: number }> {

@@ -76,7 +76,6 @@ These fields exist on each player's leaderboard entry but aren't currently aggre
 | Field | Description | Potential Use |
 |-------|-------------|---------------|
 | ratedMatches / ratedWinRate / ratedWinStreak | Rated (competitive) match stats | "Rated vs casual performance" |
-| nemesis / nemesisWinRate / nemesisMatches | Worst matchup opponent | "Community rivalries" |
 | monthlyWinRate / monthlyMatches | This month's performance | "Monthly recap" trends |
 | totalFinalists | Runner-up finishes | "Always the bridesmaid" angle |
 | earnings | Prize money (if entered) | "Top earners" |

@@ -35,7 +35,7 @@ import { matchFingerprint } from "./match-dedup";
 import { updateLeaderboardEntry } from "./leaderboard";
 import { linkMatchesWithOpponents } from "./match-linking";
 import { computeH2HForUser } from "./h2h";
-import { syncFeedEventsVisibility } from "./feed";
+import { addMissingPlacements } from "./feed";
 import { updateCommunityHeroMatchups, decrementCommunityHeroMatchups } from "./hero-matchups";
 import type { MatchRecord, UserProfile } from "@/types";
 
@@ -259,7 +259,7 @@ export async function restoreDeletedMatches(
     const full = await getMatchesByUserId(userId);
     if (profile) {
       await updateLeaderboardEntry(profile, full).catch(() => {});
-      await syncFeedEventsVisibility(profile, full).catch(() => {});
+      await addMissingPlacements(profile, full).catch(() => {});
     }
     await linkMatchesWithOpponents(userId, full).catch(() => {});
     await computeH2HForUser(userId, full).catch(() => {});

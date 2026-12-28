@@ -3,7 +3,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BookOpen, GraduationCap, Search, Settings, UserCircle, Users } from "lucide-react";
-import { getDiscoverProfiles } from "@/lib/firestore-storage";
 import { getCommunityPlayers, invalidateCommunityPlayersCache, type DirectoryPlayer } from "@/lib/community-directory";
 import { useCommunityStats } from "@/hooks/useCommunityStats";
 import { useAuth } from "@/contexts/AuthContext";
@@ -155,6 +154,7 @@ function PlayerRow({ p, hero, links }: { p: DirectoryPlayer; hero?: string; link
           </div>
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fab-dim">
             <span className="shrink-0">@{p.username}</span>
+            {p.links?.discoverTags && <span className="truncate">{p.links.discoverTags.join(", ")}</span>}
             {hero && portrait && (
               <span className="flex min-w-0 items-center gap-1">
                 <img
@@ -205,7 +205,6 @@ export default function PlayersPage() {
   const [players, setPlayers] = useState<DirectoryPlayer[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
-  const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [query, setQuery] = useState("");
   const [linkFilter, setLinkFilter] = useState<LinkFilter>("all");
   const [heroFilter, setHeroFilter] = useState("");
@@ -234,49 +233,27 @@ export default function PlayersPage() {
     setRetryKey((k) => k + 1);
   };
 
-  // Link chips come from the discover-links query (server-filtered on
-  // hasDiscoverLinks). It is cached, but note it can fan out to a broad profile
-  // scan while link adoption is low — see getDiscoverProfiles.
-  useEffect(() => {
-    let cancelled = false;
-    getDiscoverProfiles()
-      .then((items) => !cancelled && setProfiles(items))
-      .catch(() => !cancelled && setProfiles([]));
-    return () => { cancelled = true; };
-  }, []);
-
   useEffect(() => {
     setVisibleCount(30);
   }, [deferredQuery, linkFilter, heroFilter, sort]);
 
   const linkInfo = useMemo(() => {
     const map = new Map<string, DiscoverLink[]>();
-    const add = (username: string | undefined, links: DiscoverLink[]) => {
-      if (!username || links.length === 0) return;
-      map.set(username.toLowerCase(), links);
-    };
-    add(SITE_CREATOR_USERNAME, profileLinks(SITE_CREATOR_DISCOVER_LINKS));
-    for (const p of profiles) add(p.username, profileLinks(p.socialLinks));
+    for (const p of players ?? []) {
+      let links = profileLinks(p.links);
+      if (links.length === 0 && p.username === SITE_CREATOR_USERNAME) links = profileLinks(SITE_CREATOR_DISCOVER_LINKS);
+      if (links.length > 0) map.set(p.username, links);
+    }
     return map;
-  }, [profiles]);
+  }, [players]);
 
-  // Count over the intersection with the directory so each badge matches the
-  // number of rows its filter actually shows.
   const linkCounts = useMemo(() => {
     const base: Record<LinkType, number> = { "metafy-guide": 0, "metafy-profile": 0, fabrary: 0, twitter: 0 };
-    if (!players) return base;
-    for (const p of players) {
-      const links = linkInfo.get(p.username);
-      if (!links) continue;
+    for (const links of linkInfo.values()) {
       for (const type of new Set(links.map((l) => l.type))) base[type] += 1;
     }
     return base;
-  }, [players, linkInfo]);
-
-  const linkedCount = useMemo(
-    () => (players ? players.filter((p) => linkInfo.has(p.username)).length : 0),
-    [players, linkInfo],
-  );
+  }, [linkInfo]);
 
   // Resolve each player's topHero to a canonical FaB hero, dropping gibberish
   // (mis-parsed import values that don't match any real hero).
@@ -315,6 +292,7 @@ export default function PlayersPage() {
         (p) =>
           p.displayName.toLowerCase().includes(q) ||
           p.username.includes(q) ||
+          p.links?.discoverTags?.some((tag) => tag.toLowerCase().includes(q)) ||
           (heroByUsername.get(p.username)?.toLowerCase().includes(q) ?? false),
       );
     }
@@ -382,7 +360,7 @@ export default function PlayersPage() {
           <div className="grid grid-cols-3 gap-1.5 sm:min-w-[22rem] sm:gap-2">
             <Metric label="Players" value={(players?.length || userCount || "…").toLocaleString()} />
             <Metric label="With stats" value={players ? activeCount.toLocaleString() : "…"} tone="green" />
-            <Metric label="With links" value={players ? linkedCount.toLocaleString() : "…"} tone="blue" />
+            <Metric label="With links" value={players ? linkInfo.size.toLocaleString() : "…"} tone="blue" />
           </div>
         </div>
       </section>
@@ -395,7 +373,7 @@ export default function PlayersPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Search players"
-            placeholder="Search all players by name or @username..."
+            placeholder="Search all players by name, @username, hero, or tag..."
             className="w-full rounded-lg border border-fab-border bg-fab-bg py-2.5 pl-9 pr-3 text-sm text-fab-text placeholder:text-fab-dim focus:border-fab-gold/60 focus:outline-none"
           />
         </div>

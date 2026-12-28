@@ -53,7 +53,7 @@ export default function Dashboard() {
   // Compact snapshot: the dashboard only needs rank/list fields (avatar ring,
   // logged-out top players). The community meta the logged-out view renders
   // comes precomputed from the same compactor.
-  const { entries: lbEntries } = useLeaderboard(true, { compact: true });
+  const { entries: lbEntries } = useLeaderboard("withMe", { compact: true });
   const communityMeta = useCommunityMeta(!!isLoaded && matches.length === 0);
   const communityCounts = useCommunityStats();
   const [profileShareOpen, setProfileShareOpen] = useState(false);

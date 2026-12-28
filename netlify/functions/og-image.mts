@@ -41,11 +41,15 @@ async function fetchPlayer(username: string): Promise<PlayerData | null> {
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: "leaderboard" }],
+          // The filters after the username are the ones the rules ask of a visitor.
           where: {
-            fieldFilter: {
-              field: { fieldPath: "username" },
-              op: "EQUAL",
-              value: { stringValue: username.toLowerCase() },
+            compositeFilter: {
+              op: "AND",
+              filters: [
+                { fieldFilter: { field: { fieldPath: "username" }, op: "EQUAL", value: { stringValue: username.toLowerCase() } } },
+                { fieldFilter: { field: { fieldPath: "isPublic" }, op: "EQUAL", value: { booleanValue: true } } },
+                { fieldFilter: { field: { fieldPath: "hideFromGuests" }, op: "EQUAL", value: { booleanValue: false } } },
+              ],
             },
           },
           limit: 1,
@@ -58,7 +62,6 @@ async function fetchPlayer(username: string): Promise<PlayerData | null> {
     if (!data[0]?.document?.fields) return null;
 
     const f = data[0].document.fields;
-    if (!f.isPublic?.booleanValue) return null;
 
     return {
       displayName: f.displayName?.stringValue || username,
@@ -387,23 +390,12 @@ interface MetaPageData {
   bestWinRate: MetaHeroAgg | null;
 }
 
-function isLikelyHeroName(name: string): boolean {
-  if (!name || name.length < 2) return false;
-  const lower = name.toLowerCase().trim();
-  const blocked = [
-    "not rated", "rated", "unrated", "competitive", "casual",
-    "classic constructed", "blitz", "draft", "sealed", "clash",
-    "ultimate pit fight", "other", "unknown",
-  ];
-  if (blocked.includes(lower)) return false;
-  if (/\b(19|20)\d{2}\b/.test(name)) return false;
-  return true;
-}
-
-/** One-doc read of community/_meta_summary (published by community-aggregator
- *  from the whole guest-visible leaderboard). The 500-doc scan below is only
- *  the fallback for when the doc has not been written yet. */
-async function fetchMetaSummary(projectId: string, apiKey: string): Promise<MetaPageData | null> {
+/** One-doc read of community/_meta_summary, which community-aggregator publishes
+ *  from the whole guest-visible leaderboard. Without it the card is a general one. */
+async function fetchMetaData(): Promise<MetaPageData | null> {
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+  if (!projectId || !apiKey) return null;
   const res = await fetch(
     `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/community/_meta_summary?key=${apiKey}`,
   );
@@ -427,110 +419,6 @@ async function fetchMetaSummary(projectId: string, apiKey: string): Promise<Meta
     mostPlayed: agg(f.mostPlayed),
     bestWinRate: agg(f.bestWinRate),
   };
-}
-
-async function fetchMetaData(): Promise<MetaPageData | null> {
-  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  if (!projectId || !apiKey) return null;
-
-  try {
-    const summary = await fetchMetaSummary(projectId, apiKey);
-    if (summary) return summary;
-  } catch {
-    // fall through to the scan
-  }
-
-  try {
-    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId: "leaderboard" }],
-          select: {
-            fields: [
-              { fieldPath: "totalMatches" },
-              { fieldPath: "totalWins" },
-              { fieldPath: "heroBreakdown" },
-              { fieldPath: "topHero" },
-              { fieldPath: "topHeroMatches" },
-              { fieldPath: "winRate" },
-            ],
-          },
-          limit: 500,
-        },
-      }),
-    });
-
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!Array.isArray(data)) return null;
-
-    const heroMap = new Map<string, { matches: number; wins: number; players: Set<string> }>();
-    let totalMatches = 0;
-    let playerCount = 0;
-
-    for (const doc of data) {
-      const f = doc?.document?.fields;
-      if (!f) continue;
-      const docPath = doc.document.name || "";
-      playerCount++;
-      totalMatches += Number(f.totalMatches?.integerValue || 0);
-
-      const breakdown = f.heroBreakdown?.arrayValue?.values;
-      if (breakdown && Array.isArray(breakdown)) {
-        for (const item of breakdown) {
-          const fields = item?.mapValue?.fields;
-          if (!fields) continue;
-          const hero = fields.hero?.stringValue;
-          if (!hero || !isLikelyHeroName(hero)) continue;
-          const matches = Number(fields.matches?.integerValue || 0);
-          const wins = Number(fields.wins?.integerValue || 0);
-          const cur = heroMap.get(hero) || { matches: 0, wins: 0, players: new Set<string>() };
-          cur.matches += matches;
-          cur.wins += wins;
-          cur.players.add(docPath);
-          heroMap.set(hero, cur);
-        }
-      } else if (f.topHero?.stringValue && isLikelyHeroName(f.topHero.stringValue)) {
-        const hero = f.topHero.stringValue;
-        const matches = Number(f.topHeroMatches?.integerValue || 0);
-        const wr = Number(f.winRate?.doubleValue ?? f.winRate?.integerValue ?? 0);
-        const wins = Math.round(matches * (wr / 100));
-        const cur = heroMap.get(hero) || { matches: 0, wins: 0, players: new Set<string>() };
-        cur.matches += matches;
-        cur.wins += wins;
-        cur.players.add(docPath);
-        heroMap.set(hero, cur);
-      }
-    }
-
-    const heroList: MetaHeroAgg[] = [...heroMap.entries()].map(([hero, d]) => ({
-      hero,
-      matches: d.matches,
-      wins: d.wins,
-      players: d.players.size,
-    }));
-
-    const mostPlayed = heroList.length > 0
-      ? heroList.reduce((best, h) => h.matches > best.matches ? h : best)
-      : null;
-
-    const eligible = heroList.filter((h) => h.matches >= 50);
-    const bestWinRate = eligible.length > 0
-      ? eligible.reduce((best, h) => {
-          const hWr = h.matches > 0 ? h.wins / h.matches : 0;
-          const bWr = best.matches > 0 ? best.wins / best.matches : 0;
-          return hWr > bWr ? h : best;
-        })
-      : null;
-
-    return { totalPlayers: playerCount, totalMatches, totalHeroes: heroMap.size, mostPlayed, bestWinRate };
-  } catch {
-    return null;
-  }
 }
 
 function renderMetaCard(meta: MetaPageData | null): VNode {
@@ -1380,7 +1268,7 @@ export default async function handler(req: Request) {
     let card: VNode;
 
     if (type === "meta") {
-      const meta = await fetchMetaData();
+      const meta = await fetchMetaData().catch(() => null);
       card = renderMetaCard(meta);
     } else if (type === "article") {
       const article = await fetchArticle(slug);

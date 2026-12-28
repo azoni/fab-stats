@@ -162,11 +162,12 @@ server-side and published as a public document.**
 
 ## 5. Data Model
 
-Firestore documents fall into three visibility tiers, enforced by `firestore.rules`:
+Firestore documents fall into three visibility tiers, enforced by `firestore.rules`. A leaderboard
+entry or feed event only belongs to the first one while its player is public:
 
 ### Public (world-readable)
 - **`leaderboard/{uid}`** — the denormalized per-user stats doc: totals, win rate, hero breakdown
-  (by format/event type), weekly/monthly windows, nemesis, streaks, **`venueBreakdown`** (top 50
+  (by format/event type), weekly/monthly windows, streaks, **`venueBreakdown`** (top 50
   venues) and **`venueSlugs`** (array index). This is the workhorse public doc — it powers rankings,
   OG images, store aggregation, and the KG, all without touching private data.
 - **`storeAggregates/{slug}`** + `_directory` — precomputed store pages (written only by the
@@ -359,7 +360,9 @@ consistency is not worth the complexity (see the store-aggregation discussion in
 - **Public/private split** keeps raw decklists/matches private while still powering rich public
   features via aggregates.
 - **`isPublic` / `hideFromGuests` / `hideFromFeed` / `hideFromSpotlight`** give users graduated
-  visibility control; aggregators and the KG honor them.
+  visibility control; aggregators and the KG honor them. They are repeated in the leaderboard entry
+  and the feed events, and a public player's name in the search index: `updateProfile` changes these
+  copies together with the setting, and `community-aggregator` corrects what is left twice a day.
 - **Accepted risks** (no backend to prevent them): client could spam community counters
   (`heroMatchups`, `kudos`, `commentCount`) — mitigated by throttles + field validation, not hard
   auth; Firebase keys are public (rules-gated); admin emails are discoverable by any authed user.

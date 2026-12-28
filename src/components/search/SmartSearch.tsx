@@ -1,12 +1,11 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { getProfile, searchUsernames } from "@/lib/firestore-storage";
+import { searchPlayers } from "@/lib/firestore-storage";
 import { getTeam, searchTeams } from "@/lib/teams";
 import { searchStores } from "@/lib/store-directory";
 import { Search, X, Users, Store } from "lucide-react";
 import Link from "next/link";
-import { useAuth } from "@/contexts/AuthContext";
 
 interface PlayerResult {
   type: "player";
@@ -43,7 +42,6 @@ interface SmartSearchProps {
 
 export function SmartSearch({ placeholder = "Search players, teams, or stores...", className = "", autoFocus = false }: SmartSearchProps) {
   const router = useRouter();
-  const { user, isAdmin } = useAuth();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -78,40 +76,22 @@ export function SmartSearch({ placeholder = "Search players, teams, or stores...
       setSearching(true);
       try {
         const [players, teams, stores] = await Promise.all([
-          searchUsernames(query.trim(), 8).catch(() => []),
+          searchPlayers(query.trim(), 8).catch(() => []),
           searchTeams(query.trim(), 5).catch(() => []),
           searchStores(query.trim(), 4).catch(() => []),
         ]);
 
-        const [playersWithProfiles, teamsWithData] = await Promise.all([
-          Promise.all(
-            players.map(async (p): Promise<PlayerResult | null> => {
-              const profile = await getProfile(p.userId).catch(() => null);
-              if (profile && !isAdmin && profile.uid !== user?.uid) {
-                if (!profile.isPublic) return null;
-                if (profile.hideFromGuests && !user) return null;
-              }
-              return {
-                type: "player",
-                username: p.username,
-                userId: p.userId,
-                displayName: profile?.displayName,
-                photoUrl: profile?.photoUrl,
-              };
-            }),
-          ),
-          Promise.all(
-            teams.map(async (t): Promise<TeamResult> => {
-              const team = await getTeam(t.teamId).catch(() => null);
-              return {
-                type: "team",
-                ...t,
-                iconUrl: team?.iconThumbUrl || team?.iconUrl,
-                memberCount: team?.memberCount,
-              };
-            }),
-          ),
-        ]);
+        const teamsWithData = await Promise.all(
+          teams.map(async (t): Promise<TeamResult> => {
+            const team = await getTeam(t.teamId).catch(() => null);
+            return {
+              type: "team",
+              ...t,
+              iconUrl: team?.iconThumbUrl || team?.iconUrl,
+              memberCount: team?.memberCount,
+            };
+          }),
+        );
 
         const storeResults: StoreResult[] = stores.map((s) => ({
           type: "store",
@@ -124,7 +104,13 @@ export function SmartSearch({ placeholder = "Search players, teams, or stores...
         const combined: SearchResult[] = [
           ...teamsWithData,
           ...storeResults,
-          ...playersWithProfiles.filter((p): p is PlayerResult => Boolean(p)),
+          ...players.map((p): PlayerResult => ({
+            type: "player",
+            username: p.username,
+            userId: p.uid,
+            displayName: p.displayName,
+            photoUrl: p.photoUrl,
+          })),
         ];
 
         if (cancelled) return;
@@ -143,7 +129,7 @@ export function SmartSearch({ placeholder = "Search players, teams, or stores...
       cancelled = true;
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [query, isAdmin, user]);
+  }, [query]);
 
   function navigate(result: SearchResult) {
     if (result.type === "player") {

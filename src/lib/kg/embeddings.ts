@@ -61,7 +61,6 @@ export interface PlaystyleInput {
   top8sByEventType?: Record<string, number>;
   longestWinStreak?: number;
   uniqueVenues?: number;
-  nemesis?: string;
 }
 
 function tier(matches: number): string {
@@ -148,10 +147,6 @@ export function buildPlaystyleCard(input: PlaystyleInput): string {
 
   if ((input.longestWinStreak ?? 0) >= 12) {
     parts.push(`Capable of long dominant runs (best streak ${input.longestWinStreak}).`);
-  }
-
-  if (input.nemesis && input.nemesis !== "Unknown") {
-    parts.push(`Historically struggles against ${input.nemesis}.`);
   }
 
   return parts.join(" ");

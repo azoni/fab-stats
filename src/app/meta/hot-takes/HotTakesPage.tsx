@@ -118,7 +118,7 @@ export default function HotTakesPage() {
   const [matchups, setMatchups] = useState<CommunityMatchupCell[]>([]);
   const [matchupsLoading, setMatchupsLoading] = useState(true);
   const [since] = useState(() => localDateStr(90));
-  const { entries, loading: lbLoading } = useLeaderboard(false, { since });
+  const { entries, loading: lbLoading } = useLeaderboard("public", { since });
   const [statuses, setStatuses] = useState<Record<string, string>>({});
 
   useEffect(() => {

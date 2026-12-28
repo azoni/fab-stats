@@ -2,7 +2,7 @@
 // (netlify/functions/leaderboard-compactor.mts) and the client reader
 // (src/lib/leaderboard-compact.ts). Firebase-free on purpose.
 //
-// A tier (guest / auth) is one manifest doc plus N shard docs:
+// Only public players are in it. A tier (guest / auth) is one manifest doc plus N shard docs:
 //   community/_lb_auth      { v, shards, count, fields, updatedAt }
 //   community/_lb_auth_0..N { v, i, updatedAt, data: "<JSON array of rows>" }
 // Each row is an array aligned with `fields`; absent values are null. Rows
@@ -45,9 +45,6 @@ export const COMPACT_FIELDS = [
   "bothHeroesCompletionPct",
   "topHero",
   "topHeroMatches",
-  "nemesis",
-  "nemesisWinRate",
-  "nemesisMatches",
   "weeklyMatches",
   "weeklyWins",
   "weekStart",

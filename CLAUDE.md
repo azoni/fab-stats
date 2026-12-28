@@ -51,8 +51,10 @@ npm run format:check      # Check formatting without writing
 
 ### Data Model
 
-- **Public data:** `leaderboard/{userId}` — readable by anyone, used by OG image function
+- **Public data:** `leaderboard/{userId}` — used by OG image function. Others can read an entry only while its player is public, so every query filters `isPublic` (and `hideFromGuests` for guests)
 - **Private data:** `users/{userId}/matches/{matchId}` — only readable by owner
+- **Privacy settings:** `usernames`, `leaderboard` and `feedEvents` repeat names or settings of the profile. `updateProfile()` keeps them in line, and `netlify/functions/lib/profile-copies.ts` corrects leftovers twice a day (and removes visits by players who are no longer public). A new copy belongs in both
+- **Lists and rules:** for a list, Firestore only knows the fields the query filters. A rule with `resource.data.get('field', default)` then sees the default and lets everything through; read the field directly (`resource.data.field == false`), so that a list without the filter is refused
 - **Teams:** `teams/{teamId}` + `teams/{teamId}/members/{uid}` + `teamnames/{slug}`
 - **Groups:** `groups/{groupId}` + `groups/{groupId}/members/{uid}` + `groupnames/{slug}` + `users/{uid}/groups/{groupId}` (membership tracking)
 - **Invites:** `teamInvites/{id}`, `groupInvites/{id}`

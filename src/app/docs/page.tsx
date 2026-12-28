@@ -218,7 +218,7 @@ export default function DocsPage() {
                   {[
                     ["users/{uid}/matches/*", "Per-user match subcollection — each doc is a match record"],
                     ["users/{uid}/profile/main", "Singleton profile document with display name, settings, visibility"],
-                    ["usernames/{username}", "Username reservation — maps username to userId, enables prefix search"],
+                    ["usernames/{username}", "Username reservation — maps username to userId, and holds a public player's name for the search"],
                     ["leaderboard/{uid}", "Denormalized aggregate stats, rebuilt on every match save"],
                     ["feedEvents/{id}", "Global activity feed — imports, placements, achievements, FaBdoku"],
                     ["friendships/{id}", "Bidirectional friend pairs with participants array"],
@@ -1487,12 +1487,13 @@ export default function DocsPage() {
                 Non-friends see a locked profile message.
               </p>
               <p>
-                <span className="font-medium text-fab-text">Private profiles</span> — Only you can see your data. You won&apos;t appear on the Leaderboard or in search results.
+                <span className="font-medium text-fab-text">Private profiles</span> — Only you can see your data. You won&apos;t appear on the Leaderboard, in the feed, or in search results.
+                Your matches still count in totals that name nobody, like the number of matches at a store.
               </p>
               <p>
                 <span className="font-medium text-fab-text">Hide from Guests</span> — An optional toggle in
                 Settings that hides your profile, search results, and leaderboard entry from visitors who
-                aren&apos;t logged in. Disabled by default.
+                aren&apos;t logged in. Store pages, which look the same to everyone, won&apos;t list you either. Disabled by default.
               </p>
             </div>
           </section>

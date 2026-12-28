@@ -49,7 +49,7 @@ async function lookupPlayer(id: string): Promise<JsonLd | null> {
   const lb = await db.collection("leaderboard").doc(id).get();
   if (!lb.exists) return null;
   const d = lb.data()!;
-  if (d.isPublic === false || d.hideFromSpotlight) return null;
+  if (d.isPublic !== true || d.hideFromGuests || d.hideFromSpotlight) return null;
 
   // Pull richer social links from the public profile if present.
   let socialLinks: Record<string, string> | undefined;

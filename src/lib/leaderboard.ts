@@ -3,12 +3,15 @@ import {
   doc,
   getDoc,
   setDoc,
+  updateDoc,
   getDocs,
   query,
   where,
+  limit,
+  type QueryConstraint,
 } from "firebase/firestore";
 import { db, auth } from "./firebase";
-import { inOrderPlayed, computeOverallStats, computeEventStats, computeOpponentStats, computePlayoffFinishes, computeMinorEventFinishes, getEventType, isRatedMatch } from "./stats";
+import { inOrderPlayed, computeOverallStats, computeEventStats, computePlayoffFinishes, computeMinorEventFinishes, getEventType, isRatedMatch } from "./stats";
 import { computeEloRating } from "./elo";
 import { isBlockedUser } from "./blocked-users";
 import { normalizeVenueName } from "./venue-normalize";
@@ -38,6 +41,26 @@ function leaderboardCollection() {
 // Date helpers moved to ./rolling-windows (Firebase-free, shared with the
 // compactor function); re-exported for the existing importers.
 export { getWeekStart, getMonthStart } from "./rolling-windows";
+
+/** The parts of an entry that repeat the player's profile. */
+function profileFields(profile: UserProfile) {
+  return {
+    username: profile.username,
+    displayName: profile.displayName,
+    isPublic: profile.isPublic,
+    showNameOnProfiles: profile.showNameOnProfiles ?? false,
+    hideFromSpotlight: profile.hideFromSpotlight ?? false,
+    hideFromGuests: profile.hideFromGuests ?? false,
+  };
+}
+
+/** Brings those parts in line with the profile, for when it changes and the matches don't. */
+export async function syncLeaderboardProfile(profile: UserProfile): Promise<void> {
+  const ref = doc(leaderboardCollection(), profile.uid);
+  if (!(await getDoc(ref)).exists()) return; // no matches yet
+  await updateDoc(ref, { ...profileFields(profile), updatedAt: new Date().toISOString() });
+  kept.delete(`own|${profile.uid}`);
+}
 
 export async function updateLeaderboardEntry(
   profile: UserProfile,
@@ -120,14 +143,6 @@ export async function updateLeaderboardEntry(
         eventKeys: [...data.eventKeys],
       };
     });
-
-  // Nemesis — opponent with worst win rate (min 3 matches)
-  const oppStats = computeOpponentStats(matches).filter(
-    (o) => o.totalMatches >= 3 && o.opponentName !== "Unknown"
-  );
-  const nemesisOpp = oppStats.length > 0
-    ? oppStats.reduce((worst, o) => (o.winRate < worst.winRate ? o : worst))
-    : null;
 
   // Weekly stats
   const weekStart = getWeekStart();
@@ -321,9 +336,7 @@ export async function updateLeaderboardEntry(
 
   const entry: Omit<LeaderboardEntry, never> = {
     userId: profile.uid,
-    username: profile.username,
-    displayName: profile.displayName,
-    isPublic: profile.isPublic,
+    ...profileFields(profile),
     totalMatches: overall.totalMatches,
     totalWins: overall.totalWins,
     totalLosses: overall.totalLosses,
@@ -346,9 +359,6 @@ export async function updateLeaderboardEntry(
     bothHeroesCompletionPct: overall.totalMatches > 0 ? Math.round(matches.filter((m) => m.result !== MatchResult.Bye && m.heroPlayed && m.heroPlayed !== "Unknown" && m.opponentHero && m.opponentHero !== "Unknown").length / overall.totalMatches * 100) : 0,
     topHero,
     topHeroMatches,
-    nemesis: nemesisOpp?.opponentName,
-    nemesisWinRate: nemesisOpp?.winRate,
-    nemesisMatches: nemesisOpp?.totalMatches,
     weeklyMatches: weeklyMatchList.length,
     weeklyWins,
     weekStart,
@@ -361,9 +371,6 @@ export async function updateLeaderboardEntry(
     armoryWins,
     armoryWinRate: armoryMatchList.length > 0 ? (armoryWins / armoryMatchList.length) * 100 : 0,
     armoryEvents,
-    showNameOnProfiles: profile.showNameOnProfiles ?? false,
-    hideFromSpotlight: profile.hideFromSpotlight ?? false,
-    hideFromGuests: profile.hideFromGuests ?? false,
     heroBreakdown,
     heroBreakdownDetailed,
     weeklyHeroBreakdown,
@@ -423,38 +430,41 @@ export async function updateLeaderboardEntry(
   }
 
   await setDoc(doc(leaderboardCollection(), profile.uid), clean);
-  // The compact snapshot (published by the compactor every 30 min) would show
-  // this user their pre-sync numbers for up to a cycle — patch their own row
-  // in the in-memory compact caches so the next page sees the fresh entry.
-  patchOwnCompactEntry(clean as unknown as LeaderboardEntry);
-  // Intentionally NOT invalidating the cache here. The home page fires this
-  // self-sync write on load (throttled ~10 min), and a blanket invalidation
-  // nuked all three cache tiers every time — so the next /activity or
-  // /leaderboard visit paid a fresh full-collection (~3.7k-doc) read. A user's
-  // own rank being ≤15 min stale (the cache TTL) is harmless. Explicit admin /
-  // data-reset flows still call invalidateLeaderboardCache() directly.
+  // The next page shows the player these numbers. Everybody else's stay cached: the home
+  // page syncs on every visit, and a full read each time would cost ~2,400 documents.
+  if (profile.uid === auth.currentUser?.uid) {
+    kept.set(`own|${profile.uid}`, { entries: sanitizeEntries([clean as unknown as LeaderboardEntry]), ts: Date.now() });
+  }
 }
 
-// ── Cached one-time fetch (replaces real-time subscription) ──
+// ── Reading entries ──
 
-// Two scan tiers: guest (rules force the isPublic + hideFromGuests filters) and
-// signed-in (one unfiltered scan). The signed-in "public only" view is derived
-// from the unfiltered scan — it used to be its own where(isPublic==true) scan,
-// so a session that visited home (all) and then /leaderboard, /player or
-// /compare (public) re-read ~2,500 of the same docs.
-let cachedEntriesGuest: LeaderboardEntry[] | null = null;
-let cacheTimestampGuest = 0;
-let cachedEntriesAll: LeaderboardEntry[] | null = null;
-let cacheTimestampAll = 0;
-let cachedEntriesPublic: LeaderboardEntry[] | null = null;
-let cachedEntriesPublicSource: LeaderboardEntry[] | null = null;
-// Concurrent callers (a page hook + the navbar popover mounting together)
-// share one in-flight scan instead of each issuing their own.
-let inflightAll: Promise<LeaderboardEntry[]> | null = null;
-let inflightGuest: Promise<LeaderboardEntry[]> | null = null;
-// 30 minutes — every entry point full-scans ~3.7k leaderboard docs, so the
-// in-memory cache window is the main quota lever (leaderboards move slowly).
+// Every full read is ~2,400 documents and leaderboards move slowly, so what was
+// read is kept for half an hour and shared by everything that asks meanwhile.
 const CACHE_TTL = 30 * 60_000;
+const kept = new Map<string, { entries: LeaderboardEntry[]; ts: number }>();
+const inflight = new Map<string, Promise<LeaderboardEntry[]>>();
+
+const isKept = (key: string) => Date.now() - (kept.get(key)?.ts ?? 0) < CACHE_TTL;
+
+function keep(key: string, read: () => Promise<LeaderboardEntry[]>): Promise<LeaderboardEntry[]> {
+  if (isKept(key)) return Promise.resolve(kept.get(key)!.entries);
+  let running = inflight.get(key);
+  if (!running) {
+    running = read()
+      .then((entries) => {
+        kept.set(key, { entries, ts: Date.now() });
+        return entries;
+      })
+      .finally(() => inflight.delete(key));
+    inflight.set(key, running);
+  }
+  return running;
+}
+
+export function invalidateLeaderboardCache() {
+  kept.clear();
+}
 
 function sanitizeEntries(docs: LeaderboardEntry[]): LeaderboardEntry[] {
   // Rolling windows: data is stale when the stored window has no overlap
@@ -510,127 +520,31 @@ function sanitizeEntries(docs: LeaderboardEntry[]): LeaderboardEntry[] {
   });
 }
 
-async function scanGuestEntries(): Promise<LeaderboardEntry[]> {
-  if (inflightGuest) return inflightGuest;
-  inflightGuest = (async () => {
-    try {
-      // Guest queries must include the hideFromGuests filter to satisfy Firestore rules
-      const q = query(leaderboardCollection(), where("isPublic", "==", true), where("hideFromGuests", "==", false));
-      const snapshot = await getDocs(q);
-      cachedEntriesGuest = sanitizeEntries(snapshot.docs.map((d) => d.data() as LeaderboardEntry));
-      cacheTimestampGuest = Date.now();
-      return cachedEntriesGuest;
-    } finally {
-      inflightGuest = null;
-    }
-  })();
-  return inflightGuest;
+/** The filters the rules ask of a list: public players, and for guests only those who don't hide from them. */
+function visibleTo(isAuthenticated: boolean): QueryConstraint[] {
+  const isPublic = where("isPublic", "==", true);
+  return isAuthenticated ? [isPublic] : [isPublic, where("hideFromGuests", "==", false)];
 }
 
-async function scanAllEntries(): Promise<LeaderboardEntry[]> {
-  if (inflightAll) return inflightAll;
-  inflightAll = (async () => {
-    try {
-      const snapshot = await getDocs(leaderboardCollection());
-      cachedEntriesAll = sanitizeEntries(snapshot.docs.map((d) => d.data() as LeaderboardEntry));
-      cacheTimestampAll = Date.now();
-      return cachedEntriesAll;
-    } finally {
-      inflightAll = null;
-    }
-  })();
-  return inflightAll;
+async function readEntries(...constraints: QueryConstraint[]): Promise<LeaderboardEntry[]> {
+  const snapshot = await getDocs(query(leaderboardCollection(), ...constraints));
+  return sanitizeEntries(snapshot.docs.map((d) => d.data() as LeaderboardEntry));
 }
 
-// ── Compact snapshot tier ──
-// netlify/functions/leaderboard-compactor.mts publishes the list/rank fields
-// of every entry as a few sharded docs (community/_lb_auth*, _lb_guest*).
-// Pages that never touch the per-hero/venue arrays read those (≤5 small
-// reads) instead of scanning 2,300–3,800 docs. Missing/stale snapshot → the
-// raw scan below, exactly as before.
-type CompactTier = "guest" | "auth";
-const compactCache: Record<CompactTier, { entries: LeaderboardEntry[]; publicView: LeaderboardEntry[] | null; ts: number } | null> = {
-  guest: null,
-  auth: null,
-};
-const compactInflight: Record<CompactTier, Promise<LeaderboardEntry[] | null> | null> = { guest: null, auth: null };
-// A self-sync that happened before the tier was loaded (the /import tab never
-// loads the leaderboard) is kept here and applied on the next load.
-const pendingOwn: Record<CompactTier, LeaderboardEntry | null> = { guest: null, auth: null };
-
-/** Merge one user's row into a tier's list; a snapshot row that is already
- *  newer than `fresh` wins. Returns the same array when nothing changes. */
-function applyOwnRow(tier: CompactTier, entries: LeaderboardEntry[], fresh: LeaderboardEntry): LeaderboardEntry[] {
-  if (tier === "guest" && (fresh.isPublic !== true || fresh.hideFromGuests === true)) {
-    return entries.some((e) => e.userId === fresh.userId) ? entries.filter((e) => e.userId !== fresh.userId) : entries;
-  }
-  const idx = entries.findIndex((e) => e.userId === fresh.userId);
-  if (idx !== -1 && (entries[idx].updatedAt ?? "") >= (fresh.updatedAt ?? "")) return entries;
-  const next = entries.slice();
-  if (idx === -1) next.push(fresh);
-  else next[idx] = fresh;
-  return next;
-}
-
-async function loadCompactTier(tier: CompactTier): Promise<LeaderboardEntry[] | null> {
-  const hit = compactCache[tier];
-  if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.entries;
-  if (compactInflight[tier]) return compactInflight[tier];
-  const p = (async () => {
-    try {
-      const raw = await readCompactLeaderboard(tier === "auth");
-      if (!raw) return null;
-      let entries = sanitizeEntries(raw);
-      // The raw scan always reflected the signed-in user's own latest doc on a
-      // fresh load; the snapshot lags a compactor cycle. Overlay their live doc
-      // (one read) so "my ranks" after an import are current on reload too.
-      const uid = tier === "auth" ? auth.currentUser?.uid : undefined;
-      if (uid) {
-        try {
-          const own = await getDoc(doc(leaderboardCollection(), uid));
-          if (own.exists()) {
-            const [fresh] = sanitizeEntries([own.data() as LeaderboardEntry]);
-            if (fresh) entries = applyOwnRow(tier, entries, fresh);
-          }
-        } catch {
-          /* rules/network — the snapshot row stands */
-        }
-      }
-      const stashed = pendingOwn[tier];
-      if (stashed) {
-        entries = applyOwnRow(tier, entries, stashed);
-        pendingOwn[tier] = null;
-      }
-      compactCache[tier] = { entries, publicView: null, ts: Date.now() };
-      return entries;
-    } catch {
-      return null;
-    } finally {
-      compactInflight[tier] = null;
-    }
-  })();
-  compactInflight[tier] = p;
-  return p;
-}
-
-/** Replace (or add) one user's row in the compact caches after a self-sync;
- *  tiers not loaded yet remember it for their next load. */
-export function patchOwnCompactEntry(entry: LeaderboardEntry): void {
-  if (!entry?.userId) return;
-  const [fresh] = sanitizeEntries([{ ...entry }]);
-  if (!fresh) return;
-  for (const tier of ["guest", "auth"] as CompactTier[]) {
-    const hit = compactCache[tier];
-    if (!hit) {
-      pendingOwn[tier] = fresh;
-      continue;
-    }
-    hit.entries = applyOwnRow(tier, hit.entries, fresh);
-    hit.publicView = null;
+/** The compactor's snapshot (community/_lb_*): the list and rank fields of every entry in
+ *  a few documents. Null when it is missing or stale. */
+async function readSnapshot(isAuthenticated: boolean): Promise<LeaderboardEntry[] | null> {
+  try {
+    return await keep(`snapshot|${isAuthenticated}`, async () => {
+      const rows = await readCompactLeaderboard(isAuthenticated);
+      if (!rows) throw new Error("No current snapshot");
+      return sanitizeEntries(rows.filter((row) => row.isPublic === true));
+    });
+  } catch {
+    return null;
   }
 }
 
-const recentCache = new Map<string, { entries: LeaderboardEntry[]; ts: number }>();
 /** Further back than this the full scan is the better read: it isn't much longer,
  *  and every other window can use it. */
 const RECENT_DAYS = 120;
@@ -638,21 +552,42 @@ const RECENT_DAYS = 120;
 /**
  * Entries updated since a date (YYYY-MM-DD), for pages that only look at matches
  * played from then on: a match is always imported after it was played. About 90
- * docs for a week instead of a 2,300–3,800-doc scan.
+ * documents for a week instead of a full scan.
  */
-async function loadRecentEntries(since: string, isAuthenticated: boolean): Promise<LeaderboardEntry[]> {
-  const key = `${isAuthenticated ? "auth" : "guest"}|${since}`;
-  const hit = recentCache.get(key);
-  if (hit && Date.now() - hit.ts < CACHE_TTL) return hit.entries;
-  // From a day earlier: match dates are the event's own, updatedAt is UTC.
-  const from = new Date(Date.parse(since) - 24 * 60 * 60_000).toISOString();
-  const guestFilters = isAuthenticated ? [] : [where("isPublic", "==", true), where("hideFromGuests", "==", false)];
-  const snapshot = await getDocs(query(leaderboardCollection(), ...guestFilters, where("updatedAt", ">=", from)));
-  const entries = sanitizeEntries(snapshot.docs.map((d) => d.data() as LeaderboardEntry));
-  // In the full scan's order, so heroes that tie rank the same either way.
-  entries.sort((a, b) => (a.userId < b.userId ? -1 : 1));
-  recentCache.set(key, { entries, ts: Date.now() });
-  return entries;
+function readRecentEntries(since: string, isAuthenticated: boolean): Promise<LeaderboardEntry[]> {
+  return keep(`since ${since}|${isAuthenticated}`, async () => {
+    // From a day earlier: match dates are the event's own, updatedAt is UTC.
+    const from = new Date(Date.parse(since) - 24 * 60 * 60_000).toISOString();
+    const entries = await readEntries(...visibleTo(isAuthenticated), where("updatedAt", ">=", from));
+    // In the full scan's order, so heroes that tie rank the same either way.
+    return entries.sort((a, b) => (a.userId < b.userId ? -1 : 1));
+  });
+}
+
+async function readPublicEntries(isAuthenticated: boolean, options: GetLeaderboardOptions): Promise<LeaderboardEntry[]> {
+  const full = `full|${isAuthenticated}`;
+  const snapshot = options.compact ? await readSnapshot(isAuthenticated) : null;
+  if (snapshot) return snapshot;
+  if (options.since && options.since >= localDateStr(RECENT_DAYS) && !isKept(full)) {
+    try {
+      return await readRecentEntries(options.since, isAuthenticated);
+    } catch (e) {
+      // This query needs an index of its own (firestore.indexes.json).
+      console.warn("Recent leaderboard entries unavailable, reading all of them:", e);
+    }
+  }
+  return keep(full, () => readEntries(...visibleTo(isAuthenticated)));
+}
+
+/** The reader's own entry: newer than the snapshot after an import, and theirs to see when it's private. */
+async function readOwnEntry(): Promise<LeaderboardEntry | undefined> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return undefined;
+  const own = keep(`own|${uid}`, async () => {
+    const snap = await getDoc(doc(leaderboardCollection(), uid));
+    return snap.exists() ? sanitizeEntries([snap.data() as LeaderboardEntry]) : [];
+  });
+  return (await own.catch(() => []))[0];
 }
 
 export interface GetLeaderboardOptions {
@@ -664,84 +599,35 @@ export interface GetLeaderboardOptions {
   since?: string;
 }
 
+/** Whose entries: public players, those and the reader, or (admins only) everybody's. */
+export type LeaderboardScope = "public" | "withMe" | "all";
+
 export async function getLeaderboardEntries(
-  includePrivate = false,
+  scope: LeaderboardScope = "public",
   isAuthenticated = true,
   options: GetLeaderboardOptions = {},
 ): Promise<LeaderboardEntry[]> {
-  const now = Date.now();
+  const entries = await readPublicEntries(isAuthenticated, options);
+  if (!isAuthenticated) return entries;
 
-  if (options.compact) {
-    const tier: CompactTier = isAuthenticated ? "auth" : "guest";
-    const entries = await loadCompactTier(tier);
-    if (entries) {
-      if (includePrivate || tier === "guest") return entries;
-      const hit = compactCache[tier]!;
-      if (!hit.publicView) hit.publicView = entries.filter((e) => e.isPublic === true);
-      return hit.publicView;
-    }
-    // no snapshot yet / stale / unreadable → raw scan
-  }
-
-  const scanned = isAuthenticated ? now - cacheTimestampAll < CACHE_TTL : now - cacheTimestampGuest < CACHE_TTL;
-  if (options.since && options.since >= localDateStr(RECENT_DAYS) && !scanned) {
-    try {
-      const recent = await loadRecentEntries(options.since, isAuthenticated);
-      return includePrivate ? recent : recent.filter((e) => e.isPublic === true);
-    } catch (e) {
-      // The guest query needs an index of its own (firestore.indexes.json).
-      console.warn("Recent leaderboard entries unavailable, reading all of them:", e);
-    }
-  }
-
-  // includePrivate only means anything with auth: an unfiltered scan from a
-  // guest can't satisfy the per-doc hideFromGuests rule, so Firestore denies
-  // the whole query — pages passing includePrivate=true (home, /meta,
-  // /activity) silently rendered EMPTY community data for guests.
-  if (!isAuthenticated) {
-    if (cachedEntriesGuest && now - cacheTimestampGuest < CACHE_TTL) {
-      return cachedEntriesGuest;
-    }
-    return scanGuestEntries();
-  }
-
-  const all =
-    cachedEntriesAll && now - cacheTimestampAll < CACHE_TTL ? cachedEntriesAll : await scanAllEntries();
-  if (includePrivate) return all;
-
-  // Public-only view of the same scan (same predicate as the former
-  // where("isPublic", "==", true) query). Memoized per scan so callers get a
-  // stable array identity between renders.
-  if (!cachedEntriesPublic || cachedEntriesPublicSource !== all) {
-    cachedEntriesPublic = all.filter((e) => e.isPublic === true);
-    cachedEntriesPublicSource = all;
-  }
-  return cachedEntriesPublic;
+  const [own, others] = await Promise.all([
+    readOwnEntry(),
+    scope === "all" ? keep("private", () => readEntries(where("isPublic", "==", false))) : [],
+  ]);
+  const all = [...entries, ...others];
+  if (!own) return all;
+  const at = all.findIndex((e) => e.userId === own.userId);
+  if (own.isPublic === true || scope !== "public") all.splice(at === -1 ? all.length : at, at === -1 ? 0 : 1, own);
+  else if (at !== -1) all.splice(at, 1);
+  return all;
 }
 
-export function invalidateLeaderboardCache() {
-  cachedEntriesGuest = null;
-  cacheTimestampGuest = 0;
-  cachedEntriesAll = null;
-  cacheTimestampAll = 0;
-  cachedEntriesPublic = null;
-  cachedEntriesPublicSource = null;
-  recentCache.clear();
-  compactCache.guest = null;
-  compactCache.auth = null;
-}
-
-/** Look up a userId from leaderboard by stale username or display name. */
+/** Finds a public player by a username or display name they had when they last synced. */
 export async function findUserIdByStaleUsername(name: string): Promise<string | null> {
-  // Try matching by username field (handles stale/changed usernames)
-  const qUser = query(leaderboardCollection(), where("username", "==", name));
-  const snapUser = await getDocs(qUser);
-  if (!snapUser.empty) return (snapUser.docs[0].data() as LeaderboardEntry).userId;
-
-  // Try matching by display name
-  const qName = query(leaderboardCollection(), where("displayName", "==", name));
-  const snapName = await getDocs(qName);
-  if (!snapName.empty) return (snapName.docs[0].data() as LeaderboardEntry).userId;
-
+  for (const field of ["username", "displayName"]) {
+    const filters = [...visibleTo(!!auth.currentUser), where(field, "==", name), limit(1)];
+    const snap = await getDocs(query(leaderboardCollection(), ...filters));
+    if (!snap.empty) return snap.docs[0].id;
+  }
   return null;
 }

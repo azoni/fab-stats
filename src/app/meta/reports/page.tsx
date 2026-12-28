@@ -16,7 +16,7 @@ export default function MetaReportsPage() {
   const [compareMode, setCompareMode] = useState<CompareMode>("week_vs_month");
   const [currentSince, previousSince] =
     compareMode === "week_vs_month" ? [getWeekStart(), getMonthStart()] : [getMonthStart(), undefined];
-  const { entries, loading, error, reload } = useLeaderboard(true, { since: previousSince });
+  const { entries, loading, error, reload } = useLeaderboard("public", { since: previousSince });
 
   const allFormats = useMemo(
     () => getAvailableFormats(entries, undefined, previousSince, getWindowEnd()),

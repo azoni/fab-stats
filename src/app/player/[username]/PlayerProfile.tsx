@@ -3,7 +3,6 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { getProfileByUsername, getMatchesByUserId, updateProfile, searchUsernames, getProfile, registerGemId, deleteGemId } from "@/lib/firestore-storage";
-import { syncFeedEventsVisibility } from "@/lib/feed";
 import { getPlayerMatches } from "@/lib/player-matches";
 import { BadgeStrip } from "@/components/profile/BadgeStrip";
 import { EquippedAvatar, NameWithPlate } from "@/components/cosmetics/EquippedAvatar";
@@ -111,7 +110,7 @@ export default function PlayerProfile() {
   const { isAdmin, user: currentUser, isGuest, profile: myProfile, refreshProfile } = useAuth();
   // Only the rank badge + opted-in opponent names are read from the community
   // list, so the compact snapshot (a few reads) replaces the ~2,500-doc scan.
-  const { entries: lbEntries } = useLeaderboard(false, { compact: true });
+  const { entries: lbEntries } = useLeaderboard("public", { compact: true });
   const { isFavorited, toggleFavorite } = useFavorites();
   const { isFriend, hasSentRequest, hasReceivedRequest, getFriendshipForUser, sendRequest, acceptRequest } = useFriends();
   const creators = useCreators();
@@ -352,12 +351,10 @@ export default function PlayerProfile() {
 
   // Log this visit (fire-and-forget; guards on flag/self/private/throttle inside).
   useEffect(() => {
-    if (state.status !== "loaded" || !currentUser?.uid) return;
-    recordProfileVisit(state.profile, currentUser.uid, myProfile
-      ? { username: myProfile.username, displayName: myProfile.displayName, photoUrl: myProfile.photoUrl, frameId: myProfile.selectedAvatarFrameId }
-      : null);
+    if (state.status !== "loaded" || !myProfile) return;
+    recordProfileVisit(state.profile, myProfile);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileUid, currentUser?.uid]);
+  }, [profileUid, myProfile?.uid]);
 
   useEffect(() => {
     if (!profileUid) return;
@@ -1189,13 +1186,6 @@ export default function PlayerProfile() {
             if (gemChanged) {
               if (oldGemId) deleteGemId(oldGemId).catch(() => {});
               if (updates.gemId) registerGemId(profile.uid, updates.gemId).catch(() => {});
-            }
-            // Feed visibility follows profile visibility (re-fetch matches like
-            // /settings so a just-imported placement gets its feed event).
-            if ("profileVisibility" in updates || "isPublic" in updates) {
-              getMatchesByUserId(profile.uid)
-                .then((m) => syncFeedEventsVisibility({ ...profile, ...next }, m))
-                .catch(() => {});
             }
             setState((prev) => prev.status === "loaded" ? { ...prev, profile: { ...prev.profile, ...next } } : prev);
             // Keep AuthContext (nav avatar, homepage, /settings) in sync — its

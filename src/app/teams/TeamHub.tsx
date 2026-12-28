@@ -95,7 +95,7 @@ export default function TeamHub() {
   const { user, profile, isAdmin: isSiteAdmin, refreshProfile } = useAuth();
   const { teams: myTeams, primaryTeamId, loading: teamsListLoading } = useMyTeams();
   const { invites } = useTeamInvites();
-  const { entries: leaderboardEntries } = useLeaderboard(true, { compact: true });
+  const { entries: leaderboardEntries } = useLeaderboard("public", { compact: true });
 
   useEffect(() => { setMounted(true); }, []);
 

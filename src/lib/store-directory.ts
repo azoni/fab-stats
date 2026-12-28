@@ -124,9 +124,9 @@ type DirectoryAcc = {
   slug: string;
   nameVariants: Map<string, number>;
   totalMatches: number;
-  // Every player who logged here (public + private) — the honest unique count.
+  // Every player who logged here — the honest unique count.
   playerIds: Set<string>;
-  // Public players only — the named roster shown on the store page.
+  // The named roster shown on the store page.
   players: Map<string, StorePlayerStat>;
 };
 
@@ -155,7 +155,7 @@ interface SerializedAcc {
   tm: number;
   // [userId, StorePlayerStat] pairs
   pl: Array<[string, StorePlayerStat]>;
-  // all player ids (public + private) for the honest unique count
+  // all player ids for the honest unique count
   pi: string[];
 }
 interface SerializedCache {
@@ -250,10 +250,8 @@ function buildDirectoryFromEntries(entries: LeaderboardEntry[]): Map<string, Dir
       acc.totalMatches += v.matches;
       acc.playerIds.add(entry.userId);
 
-      // Private players are counted above (totals + unique count) but never named,
-      // mirroring the server aggregator. Guests are only ever fed public entries,
-      // so this is a no-op for them.
-      if (entry.isPublic !== true) continue;
+      // Counted but not named, as in the server aggregator.
+      if (entry.isPublic !== true || entry.hideFromGuests) continue;
 
       const existing = acc.players.get(entry.userId);
       if (existing) {
@@ -290,17 +288,9 @@ function pickCanonicalName(variants: Map<string, number>): string {
 }
 
 async function fetchAndCache(): Promise<Map<string, DirectoryAcc>> {
-  // Signed-in users may read every leaderboard doc (rules allow it), so we can
-  // include private importers' venues — counted anonymously by
-  // buildDirectoryFromEntries. Guests may only read public docs, so they rely on
-  // the precomputed `storeAggregates/_directory` (which already includes private
-  // stores anonymously) and this fallback stays public-only.
-  const signedIn = !!auth.currentUser;
-  const entries = signedIn
-    ? await getLeaderboardEntries(true, true).catch(() =>
-        getLeaderboardEntries(false, true).catch(() => [] as LeaderboardEntry[]),
-      )
-    : await getLeaderboardEntries(false, false).catch(() => [] as LeaderboardEntry[]);
+  // Only the server aggregator can count private players. With the reader's own
+  // entry, their store shows up here even before its next run.
+  const entries = await getLeaderboardEntries("withMe", !!auth.currentUser).catch(() => [] as LeaderboardEntry[]);
   const built = buildDirectoryFromEntries(entries);
   const at = Date.now();
   cachedMap = built;
@@ -482,23 +472,16 @@ export async function searchStores(query: string, max = 5): Promise<StoreDirecto
  *  before the field existed will be picked up by the directory fallback). */
 async function getStoreStatsViaIndex(slug: string): Promise<StoreStats | null> {
   try {
-    // Signed-in users read public + private docs for this venue (private counted
-    // anonymously by buildDirectoryFromEntries); guests keep the isPublic filter
-    // that the rules require. On rule denial the catch below falls through to the
-    // aggregate/directory path.
-    const q = auth.currentUser
-      ? query(
-          collection(db, "leaderboard"),
-          where("venueSlugs", "array-contains", slug),
-          fLimit(500),
-        )
-      : query(
-          collection(db, "leaderboard"),
-          where("isPublic", "==", true),
-          where("venueSlugs", "array-contains", slug),
-          fLimit(500),
-        );
-    const snap = await getDocs(q);
+    // The filters are the ones the rules ask for.
+    const snap = await getDocs(
+      query(
+        collection(db, "leaderboard"),
+        where("isPublic", "==", true),
+        ...(auth.currentUser ? [] : [where("hideFromGuests", "==", false)]),
+        where("venueSlugs", "array-contains", slug),
+        fLimit(500),
+      ),
+    );
     if (snap.empty) return null;
     const entries = snap.docs.map((d) => d.data() as LeaderboardEntry);
     const map = buildDirectoryFromEntries(entries);
@@ -593,8 +576,8 @@ async function getStoreStatsForSlug(normalizedSlug: string): Promise<StoreStats 
   };
 }
 
-/** Combine several member-store stat blocks into one merged store. Named public
- *  players are deduped by userId; anonymous (private) counts are summed. */
+/** Combine several member-store stat blocks into one merged store. Named
+ *  players are deduped by userId; the counts of unnamed ones are summed. */
 function combineStoreStats(slug: string, name: string, parts: StoreStats[]): StoreStats {
   const players = new Map<string, StorePlayerStat>();
   const heroes = new Map<string, StoreHeroStat>();

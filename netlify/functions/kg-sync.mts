@@ -57,22 +57,22 @@ interface PlayerRow {
   teamName?: string;
 }
 
-/** One projected leaderboard read, filtered to public, non-hidden players. */
+/** One projected leaderboard read of the players anyone may see. */
 async function loadPlayers(): Promise<PlayerRow[]> {
   const db = getAdminDb();
   const snap = await db
     .collection("leaderboard")
+    .where("isPublic", "==", true)
     .select(
       "username", "displayName", "photoUrl", "totalMatches", "totalWins", "winRate",
       "eloRating", "topHero", "topHeroMatches", "uniqueHeroes", "teamId", "teamName",
-      "isPublic", "hideFromSpotlight",
+      "hideFromGuests", "hideFromSpotlight",
     )
     .get();
   const rows: PlayerRow[] = [];
   for (const doc of snap.docs) {
     const data = doc.data();
-    if (data.isPublic === false) continue; // honor user privacy
-    if (data.hideFromSpotlight) continue;
+    if (data.hideFromGuests || data.hideFromSpotlight) continue;
     rows.push({ id: doc.id, ...(data as Omit<PlayerRow, "id">) });
   }
   return rows;

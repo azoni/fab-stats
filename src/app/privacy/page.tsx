@@ -65,7 +65,8 @@ export default function PrivacyPage() {
           <p className="mt-2">
             You can set your profile to private at any time in{" "}
             <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link>.
-            Private profiles are not shown on the leaderboard or in search results.
+            Private profiles are not shown on the leaderboard, in the activity feed or in search results.
+            Their matches still count in totals that name nobody, such as the number of matches played at a store.
           </p>
         </section>
 

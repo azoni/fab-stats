@@ -13,27 +13,14 @@ interface MetaData {
   bestWinRate: HeroAgg | null;
 }
 
-function isLikelyHeroName(name: string): boolean {
-  if (!name || name.length < 2) return false;
-  const lower = name.toLowerCase().trim();
-  const blocked = [
-    "not rated", "rated", "unrated", "competitive", "casual",
-    "classic constructed", "blitz", "draft", "sealed", "clash",
-    "ultimate pit fight", "other", "unknown",
-  ];
-  if (blocked.includes(lower)) return false;
-  // Filter date patterns (contain a 4-digit year)
-  if (/\b(19|20)\d{2}\b/.test(name)) return false;
-  return true;
-}
-
 /**
  * One-doc read of community/_meta_summary, which community-aggregator
- * publishes from the whole guest-visible leaderboard (it used to be a 500-doc
- * runQuery on every /meta view — 500 billed reads and a 200–400 KB round trip
- * before the first byte). Falls back to the scan only when the doc is absent.
+ * publishes from the whole guest-visible leaderboard. Without it the tags stay general.
  */
-async function fetchMetaSummary(projectId: string, apiKey: string): Promise<MetaData | null> {
+async function fetchMetaData(): Promise<MetaData | null> {
+  const projectId = Deno.env.get("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
+  const apiKey = Deno.env.get("NEXT_PUBLIC_FIREBASE_API_KEY");
+  if (!projectId || !apiKey) return null;
   const res = await fetch(
     `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/community/_meta_summary?key=${apiKey}`,
   );
@@ -57,121 +44,6 @@ async function fetchMetaSummary(projectId: string, apiKey: string): Promise<Meta
     mostPlayed: agg(f.mostPlayed),
     bestWinRate: agg(f.bestWinRate),
   };
-}
-
-async function fetchMetaData(): Promise<MetaData | null> {
-  const projectId = Deno.env.get("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
-  const apiKey = Deno.env.get("NEXT_PUBLIC_FIREBASE_API_KEY");
-  if (!projectId || !apiKey) return null;
-
-  try {
-    const summary = await fetchMetaSummary(projectId, apiKey);
-    if (summary) return summary;
-  } catch {
-    // fall through to the scan
-  }
-
-  try {
-    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId: "leaderboard" }],
-          select: {
-            fields: [
-              { fieldPath: "totalMatches" },
-              { fieldPath: "totalWins" },
-              { fieldPath: "heroBreakdown" },
-              { fieldPath: "topHero" },
-              { fieldPath: "topHeroMatches" },
-              { fieldPath: "winRate" },
-            ],
-          },
-          limit: 500,
-        },
-      }),
-    });
-
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!Array.isArray(data)) return null;
-
-    const heroMap = new Map<string, { matches: number; wins: number; players: Set<string> }>();
-    let totalMatches = 0;
-    let playerCount = 0;
-
-    for (const doc of data) {
-      const f = doc?.document?.fields;
-      if (!f) continue;
-
-      const docPath = doc.document.name || "";
-      playerCount++;
-      totalMatches += Number(f.totalMatches?.integerValue || 0);
-
-      // Try heroBreakdown array first
-      const breakdown = f.heroBreakdown?.arrayValue?.values;
-      if (breakdown && Array.isArray(breakdown)) {
-        for (const item of breakdown) {
-          const fields = item?.mapValue?.fields;
-          if (!fields) continue;
-          const hero = fields.hero?.stringValue;
-          if (!hero || !isLikelyHeroName(hero)) continue;
-          const matches = Number(fields.matches?.integerValue || 0);
-          const wins = Number(fields.wins?.integerValue || 0);
-          const cur = heroMap.get(hero) || { matches: 0, wins: 0, players: new Set<string>() };
-          cur.matches += matches;
-          cur.wins += wins;
-          cur.players.add(docPath);
-          heroMap.set(hero, cur);
-        }
-      } else if (f.topHero?.stringValue && isLikelyHeroName(f.topHero.stringValue)) {
-        // Fallback: use topHero field
-        const hero = f.topHero.stringValue;
-        const matches = Number(f.topHeroMatches?.integerValue || 0);
-        const wr = Number(f.winRate?.doubleValue ?? f.winRate?.integerValue ?? 0);
-        const wins = Math.round(matches * (wr / 100));
-        const cur = heroMap.get(hero) || { matches: 0, wins: 0, players: new Set<string>() };
-        cur.matches += matches;
-        cur.wins += wins;
-        cur.players.add(docPath);
-        heroMap.set(hero, cur);
-      }
-    }
-
-    const heroList: HeroAgg[] = [...heroMap.entries()].map(([hero, d]) => ({
-      hero,
-      matches: d.matches,
-      wins: d.wins,
-      players: d.players.size,
-    }));
-
-    // Most played by total matches
-    const mostPlayed = heroList.length > 0
-      ? heroList.reduce((best, h) => h.matches > best.matches ? h : best)
-      : null;
-
-    // Best win rate (minimum 50 matches across community)
-    const eligible = heroList.filter((h) => h.matches >= 50);
-    const bestWinRate = eligible.length > 0
-      ? eligible.reduce((best, h) => {
-          const hWr = h.matches > 0 ? h.wins / h.matches : 0;
-          const bWr = best.matches > 0 ? best.wins / best.matches : 0;
-          return hWr > bWr ? h : best;
-        })
-      : null;
-
-    return {
-      totalPlayers: playerCount,
-      totalMatches,
-      totalHeroes: heroMap.size,
-      mostPlayed,
-      bestWinRate,
-    };
-  } catch {
-    return null;
-  }
 }
 
 function escapeHtml(s: string): string {

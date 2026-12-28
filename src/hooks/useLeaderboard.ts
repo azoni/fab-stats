@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
-import { getLeaderboardEntries, invalidateLeaderboardCache } from "@/lib/leaderboard";
+import { getLeaderboardEntries, invalidateLeaderboardCache, type LeaderboardScope } from "@/lib/leaderboard";
 import { useAuth } from "@/contexts/AuthContext";
 import type { LeaderboardEntry } from "@/types";
 
@@ -22,7 +22,7 @@ export interface UseLeaderboardOptions {
   since?: string;
 }
 
-export function useLeaderboard(includePrivate = false, options: UseLeaderboardOptions = {}) {
+export function useLeaderboard(scope: LeaderboardScope = "public", options: UseLeaderboardOptions = {}) {
   const enabled = options.enabled ?? true;
   const compact = options.compact ?? false;
   const since = options.since;
@@ -36,14 +36,14 @@ export function useLeaderboard(includePrivate = false, options: UseLeaderboardOp
 
   useEffect(() => {
     // Public pages (/leaderboard, /meta, /player/*) mount before Firebase Auth
-    // has restored the session. Fetching on the first render issued the GUEST
-    // scan (~2,300 docs), then the signed-in scan (~3,800) once the user
-    // resolved — double the reads and bytes on every cold load. Wait for auth
-    // to settle; the guest query is only right once we know there is no user.
+    // has restored the session. Fetching on the first render issued the guest
+    // scan, then the signed-in scan once the user resolved — double the reads
+    // and bytes on every cold load. Wait for auth to settle; the guest query is
+    // only right once we know there is no user.
     if (!enabled || authLoading) return;
     let current = true; // a slow "all time" must not replace the window picked after it
     setLoading(true);
-    getLeaderboardEntries(includePrivate, isAuthenticated, { compact, since })
+    getLeaderboardEntries(scope, isAuthenticated, { compact, since })
       .then((data) => {
         if (!current) return;
         setEntries(data);
@@ -61,7 +61,7 @@ export function useLeaderboard(includePrivate = false, options: UseLeaderboardOp
     return () => {
       current = false;
     };
-  }, [includePrivate, isAuthenticated, attempt, authLoading, enabled, compact, since]);
+  }, [scope, isAuthenticated, attempt, authLoading, enabled, compact, since]);
 
   /** Bust the module cache and refetch — for retry buttons. */
   const reload = useCallback(() => {

@@ -2,7 +2,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "./firebase";
 import { getLeaderboardEntries } from "./leaderboard";
 import { isBlockedUser } from "./blocked-users";
-import type { LeaderboardEntry } from "@/types";
+import type { LeaderboardEntry, UserProfile } from "@/types";
 
 /** A player row in the /players directory. Sourced from the precomputed
  *  community/_players(_auth) doc (all public registered players), or derived
@@ -21,6 +21,8 @@ export interface DirectoryPlayer {
   createdAt?: number;
   /** Last site visit, epoch seconds (day-bucketed) — "recently active" sort. */
   lastVisit?: number;
+  /** Links and tags from Settings → Discover Links, without the Discord name. */
+  links?: UserProfile["socialLinks"];
 }
 
 interface CompactPlayer {
@@ -35,6 +37,7 @@ interface CompactPlayer {
   ti?: string;
   c?: number;
   v?: number;
+  l?: UserProfile["socialLinks"];
 }
 
 function expand(c: CompactPlayer): DirectoryPlayer {
@@ -50,6 +53,7 @@ function expand(c: CompactPlayer): DirectoryPlayer {
     teamIconUrl: c.ti,
     createdAt: c.c,
     lastVisit: c.v,
+    links: c.l,
   };
 }
 
@@ -94,7 +98,7 @@ function writeStorage(players: DirectoryPlayer[], at: number, auth: boolean) {
  *  public), so no extra guest filtering is needed here. Throws on hard failure
  *  so the caller can tell a failed load apart from a genuinely empty result. */
 async function fromLeaderboard(isAuthenticated: boolean): Promise<DirectoryPlayer[]> {
-  const entries: LeaderboardEntry[] = await getLeaderboardEntries(false, isAuthenticated);
+  const entries: LeaderboardEntry[] = await getLeaderboardEntries("public", isAuthenticated);
   const out: DirectoryPlayer[] = [];
   for (const e of entries) {
     if (!e.username || isBlockedUser(e.userId)) continue;

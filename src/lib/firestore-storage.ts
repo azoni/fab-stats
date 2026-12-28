@@ -1,6 +1,5 @@
 import {
   collection,
-  collectionGroup,
   doc,
   addDoc,
   getDoc,
@@ -233,10 +232,13 @@ export async function createProfile(
       throw new Error("Username is already taken");
     }
 
+    // Anyone can read this, so a private player's names stay out of it.
     transaction.set(usernameRef, {
       userId,
-      displayName: profile.displayName,
-      searchName: profile.searchName || profile.displayName.toLowerCase(),
+      ...(profile.isPublic && {
+        displayName: profile.displayName,
+        searchName: profile.searchName || profile.displayName.toLowerCase(),
+      }),
     });
     // Strip undefined values — Firestore rejects them
     const profileData: Record<string, unknown> = {
@@ -347,197 +349,16 @@ export async function searchUsernames(
   return results.slice(0, maxResults);
 }
 
-function hasDiscoverableLinks(links?: UserProfile["socialLinks"] | null): boolean {
-  return Boolean(
-    links?.twitter ||
-    links?.fabrary ||
-    links?.metafy ||
-    links?.metafyGuide ||
-    links?.metafyProfile ||
-    links?.discord ||
-    (links?.discoverTags?.length ?? 0) > 0
-  );
-}
-
-const DISCOVER_PROFILES_CACHE_TTL = 10 * 60 * 1000;
-const DISCOVER_STORAGE_KEY = "fabstats.discover-profiles.v2";
-let cachedDiscoverProfiles: UserProfile[] | null = null;
-let cachedDiscoverProfilesAt = 0;
-let discoverRefreshInFlight = false;
-
-interface DiscoverStoragePayload {
-  at: number;
-  profiles: UserProfile[];
-}
-
-function readDiscoverStorage(): DiscoverStoragePayload | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(DISCOVER_STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as DiscoverStoragePayload;
-  } catch {
-    return null;
-  }
-}
-
-function writeDiscoverStorage(profiles: UserProfile[], at: number) {
-  if (typeof window === "undefined") return;
-  try {
-    const payload: DiscoverStoragePayload = { at, profiles };
-    window.localStorage.setItem(DISCOVER_STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    // Quota exceeded — in-memory cache still works.
-  }
-}
-
-export function invalidateDiscoverProfilesCache() {
-  cachedDiscoverProfiles = null;
-  cachedDiscoverProfilesAt = 0;
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.removeItem(DISCOVER_STORAGE_KEY);
-    } catch {
-      /* noop */
-    }
-  }
-}
-
-function maybeBackgroundRefreshDiscover() {
-  if (discoverRefreshInFlight) return;
-  discoverRefreshInFlight = true;
-  // Re-enter getDiscoverProfiles with cache disabled to force a fresh fetch.
-  getDiscoverProfiles(5000, { forceFresh: true })
-    .catch(() => {})
-    .finally(() => {
-      discoverRefreshInFlight = false;
-    });
-}
-
-export async function getDiscoverProfiles(
-  maxResults = 5000,
-  opts: { forceFresh?: boolean } = {},
-): Promise<UserProfile[]> {
-  const useCache = maxResults === 5000 && !opts.forceFresh;
-  const now = Date.now();
-  if (useCache && cachedDiscoverProfiles) {
-    // Stale-while-revalidate: serve in-memory cache immediately; refresh in
-    // background if past TTL.
-    if (now - cachedDiscoverProfilesAt > DISCOVER_PROFILES_CACHE_TTL) {
-      maybeBackgroundRefreshDiscover();
-    }
-    return cachedDiscoverProfiles;
-  }
-  // Hydrate from localStorage before paying the collection-group fetch cost.
-  if (useCache) {
-    const fromStorage = readDiscoverStorage();
-    if (fromStorage?.profiles) {
-      cachedDiscoverProfiles = fromStorage.profiles;
-      cachedDiscoverProfilesAt = fromStorage.at;
-      if (now - fromStorage.at > DISCOVER_PROFILES_CACHE_TTL) {
-        maybeBackgroundRefreshDiscover();
-      }
-      return fromStorage.profiles;
-    }
-  }
-  const profiles = new Map<string, UserProfile>();
-
-  const mergeSnap = (snap: Awaited<ReturnType<typeof getDocs>>) => {
-    for (const docSnap of snap.docs) {
-      const profile = docSnap.data() as UserProfile;
-      const key = profile.uid || docSnap.ref.parent.parent?.id || docSnap.id;
-      profiles.set(key, profile);
-    }
-  };
-
-  // Fast path: filter on `hasDiscoverLinks` server-side. Profiles updated
-  // since this field was introduced have it set; older profiles get caught
-  // by the broader fallback below.
-  const fastQueries = [
-    query(
-      collectionGroup(db, "profile"),
-      where("isPublic", "==", true),
-      where("hasDiscoverLinks", "==", true),
-      limit(maxResults),
-    ),
-    query(
-      collectionGroup(db, "profile"),
-      where("profileVisibility", "==", "public"),
-      where("hasDiscoverLinks", "==", true),
-      limit(maxResults),
-    ),
-  ];
-  const fastSettled = await Promise.allSettled(fastQueries.map((q) => getDocs(q)));
-  for (const result of fastSettled) {
-    if (result.status === "fulfilled") mergeSnap(result.value);
-  }
-
-  // Fallback for old profiles missing `hasDiscoverLinks` — only run if the
-  // fast path returned few results (suggesting either rare adoption or
-  // missing indexes).
-  if (profiles.size < 12) {
-    const profileQueries = [
-      query(collectionGroup(db, "profile"), where("isPublic", "==", true), limit(maxResults)),
-      query(collectionGroup(db, "profile"), where("profileVisibility", "==", "public"), limit(maxResults)),
-    ];
-    const settled = await Promise.allSettled(profileQueries.map((q) => getDocs(q)));
-    for (const result of settled) {
-      if (result.status === "fulfilled") mergeSnap(result.value);
-    }
-  }
-
-  // Fallback for browsers hitting older rules/indexes where collectionGroup
-  // profile reads are denied. Direct profile reads are already supported by
-  // the player pages, and the leaderboard gives us public user ids to sample.
-  if (profiles.size < 12) {
-    try {
-      const fallbackLimit = Math.min(maxResults, 1000);
-      const lbSnap = await getDocs(query(collection(db, "leaderboard"), where("isPublic", "==", true), limit(fallbackLimit)));
-      const userIds = lbSnap.docs
-        .map((d) => (d.data() as { userId?: string }).userId || d.id)
-        .filter((uid) => uid && !profiles.has(uid));
-
-      for (let i = 0; i < userIds.length; i += 25) {
-        const chunk = userIds.slice(i, i + 25);
-        const profileSnaps = await Promise.allSettled(
-          chunk.map((uid) => getDoc(doc(db, "users", uid, "profile", "main")))
-        );
-        for (const snap of profileSnaps) {
-          if (snap.status !== "fulfilled" || !snap.value.exists()) continue;
-          const profile = snap.value.data() as UserProfile;
-          if (profile.uid || profile.username) profiles.set(profile.uid || snap.value.ref.parent.parent?.id || snap.value.id, profile);
-        }
-      }
-    } catch {
-      // Keep the collection-group result if the fallback is unavailable.
-    }
-  }
-
-  const result = Array.from(profiles.values())
-    .filter((profile) => {
-      if (!profile.uid || !profile.username) return false;
-      if (profile.profileVisibility) {
-        if (profile.profileVisibility !== "public") return false;
-      } else if (!profile.isPublic) {
-        return false;
-      }
-      // Firestore rules already hide `hideFromGuests` profiles from logged-out
-      // visitors. Authenticated Discover users should still see public profiles.
-      return hasDiscoverableLinks(profile.socialLinks);
-    })
-    .sort((a, b) => (a.displayName || a.username).localeCompare(b.displayName || b.username));
-  if (maxResults === 5000) {
-    const at = Date.now();
-    cachedDiscoverProfiles = result;
-    cachedDiscoverProfilesAt = at;
-    writeDiscoverStorage(result, at);
-  }
-  return result;
+/** Players found by username, name or GEM ID, without those whose profile the reader may not open. */
+export async function searchPlayers(text: string, maxResults = 20): Promise<UserProfile[]> {
+  const found = await searchUsernames(text, maxResults);
+  const profiles = await Promise.all(found.map((p) => getProfile(p.userId).catch(() => null)));
+  return profiles.filter((p): p is UserProfile => p !== null);
 }
 
 export async function updateProfile(
   userId: string,
-  updates: Partial<Pick<UserProfile, "displayName" | "photoUrl" | "isPublic" | "profileVisibility" | "firstName" | "lastName" | "searchName" | "earnings" | "showNameOnProfiles" | "hideFromSpotlight" | "hideFromFeed" | "hideFromGuests" | "gemId" | "hasDiscoverLinks" | "unlockedCans" | "showcase" | "showcaseSecondary" | "selectedEmblem" | "selectedClassEmblem" | "notificationsEnabled" | "socialLinks" | "borderStyle" | "borderEventType" | "borderPlacement" | "underlineEventType" | "underlinePlacement" | "selectedBadgeIds" | "siteBackgroundId" | "selectedAvatarFrameId" | "selectedCompanionId" | "selectedAuraId" | "selectedNameplateId" | "needsRecompute" | "trophyDesigns">>
+  updates: Partial<Pick<UserProfile, "displayName" | "photoUrl" | "isPublic" | "profileVisibility" | "firstName" | "lastName" | "searchName" | "earnings" | "showNameOnProfiles" | "hideFromSpotlight" | "hideFromFeed" | "hideFromGuests" | "gemId" | "unlockedCans" | "showcase" | "showcaseSecondary" | "selectedEmblem" | "selectedClassEmblem" | "notificationsEnabled" | "socialLinks" | "borderStyle" | "borderEventType" | "borderPlacement" | "underlineEventType" | "underlinePlacement" | "selectedBadgeIds" | "siteBackgroundId" | "selectedAvatarFrameId" | "selectedCompanionId" | "selectedAuraId" | "selectedNameplateId" | "needsRecompute" | "trophyDesigns">>
 ): Promise<void> {
   const profileRef = doc(db, "users", userId, "profile", "main");
   // Strip undefined values — Firestore rejects them
@@ -545,27 +366,15 @@ export async function updateProfile(
   for (const [k, v] of Object.entries(updates)) {
     if (v !== undefined) clean[k] = v;
   }
-  if ("socialLinks" in updates) {
-    clean.hasDiscoverLinks = hasDiscoverableLinks(updates.socialLinks);
+
+  // Copies first: if one fails, the profile keeps its old setting and the player can try again.
+  const COPIED_FIELDS = ["displayName", "searchName", "isPublic", "hideFromGuests", "hideFromSpotlight", "hideFromFeed", "showNameOnProfiles"] as const;
+  if (COPIED_FIELDS.some((field) => field in updates)) {
+    const profile = await getProfile(userId);
+    // Loaded here, because this file is part of every page and the feed isn't.
+    if (profile) await (await import("./profile-copies")).updateProfileCopies({ ...profile, ...clean }, updates);
   }
   await updateDoc(profileRef, clean);
-
-  const DISCOVER_FIELDS = ["isPublic", "profileVisibility", "hideFromGuests", "socialLinks", "displayName", "photoUrl", "selectedEmblem", "selectedClassEmblem", "borderStyle", "borderEventType", "borderPlacement", "underlineEventType", "underlinePlacement", "selectedBadgeIds", "trophyDesigns", "selectedAvatarFrameId", "selectedCompanionId", "selectedAuraId", "selectedNameplateId"] as const;
-  if (DISCOVER_FIELDS.some((field) => field in updates)) {
-    invalidateDiscoverProfilesCache();
-  }
-
-  // Sync searchable fields to usernames collection for name search
-  if (updates.displayName || updates.searchName) {
-    const profile = await getProfile(userId);
-    if (profile) {
-      const usernameRef = doc(db, "usernames", profile.username);
-      const usernameUpdates: Record<string, string> = {};
-      if (updates.displayName) usernameUpdates.displayName = updates.displayName;
-      if (updates.searchName) usernameUpdates.searchName = updates.searchName;
-      await updateDoc(usernameRef, usernameUpdates);
-    }
-  }
 
   logActivity("profile_update", Object.keys(updates).join(", "));
 }

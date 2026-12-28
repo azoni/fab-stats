@@ -887,41 +887,27 @@ export async function deleteFeedEvent(eventId: string): Promise<void> {
   invalidateFeedCache();
 }
 
-/** Sync a user's feed events when their profile visibility changes.
- *  - Flips `isPublic` on all existing feed event docs
- *  - If going public: creates any missing placement feed events from their matches
- */
-export async function syncFeedEventsVisibility(
-  profile: UserProfile,
-  matches: MatchRecord[],
-): Promise<void> {
+/** Shows or hides a player's feed events, as their profile settings say. */
+export async function syncFeedEventsVisibility(profile: UserProfile): Promise<void> {
   const isPublic = profile.isPublic && !profile.hideFromFeed;
+  const snapshot = await getDocs(query(feedCollection(), where("userId", "==", profile.uid)));
+  const changed = snapshot.docs.filter((d) => d.data().isPublic !== isPublic);
 
-  // 1. Batch-update isPublic on all existing feed events for this user
-  const q = query(feedCollection(), where("userId", "==", profile.uid));
-  const snapshot = await getDocs(q);
-  if (snapshot.docs.length > 0) {
-    const batchSize = 500;
-    for (let i = 0; i < snapshot.docs.length; i += batchSize) {
-      const batch = writeBatch(db);
-      snapshot.docs.slice(i, i + batchSize).forEach((d) => {
-        batch.update(d.ref, { isPublic });
-      });
-      await batch.commit();
-    }
+  const batchSize = 500;
+  for (let i = 0; i < changed.length; i += batchSize) {
+    const batch = writeBatch(db);
+    changed.slice(i, i + batchSize).forEach((d) => batch.update(d.ref, { isPublic }));
+    await batch.commit();
   }
+  invalidateFeedCache();
+}
 
-  // 2. If going public, create any missing placement feed events
-  if (isPublic && matches.length > 0) {
-    const { computeEventStats, computePlayoffFinishes } = await import("./stats");
-    const eventStats = computeEventStats(matches);
-    const finishes = computePlayoffFinishes(eventStats);
-    for (const finish of finishes) {
-      const hero = finish.hero;
-      await createPlacementFeedEvent(profile, finish, hero).catch(() => {});
-    }
+/** Posts the placements that aren't in the feed yet: those from a private time, or of restored matches. */
+export async function addMissingPlacements(profile: UserProfile, matches: MatchRecord[]): Promise<void> {
+  const { computeEventStats, computePlayoffFinishes } = await import("./stats");
+  for (const finish of computePlayoffFinishes(computeEventStats(matches))) {
+    await createPlacementFeedEvent(profile, finish, finish.hero).catch(() => {});
   }
-
   invalidateFeedCache();
 }
 
