@@ -2,6 +2,7 @@
 import { useMemo } from "react";
 import type { LeaderboardEntry, MatchRecord } from "@/types";
 import { Swords, Target, Star, Trophy, TrendingUp, Flame } from "lucide-react";
+import { splitNotes } from "@/lib/match-notes";
 
 interface TeamAggregateStatsProps {
   entries: LeaderboardEntry[];
@@ -38,7 +39,7 @@ function computeFromMatches(matchMap: Map<string, MatchRecord[]>) {
       }
 
       // Approximate event grouping from notes field
-      const eventKey = m.notes?.split(" | ")[0]?.trim();
+      const eventKey = splitNotes(m.notes).event;
       if (eventKey && m.date) eventKeys.add(`${eventKey}|${m.date}`);
     }
   }

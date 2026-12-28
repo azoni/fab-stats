@@ -3,7 +3,8 @@ import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { parseGemCsv } from "@/lib/gem-import";
 import { parseGemPaste, parseExtensionJson, type PasteImportResult } from "@/lib/gem-paste-import";
 import { useAuth } from "@/contexts/AuthContext";
-import { importMatchesFirestore, updateProfile, registerGemId, normalizeNotes, gemDedupKey } from "@/lib/firestore-storage";
+import { importMatchesFirestore, updateProfile, registerGemId } from "@/lib/firestore-storage";
+import { findCopies, isNoticeable, missingDetails } from "@/lib/match-dedup";
 import { softClearAllMatches, RECYCLE_BIN_RETENTION_DAYS } from "@/lib/match-recycle-bin";
 import { importMatchesLocal } from "@/lib/storage";
 import { createImportFeedEvent, createPlacementFeedEvent, deleteAllFeedEventsForUser } from "@/lib/feed";
@@ -26,7 +27,6 @@ import Link from "next/link";
 import { CheckCircleIcon, FileIcon, ChevronDownIcon, ChevronUpIcon } from "@/components/icons/NavIcons";
 import { MatchResult, GameFormat, type MatchRecord, type Achievement } from "@/types";
 import { HERO_REQUIRED_CUTOFF } from "@/lib/constants";
-import { computeHeroGate } from "@/lib/import-hero-gate";
 import { HeroSelect } from "@/components/heroes/HeroSelect";
 import { computeSessionRecap, type SessionRecap } from "@/lib/session-recap";
 import { PostEventRecap } from "@/components/import/PostEventRecap";
@@ -36,6 +36,7 @@ import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
 import { GemAutoSync } from "@/components/import/GemAutoSync";
 import { PageHero } from "@/components/ui/PageHero";
 import { UploadCloud } from "lucide-react";
+import { splitNotes } from "@/lib/match-notes";
 
 const BOOKMARKLET_HREF = `javascript:void((async function(){var els=document.querySelectorAll('a,button,summary,span,div,[role=button]');var n=0;for(var i=0;i<els.length;i++){var t=(els[i].textContent||'').trim();if(t.match(/View Results/i)&&t.length<30){els[i].click();n++;await new Promise(function(r){setTimeout(r,600)})}}alert('Expanded '+n+' events. Press Ctrl+A, Ctrl+C to copy.')})())`;
 
@@ -54,18 +55,6 @@ interface PendingImport {
   method: ImportMethod;
   autoDetected: boolean;
   quickMode: boolean;
-}
-
-function importFingerprint(match: Pick<ImportMatchDraft, "date" | "opponentName" | "notes" | "result">): string {
-  return `${match.date}|${(match.opponentName || "").toLowerCase()}|${match.notes ? normalizeNotes(match.notes) : ""}|${match.result}`;
-}
-
-/** Already stored? Checks the notes/date fingerprint OR the date/name-independent
- *  gemEventId key — mirrors the server dedup so the preview matches what imports. */
-function isExistingMatch(m: ImportMatchDraft, fps: Set<string>, gemKeys: Set<string>): boolean {
-  if (fps.has(importFingerprint(m))) return true;
-  const gk = gemDedupKey(m);
-  return !!(gk && gemKeys.has(gk));
 }
 
 function formatImportCount(matches: ImportMatchDraft[]): string {
@@ -431,6 +420,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   const [filterEventType, setFilterEventType] = useState("all");
   const [expandedEvent, setExpandedEvent] = useState<number | null>(null);
   const [skippedCount, setSkippedCount] = useState(0);
+  // Matches that were stored already and got a hero, a store, … they were missing
+  const [completedCount, setCompletedCount] = useState(0);
   const [coverageHerosFilled, setCoverageHerosFilled] = useState(0);
   const [importing, setImporting] = useState(false);
   const [autoDetected, setAutoDetected] = useState(false);
@@ -460,10 +451,9 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   // the loader so the count text never disagrees with what the preview showed
   // (defensive: avoids a useMemo recompute desync between click + paint).
   const [importingMatches, setImportingMatches] = useState<ImportMatchDraft[] | null>(null);
-  const [quickPreviewReady, setQuickPreviewReady] = useState(false);
   const [quickConfirmImport, setQuickConfirmImport] = useState(false);
-  const [existingFingerprints, setExistingFingerprints] = useState<Set<string> | null>(null);
-  const [existingGemKeys, setExistingGemKeys] = useState<Set<string>>(new Set());
+  // What is stored already, to tell new matches from copies (null: not loaded yet)
+  const [storedMatches, setStoredMatches] = useState<MatchRecord[] | null>(null);
   const [sessionRecap, setSessionRecap] = useState<SessionRecap | null>(null);
   const [newAchievements, setNewAchievements] = useState<Achievement[]>([]);
   const [newPlacements, setNewPlacements] = useState<PlayoffFinish[]>([]);
@@ -580,36 +570,37 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     }
   }, []);
 
-  // Quick mode: pre-fetch existing matches for duplicate detection, then show preview
+  // Once there is something to import, load what is stored: Quick Sync shows only
+  // what's new, the full preview marks the rest, and only new matches need a hero.
   useEffect(() => {
-    if (quickMode && pasteResult && !quickPreviewReady && !imported && !importing && (user || isGuest)) {
-      (async () => {
-        try {
-          let existing: MatchRecord[] = [];
-          if (isAdmin && sandboxMode) {
-            existing = getSandboxMatches();
-          } else if (user) {
-            existing = await getMatchesByUserId(user.uid);
-          } else {
-            existing = getLocalMatches();
-          }
-          setExistingFingerprints(new Set(existing.map(importFingerprint)));
-          setExistingGemKeys(new Set(existing.map(gemDedupKey).filter((k): k is string => !!k)));
-        } catch {
-          setExistingFingerprints(new Set());
-          setExistingGemKeys(new Set());
-        }
-        setQuickPreviewReady(true);
-      })();
-    }
-  }, [quickMode, pasteResult, user, isGuest, isAdmin, sandboxMode]); // eslint-disable-line react-hooks/exhaustive-deps
+    if ((!pasteResult && !csvMatches) || imported || (!user && !isGuest)) return;
+    let current = true;
+    (async () => {
+      let stored: MatchRecord[] = [];
+      try {
+        if (isAdmin && sandboxMode) stored = getSandboxMatches();
+        else if (user) stored = await getMatchesByUserId(user.uid);
+        else stored = getLocalMatches();
+      } catch {
+        // Then everything looks new here. The import itself still skips duplicates.
+      }
+      if (current) setStoredMatches(stored);
+    })();
+    return () => { current = false; };
+  }, [pasteResult, csvMatches, imported, user, isGuest, isAdmin, sandboxMode]);
+
+  // The stored copy of each match about to be imported. None if the stored ones go first.
+  const copies = useMemo(() => {
+    const incoming = pasteResult ? pasteResult.events.flatMap((e) => e.matches) : csvMatches ?? [];
+    return findCopies(clearBeforeImport ? [] : storedMatches ?? [], incoming);
+  }, [pasteResult, csvMatches, storedMatches, clearBeforeImport]);
 
   // Background pre-fill: once the preview is up, look up unknown opponent heroes
   // from opponents who use FaB Stats and fill them in live. Never blocks the
   // preview — runs async, bounded, and skips fields the user has already set.
   useEffect(() => {
     if (!pasteResult || !user || imported) return;
-    if (quickMode && !quickPreviewReady) return;
+    if (quickMode && !storedMatches) return;
     if (prefillRunRef.current === pasteResult) return; // run once per parsed result
     prefillRunRef.current = pasteResult;
 
@@ -644,7 +635,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     })();
 
     return () => { signal.aborted = true; };
-  }, [pasteResult, user, imported, quickMode, quickPreviewReady]);
+  }, [pasteResult, user, imported, quickMode, storedMatches]);
 
   // Filtered events (with original index for hero overrides)
   const filteredEvents = useMemo(() => {
@@ -753,23 +744,35 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     [],
   );
 
-  // Events missing hero selection (for validation + UI)
+  // The events on screen. Quick Sync shows only those with something new in them,
+  // without the ones the user removed from this sync.
+  const reviewEvents = useMemo(
+    () =>
+      quickMode
+        ? filteredEvents.filter(({ event, origIdx }) => !excludedEventIdxs.has(origIdx) && event.matches.some((m) => !copies.has(m)))
+        : filteredEvents,
+    [quickMode, filteredEvents, excludedEventIdxs, copies],
+  );
+
+  // Events with new matches that lack a hero. An event the user picked a hero for, or
+  // cleared with "No hero (clear)", is settled (it has an entry in heroOverrides).
+  // One list for the badges, the warning and the rule itself, so they can't disagree.
   const missingHeroEvents = useMemo(() => {
-    if (!pasteResult) return { all: [] as typeof filteredEvents, postCutoff: [] as typeof filteredEvents, preCutoff: 0 };
-    const all = filteredEvents.filter(({ event, origIdx }) =>
-      !(origIdx in heroOverrides) &&
-      event.matches.every((m) => m.heroPlayed === "Unknown")
-    );
-    const postCutoff = all.filter(({ event }) =>
-      event.matches.some((m) => m.date >= HERO_REQUIRED_CUTOFF)
-    );
-    return { all, postCutoff, preCutoff: all.length - postCutoff.length };
-  }, [filteredEvents, heroOverrides, pasteResult]);
+    const newDates = ({ event, origIdx }: (typeof reviewEvents)[number]) =>
+      heroOverrides[origIdx]
+        ? []
+        : event.matches.flatMap((m, i) =>
+            !copies.has(m) && applyImportOverrides(m, origIdx, i).heroPlayed === "Unknown" ? [m.date] : []
+          );
+    const all = reviewEvents.filter((e) => newDates(e).length > 0);
+    const postCutoff = all.filter((e) => newDates(e).some((date) => date >= HERO_REQUIRED_CUTOFF));
+    return { all, postCutoff, preCutoff: all.length - postCutoff.length, idxs: new Set(all.map((e) => e.origIdx)) };
+  }, [reviewEvents, heroOverrides, copies, applyImportOverrides]);
 
   // Auto-expand when only 1 event
   useEffect(() => {
-    if (filteredEvents.length === 1) setExpandedEvent(0);
-  }, [filteredEvents.length]);
+    if (reviewEvents.length === 1) setExpandedEvent(0);
+  }, [reviewEvents.length]);
 
   const availableFormats = useMemo(() => {
     if (!pasteResult) return [];
@@ -781,30 +784,24 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     return [...new Set(pasteResult.events.map((e) => e.eventType))];
   }, [pasteResult]);
 
-  // Quick mode: filter events to only those with at least one non-duplicate match,
-  // and drop any the user removed from this sync.
-  const quickFilteredEvents = useMemo(() => {
-    if (!quickMode || !existingFingerprints) return filteredEvents;
-    return filteredEvents.filter(({ event, origIdx }) =>
-      !excludedEventIdxs.has(origIdx) &&
-      event.matches.some((m) => {
-        return !isExistingMatch(m, existingFingerprints, existingGemKeys);
-      })
-    );
-  }, [quickMode, existingFingerprints, existingGemKeys, filteredEvents, excludedEventIdxs]);
-
-  const quickImportMatches = useMemo(() => {
-    if (!quickMode || !existingFingerprints) return filteredMatches;
+  const quickImportMatches = useMemo(
+    () =>
+      reviewEvents.flatMap(({ event, origIdx }) =>
+        event.matches.flatMap((m, i) => (copies.has(m) ? [] : [applyImportOverrides(m, origIdx, i)]))
+      ),
+    [reviewEvents, copies, applyImportOverrides],
+  );
+  // Matches with a stored copy that lacks something they know.
+  const completions = useMemo(() => {
+    const completion = (match: ImportMatchDraft, reviewed: ImportMatchDraft) => {
+      const stored = copies.get(match);
+      return stored && isNoticeable({ stored, details: missingDetails(stored, reviewed) }) ? [reviewed] : [];
+    };
+    if (!pasteResult) return (csvMatches ?? []).flatMap((m) => completion(m, m));
     return filteredEvents.flatMap(({ event, origIdx }) =>
-      excludedEventIdxs.has(origIdx)
-        ? []
-        : event.matches.flatMap((m, matchIdx) =>
-            isExistingMatch(m, existingFingerprints, existingGemKeys)
-              ? []
-              : [applyImportOverrides(m, origIdx, matchIdx)]
-          )
+      excludedEventIdxs.has(origIdx) ? [] : event.matches.flatMap((m, i) => completion(m, applyImportOverrides(m, origIdx, i)))
     );
-  }, [quickMode, existingFingerprints, existingGemKeys, filteredEvents, filteredMatches, applyImportOverrides, excludedEventIdxs]);
+  }, [pasteResult, csvMatches, filteredEvents, excludedEventIdxs, copies, applyImportOverrides]);
 
   function handleParsePaste() {
     setError("");
@@ -914,39 +911,14 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     const matches = pasteResult ? (quickMode ? quickImportMatches : filteredMatches) : csvMatches;
     if (!matches) return;
 
-    // Whether any match still needs a hero before importing. Events the user
-    // explicitly cleared via "No hero (clear)" are stored as ACKNOWLEDGED_UNKNOWN:
-    // their matches keep heroPlayed === "Unknown", but the user HAS resolved them,
-    // so they must not block the import. A raw per-match scan can't tell an
-    // acknowledged unknown from an unresolved one (both read "Unknown"), which is
-    // why clearing every post-cutoff event used to leave the user stuck on a
-    // contradictory "0 events need a hero" hard warning. For the paste/extension
-    // flow we build per-match gate items with overrides applied and the event's
-    // resolved state (heroOverrides) attached; CSV has no per-event review UI, so
-    // every match is treated as unresolved.
-    const gateItems = pasteResult
-      ? (quickMode ? quickFilteredEvents : filteredEvents).flatMap(({ event, origIdx }) =>
-          event.matches
-            .map((m, matchIdx) => ({ m, matchIdx }))
-            // Quick mode only imports non-duplicate matches.
-            .filter(({ m }) => !quickMode || !existingFingerprints || !isExistingMatch(m, existingFingerprints, existingGemKeys))
-            .map(({ m, matchIdx }) => ({
-              date: m.date,
-              heroPlayed: applyImportOverrides(m, origIdx, matchIdx).heroPlayed,
-              // An entry in heroOverrides means the user set a hero or cleared it.
-              resolved: Boolean(heroOverrides[origIdx]),
-            }))
-        )
-      : matches.map((m) => ({ date: m.date, heroPlayed: m.heroPlayed, resolved: false }));
-
-    const { hasAnyMissing, hasPostCutoffMissing } = computeHeroGate(gateItems);
-
-    if (hasPostCutoffMissing) {
+    // Recent events need a hero, for older ones it's a reminder. A CSV has no list of
+    // events to pick heroes in, so there it can only be a reminder.
+    const missing = pasteResult
+      ? missingHeroEvents.all.length > 0
+      : matches.some((m) => !copies.has(m) && m.heroPlayed === "Unknown");
+    if (missing) {
       setShowHeroWarning(true);
-      setHeroRequiredHard(true);
-    } else if (hasAnyMissing) {
-      setShowHeroWarning(true);
-      setHeroRequiredHard(false);
+      setHeroRequiredHard(missingHeroEvents.postCutoff.length > 0);
     } else {
       handleImport();
     }
@@ -963,6 +935,21 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     // Fresh each import — only the clear-before-import branch below sets it, so a
     // later import without a clear won't show a stale recycle-bin note.
     setRecycledCount(null);
+    setError("");
+    try {
+      await saveMatches(matches);
+    } catch (e) {
+      console.error("Import failed:", e);
+      setImporting(false);
+      setError(
+        `The import didn't go through. Please check your connection and try again: matches that were already saved won't be added twice.${
+          clearBeforeImport ? " Your previous matches are in the recycle bin in Settings." : ""
+        }`
+      );
+    }
+  }
+
+  async function saveMatches(matches: ImportMatchDraft[]) {
 
     // Admin sandbox: route every read/write to the isolated store and skip all
     // Firestore side-effects below. Real account data is never touched.
@@ -988,7 +975,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
       if (sandbox) {
         beforeMatches = getSandboxMatches();
       } else if (user) {
-        beforeMatches = await getMatchesByUserId(user.uid);
+        beforeMatches = (!clearBeforeImport && storedMatches) || (await getMatchesByUserId(user.uid));
       } else {
         beforeMatches = getLocalMatches();
       }
@@ -1033,18 +1020,23 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
       }
     }
 
-    let count: number;
-    let createdMatches: MatchRecord[] = [];
+    // Quick Sync lists only what's new. The full preview has the stored matches in it already.
+    const toSave = quickMode ? [...matches, ...completions] : matches;
+    let outcome: { imported: number; completed: number };
+    let toCount: MatchRecord[] = [];
     if (sandbox) {
-      count = importSandboxMatches(matches);
+      outcome = importSandboxMatches(toSave);
     } else if (user) {
-      const res = await importMatchesFirestore(user.uid, matches);
-      count = res.imported;
-      createdMatches = res.created;
+      const saved = await importMatchesFirestore(user.uid, toSave);
+      outcome = saved;
+      toCount = saved.toCount;
     } else {
-      count = importMatchesLocal(matches);
+      outcome = importMatchesLocal(toSave);
     }
+    const count = outcome.imported;
+    const changed = count > 0 || outcome.completed > 0;
     setImportedCount(count);
+    setCompletedCount(outcome.completed);
     setSkippedCount(matches.length - count);
     if (coverageHeroCount > 0) {
       setCoverageHerosFilled(coverageHeroCount);
@@ -1081,9 +1073,9 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
       // Recap computation failed — will fall back to basic completion screen
     }
 
-    // Achievements & placements only when real writes happened (count > 0).
+    // Achievements & placements only when something was written.
     // Skipped in sandbox mode — detectNewAchievements reads/writes Firestore.
-    if (!sandbox && count > 0 && user && profile && afterMatches.length > 0) {
+    if (!sandbox && changed && user && profile && afterMatches.length > 0) {
       try {
         const beforeEarnedIds = beforeMatchesLoaded
           ? new Set(evaluateImportAchievements(beforeMatches).map((a) => a.id))
@@ -1119,20 +1111,22 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
 
     // Post to activity feed + update leaderboard (non-blocking, only for signed-in users with a profile).
     // Skipped in sandbox mode — these all write Firestore / cross-player data.
-    if (!sandbox && user && profile && count > 0) {
-      const heroCounts: Record<string, number> = {};
-      const heroSource = newlyImported.length > 0 ? newlyImported : matches;
-      for (const m of heroSource) {
-        if (m.heroPlayed && m.heroPlayed !== "Unknown") {
-          heroCounts[m.heroPlayed] = (heroCounts[m.heroPlayed] || 0) + 1;
+    if (!sandbox && user && profile && changed) {
+      if (count > 0) {
+        const heroCounts: Record<string, number> = {};
+        const heroSource = newlyImported.length > 0 ? newlyImported : matches;
+        for (const m of heroSource) {
+          if (m.heroPlayed && m.heroPlayed !== "Unknown") {
+            heroCounts[m.heroPlayed] = (heroCounts[m.heroPlayed] || 0) + 1;
+          }
         }
+        const topHeroes = Object.entries(heroCounts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+          .map(([hero]) => hero);
+        createImportFeedEvent(profile, count, topHeroes, method || undefined).catch(() => {});
+        trackImportMethod(method || "unknown", count);
       }
-      const topHeroes = Object.entries(heroCounts)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
-        .map(([hero]) => hero);
-      createImportFeedEvent(profile, count, topHeroes, method || undefined).catch(() => {});
-      trackImportMethod(method || "unknown", count);
       // Reuse the post-import match set already loaded above (afterMatches)
       // instead of re-reading the whole collection — this is the app's most-used
       // write path and it was fetching the full history 3× per import.
@@ -1161,16 +1155,9 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
 
       // Cross-player match linking + H2H + community matchups (non-blocking).
       // Reuse afterMatches (already the full post-import set) — no extra read.
-      // Community matchups get ONLY the matches this import created: the
-      // counters are increment-based, so passing the full history re-counts
-      // every prior match on every import.
-      try {
-        linkMatchesWithOpponents(user.uid, afterMatches);
-        computeH2HForUser(user.uid, afterMatches);
-        updateCommunityHeroMatchups(user.uid, createdMatches);
-      } catch {
-        /* non-blocking */
-      }
+      linkMatchesWithOpponents(user.uid, afterMatches).catch(() => {});
+      computeH2HForUser(user.uid, afterMatches).catch(() => {});
+      updateCommunityHeroMatchups(user.uid, toCount).catch(() => {});
     }
   }
 
@@ -1218,21 +1205,39 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     setPasteText("");
     setError("");
     setImported(false);
+    setImportedCount(0);
     setSkippedCount(0);
+    setCompletedCount(0);
     setCoverageHerosFilled(0);
+    setStoredMatches(null);
+    // Never carry this one over: it moves the whole history to the recycle bin
+    setClearBeforeImport(false);
+    setConfirmClearImport(false);
+    setRecycledCount(null);
+    setQuickMode(false);
+    setQuickConfirmImport(false);
+    setShowHeroWarning(false);
+    setHeroRequiredHard(false);
     setFilterFormat("all");
     setFilterEventType("all");
+    setVisibleEventCount(10);
     setExpandedEvent(null);
     setMethod(null);
     setAutoDetected(false);
     setAskSignIn(false);
     setHeroOverrides({});
     setOpponentHeroOverrides({});
+    userTouchedOppKeysRef.current = new Set();
+    setPrefillState("idle");
+    setPrefilledCount(0);
     setTurnOrderOverrides({});
+    setMatchNotesOverrides({});
     setDay2BoundaryOverrides({});
     setExcludedEventIdxs(new Set());
     setMatchHeroOverrides({});
     setMatchFormatOverrides({});
+    setSegEditorEvents({});
+    setSegmentsByEvent({});
     setSessionRecap(null);
     setNewAchievements([]);
     setNewPlacements([]);
@@ -1264,7 +1269,13 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   const hasResults = pasteResult || csvMatches;
   const pendingImportMatches = pasteResult ? (quickMode ? quickImportMatches : filteredMatches) : (csvMatches ?? []);
   const totalToImport = pendingImportMatches.length;
+  const checkingHistory = !signedOut && !storedMatches;
+  const newToImport = pasteResult
+    ? reviewEvents.reduce((sum, { event }) => sum + event.matches.filter((m) => !copies.has(m)).length, 0)
+    : (csvMatches ?? []).filter((m) => !copies.has(m)).length;
   const allMatches = pasteResult ? (quickMode ? quickImportMatches : filteredMatches) : (csvMatches ?? []);
+  // Every match is stored already, with all that this import knows about it. (On /share the recap is the point.)
+  const nothingToDo = !checkingHistory && !shareMode && !clearBeforeImport && newToImport === 0 && completions.length === 0;
 
   // Shared "Heroes missing!" modal. Rendered both in the Quick Sync branch
   // (which has an early return) and in the main return, so the warning
@@ -1306,14 +1317,16 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
             <>
               <p className="text-sm text-fab-muted mb-2">
                 {pasteResult
-                  ? `${missingHeroEvents.all.length} of your ${filteredEvents.length} event${filteredEvents.length !== 1 ? "s" : ""} ${missingHeroEvents.all.length === 1 ? "is" : "are"} missing hero information.`
-                  : "Your matches are missing hero information."}
+                  ? `${missingHeroEvents.all.length} of your ${reviewEvents.length} event${reviewEvents.length !== 1 ? "s" : ""} ${missingHeroEvents.all.length === 1 ? "is" : "are"} missing hero information.`
+                  : "A CSV file doesn't say which hero you played."}
               </p>
               <p className="text-sm text-fab-muted mb-2">
                 Without heroes, your stats will be incomplete and your placements will show without a hero on the feed.
               </p>
               <p className="text-sm text-fab-muted mb-5">
-                Set heroes per event in the preview above, or use the Browser Extension for automatic detection.
+                {pasteResult
+                  ? "Set heroes per event in the preview above, or use the Browser Extension for automatic detection."
+                  : "You can import now and set your hero per event on the Events page. If you use the Browser Extension later, it adds the heroes GEM knows to these matches."}
               </p>
             </>
           )}
@@ -1324,7 +1337,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                 setHeroRequiredHard(false);
                 const first = missingHeroEvents.postCutoff[0] ?? missingHeroEvents.all[0];
                 if (first) {
-                  const displayIdx = filteredEvents.findIndex((e) => e.origIdx === first.origIdx);
+                  const displayIdx = reviewEvents.findIndex((e) => e.origIdx === first.origIdx);
                   if (displayIdx >= 0) {
                     if (displayIdx >= visibleEventCount) setVisibleEventCount(displayIdx + 1);
                     setExpandedEvent(displayIdx);
@@ -1336,7 +1349,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
               }}
               className="w-full min-h-[44px] py-2.5 rounded-lg font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light transition-colors text-sm"
             >
-              Go Back &amp; Add Heroes
+              {pasteResult ? "Go Back & Add Heroes" : "Go Back"}
             </button>
             {/* One press, not a nested confirm — the modal itself already IS
                 the confirmation step (quick-sync could stack up to 4 presses). */}
@@ -1423,14 +1436,14 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   // ── Quick Mode Preview Screen ──────────────────────────────────
 
   if (quickMode && !imported) {
-    // Still loading fingerprints
-    if (!quickPreviewReady || importing) {
+    // Still loading what is stored
+    if (!storedMatches || importing) {
       return (
         <div className="text-center py-16">
           <div className="w-12 h-12 border-4 border-fab-border border-t-fab-gold rounded-full animate-spin mx-auto mb-6" />
           <h1 className="text-2xl font-bold text-fab-gold mb-2">{importing ? "Importing..." : "Quick Syncing..."}</h1>
           <p className="text-fab-muted">
-            {importing ? `Importing ${formatImportCount(importingMatches ?? pendingImportMatches)}` : "Checking for new events"}
+            {!importing ? "Checking for new events" : importingMatches?.length === 0 ? "Filling in missing details" : `Importing ${formatImportCount(importingMatches ?? pendingImportMatches)}`}
           </p>
         </div>
       );
@@ -1438,7 +1451,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
 
     // No new events. If the user removed every event, offer to restore rather
     // than implying they were all duplicates.
-    if (quickFilteredEvents.length === 0) {
+    if (reviewEvents.length === 0) {
       if (excludedEventIdxs.size > 0) {
         return (
           <div className="text-center py-16">
@@ -1463,9 +1476,22 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
           {pasteResult && pasteResult.totalMatches > 0 && (
             <p className="text-fab-dim text-sm mb-6">{pasteResult.totalMatches} match{pasteResult.totalMatches === 1 ? "" : "es"} already in your history.</p>
           )}
-          <button onClick={() => router.push("/")} className="px-6 min-h-[48px] py-3 rounded-md font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light active:bg-fab-gold-light transition-colors">
-            Dashboard
-          </button>
+          {error && <p className="mx-auto mb-6 max-w-md text-sm text-fab-loss">{error}</p>}
+          <div className="flex gap-3 justify-center flex-wrap">
+            {completions.length > 0 && (
+              <button onClick={handleImport} className="px-6 min-h-[48px] py-3 rounded-md font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light active:bg-fab-gold-light transition-colors">
+                Fill in missing details
+              </button>
+            )}
+            <button onClick={() => router.push("/")} className={`px-6 min-h-[48px] py-3 rounded-md font-semibold transition-colors ${completions.length > 0 ? "bg-fab-surface border border-fab-border text-fab-text hover:bg-fab-surface-hover" : "bg-fab-gold text-fab-bg hover:bg-fab-gold-light active:bg-fab-gold-light"}`}>
+              Dashboard
+            </button>
+          </div>
+          {completions.length > 0 && (
+            <p className="mx-auto mt-4 max-w-md text-sm text-fab-muted">
+              GEM knows more about {completions.length === 1 ? "one of them" : `${completions.length} of them`} now, like your hero or the store. Nothing you entered yourself gets changed.
+            </p>
+          )}
         </div>
       );
     }
@@ -1474,7 +1500,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     const getQuickReviewMatches = (event: PasteImportResult["events"][number]) =>
       event.matches
         .map((match, matchIdx) => ({ match, matchIdx }))
-        .filter(({ match }) => !existingFingerprints || !isExistingMatch(match, existingFingerprints, existingGemKeys));
+        .filter(({ match }) => !copies.has(match));
     const quickNewMatchLabel = formatImportCount(quickImportMatches);
 
     return (
@@ -1484,16 +1510,13 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         <div>
           <h1 className="text-2xl font-bold text-fab-gold mb-1">Quick Sync</h1>
           <p className="text-fab-muted text-sm">
-            {quickFilteredEvents.length} new event{quickFilteredEvents.length === 1 ? "" : "s"} found ({quickNewMatchLabel}). Review and confirm.
+            {reviewEvents.length} new event{reviewEvents.length === 1 ? "" : "s"} found ({quickNewMatchLabel}). Review and confirm.
           </p>
           <div className="mt-1"><PrefillStatus state={prefillState} count={prefilledCount} /></div>
         </div>
 
         {/* Hero warning */}
-        {quickFilteredEvents.some(({ event, origIdx }) => {
-          const reviewMatches = getQuickReviewMatches(event);
-          return !heroOverrides[origIdx] && reviewMatches.every(({ match }) => match.heroPlayed === "Unknown");
-        }) && (
+        {missingHeroEvents.all.length > 0 && (
           <div className="bg-fab-draw/10 border border-fab-draw/30 rounded-lg p-4 text-sm">
             <p className="text-fab-draw font-medium mb-1">Some events are missing hero info</p>
             <p className="text-fab-muted">Expand events below to set your hero. You can also edit after importing.</p>
@@ -1518,14 +1541,14 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
 
         {/* Events list */}
         <div className="space-y-2">
-          {quickFilteredEvents.map(({ event, origIdx }, i) => {
+          {reviewEvents.map(({ event, origIdx }, i) => {
             const reviewMatches = getQuickReviewMatches(event);
             const wins = reviewMatches.filter(({ match }) => match.result === MatchResult.Win).length;
             const losses = reviewMatches.filter(({ match }) => match.result === MatchResult.Loss).length;
             const isExpanded = expandedEvent === i;
             const rawOverride = heroOverrides[origIdx];
             const heroValue = rawOverride === ACKNOWLEDGED_UNKNOWN ? "" : (rawOverride || reviewMatches[0]?.match.heroPlayed || "");
-            const needsHero = !heroOverrides[origIdx] && reviewMatches.every(({ match }) => match.heroPlayed === "Unknown");
+            const needsHero = missingHeroEvents.idxs.has(origIdx);
             const qDay2Boundary = day2Boundaries.get(origIdx) ?? null;
             const qDay2Auto = computeDay2Boundary(event.matches as MatchRecord[]);
             // Day-2 boundary is a round NUMBER; the segment editor works in match
@@ -1622,7 +1645,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                         const oppHero = opponentHeroOverrides[oppKey] || match.opponentHero || "";
                         const hasTurnOrder = Object.prototype.hasOwnProperty.call(turnOrderOverrides, oppKey);
                         const turnOrder = hasTurnOrder ? turnOrderOverrides[oppKey] : match.goingFirst;
-                        const roundInfo = match.notes?.split(" | ")[1]?.trim() || "";
+                        const roundInfo = splitNotes(match.notes).round;
                         const style = match.result === MatchResult.Win ? "border-l-fab-win bg-fab-win/[0.03]" :
                                       match.result === MatchResult.Loss ? "border-l-fab-loss bg-fab-loss/[0.03]" :
                                       match.result === MatchResult.Draw ? "border-l-fab-draw bg-fab-draw/[0.03]" :
@@ -1699,7 +1722,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         </div>
 
         {/* Light opponent hero warning — only while there are still unknown opponents */}
-        {quickConfirmImport && quickFilteredEvents.some(({ event, origIdx }) =>
+        {quickConfirmImport && reviewEvents.some(({ event, origIdx }) =>
           getQuickReviewMatches(event).some(({ match, matchIdx }) => match.result !== MatchResult.Bye && (!match.opponentHero || match.opponentHero === "Unknown") && !opponentHeroOverrides[`${origIdx}-${matchIdx}`])
         ) && (
           <div className="bg-fab-surface border border-fab-draw/30 rounded-lg p-3 text-sm flex items-start gap-2">
@@ -1714,9 +1737,13 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
           </div>
         )}
 
+        {error && (
+          <div className="bg-fab-loss/10 border border-fab-loss/30 text-fab-loss rounded-md px-4 py-3 text-sm">{error}</div>
+        )}
+
         {/* Import button */}
         {(() => {
-          const hasUnknownOpp = quickFilteredEvents.some(({ event, origIdx }) =>
+          const hasUnknownOpp = reviewEvents.some(({ event, origIdx }) =>
             getQuickReviewMatches(event).some(({ match, matchIdx }) => match.result !== MatchResult.Bye && (!match.opponentHero || match.opponentHero === "Unknown") && !opponentHeroOverrides[`${origIdx}-${matchIdx}`])
           );
           const showConfirm = hasUnknownOpp && !quickConfirmImport;
@@ -1750,11 +1777,11 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         <div className="text-center py-16">
           <CheckCircleIcon className="w-14 h-14 text-fab-win mb-4 mx-auto" />
           <h1 className="text-2xl font-bold text-fab-gold mb-2">You&apos;re up to date!</h1>
-          <p className="text-fab-muted mb-2">No new matches to import.</p>
-          {skippedCount > 0 && (
-            <p className="text-fab-dim text-sm mb-6">{skippedCount} match{skippedCount === 1 ? "" : "es"} already in your history.</p>
-          )}
-          {skippedCount === 0 && <div className="mb-6" />}
+          <p className="text-fab-muted mb-6">
+            {completedCount > 0
+              ? `Filled in missing details on ${completedCount} match${completedCount === 1 ? "" : "es"} you already had.`
+              : "No new matches to import."}
+          </p>
           <button onClick={() => router.push("/")} className="px-6 min-h-[48px] py-3 rounded-md font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light active:bg-fab-gold-light transition-colors">
             Dashboard
           </button>
@@ -1775,7 +1802,9 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
             onViewOpponents={() => router.push("/opponents")}
             onDashboard={() => router.push("/")}
             onImportMore={handleReset}
+            importedCount={importedCount}
             skippedCount={skippedCount}
+            completedCount={completedCount}
             newAchievements={newAchievements}
             newPlacements={newPlacements}
             playerName={profile?.displayName || profile?.username}
@@ -1796,6 +1825,9 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         ) : null}
         {skippedCount > 0 && (
           <p className="text-fab-dim text-sm mb-2">{skippedCount} duplicate{skippedCount === 1 ? "" : "s"} skipped.</p>
+        )}
+        {completedCount > 0 && (
+          <p className="text-fab-dim text-sm mb-2">Filled in missing details on {completedCount} match{completedCount === 1 ? "" : "es"} you already had.</p>
         )}
         {coverageHerosFilled > 0 && (
           <p className="text-purple-400 text-sm mb-2">{coverageHerosFilled} opponent hero{coverageHerosFilled === 1 ? "" : "es"} auto-filled from tournament data.</p>
@@ -1869,7 +1901,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         </div>
       )}
 
-      {error && (
+      {error && !hasResults && (
         <div className="bg-fab-loss/10 border border-fab-loss/30 text-fab-loss rounded-md px-4 py-3 text-sm mb-4">{error}</div>
       )}
 
@@ -2420,7 +2452,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                   const isExpanded = expandedEvent === i;
                   const rawOverride = heroOverrides[origIdx];
                   const heroValue = rawOverride === ACKNOWLEDGED_UNKNOWN ? "" : (rawOverride || event.matches[0]?.heroPlayed || "");
-                  const needsHero = !heroOverrides[origIdx] && event.matches.every((m) => m.heroPlayed === "Unknown");
+                  const needsHero = missingHeroEvents.idxs.has(origIdx);
+                  const allStored = event.matches.every((m) => copies.has(m));
                   // Post-cutoff events hard-block import without a hero, so the
                   // field must read "required" — not "optional" — for them.
                   const eventIsPostCutoff = event.matches.some((m) => m.date >= HERO_REQUIRED_CUTOFF);
@@ -2437,7 +2470,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                   let bestPlayoff: string | null = null;
                   let bestRank = 0;
                   for (const m of event.matches) {
-                    const roundInfo = m.notes?.split(" | ")[1]?.trim() || "";
+                    const roundInfo = splitNotes(m.notes).round;
                     const rank = playoffRanks[roundInfo] ?? (/^Round P/i.test(roundInfo) ? 2 : 0);
                     if (rank > bestRank) {
                       bestRank = rank;
@@ -2466,10 +2499,13 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                               )}
                               {needsHero && (
                                 <span className={`px-1.5 py-0.5 rounded text-xs ${
-                                  event.matches.some((m) => m.date >= HERO_REQUIRED_CUTOFF)
+                                  eventIsPostCutoff
                                     ? "bg-fab-loss/15 text-fab-loss"
                                     : "bg-fab-draw/15 text-fab-draw"
                                 }`}>Missing Hero</span>
+                              )}
+                              {allStored && (
+                                <span className="px-1.5 py-0.5 rounded bg-fab-win/15 text-fab-win text-xs">Already saved</span>
                               )}
                               {day2Boundary != null && (
                                 <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-xs font-bold">Day 2</span>
@@ -2492,13 +2528,18 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                       </button>
                       {isExpanded && (
                         <div className="border-t border-fab-border px-4 pb-4 pt-3 space-y-3">
+                          {allStored && (
+                            <p className="text-xs text-fab-muted">
+                              This event is in your history already. Importing it again only fills in what is missing there. To change something, use the <Link href="/events" className="text-fab-gold hover:underline">Events page</Link>.
+                            </p>
+                          )}
                           <div onClick={(e) => e.stopPropagation()}>
                             <HeroSelect
                               value={heroValue === "Unknown" ? "" : heroValue}
                               onChange={(val) => {
                                 setHeroOverrides((prev) => val && val !== "Unknown" && val !== "" ? { ...prev, [origIdx]: val } : { ...prev, [origIdx]: ACKNOWLEDGED_UNKNOWN });
                               }}
-                              label={eventIsPostCutoff ? "Hero (required)" : "Hero (optional)"}
+                              label={eventIsPostCutoff && !allStored ? "Hero (required)" : "Hero (optional)"}
                               format={event.format}
                               allowClear
                             />
@@ -2533,7 +2574,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                               const oppHero = opponentHeroOverrides[oppKey] || match.opponentHero || "";
                               const hasTurnOrder = Object.prototype.hasOwnProperty.call(turnOrderOverrides, oppKey);
                               const turnOrder = hasTurnOrder ? turnOrderOverrides[oppKey] : match.goingFirst;
-                              const roundInfo = match.notes?.split(" | ")[1]?.trim() || "";
+                              const roundInfo = splitNotes(match.notes).round;
                               const mStyle = match.result === MatchResult.Win ? "border-l-fab-win bg-fab-win/[0.03]" :
                                              match.result === MatchResult.Loss ? "border-l-fab-loss bg-fab-loss/[0.03]" :
                                              match.result === MatchResult.Draw ? "border-l-fab-draw bg-fab-draw/[0.03]" :
@@ -2644,15 +2685,27 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                 className="mt-0.5 accent-fab-loss"
               />
               <span className="text-sm text-fab-muted">
-                <span className="text-fab-loss font-medium">Clear all existing matches</span> before importing (use this if re-importing with the new extension)
+                <span className="text-fab-loss font-medium">Clear all existing matches</span> before importing (rarely needed: importing skips what you already have and fills in what is missing there)
               </span>
             </label>
           )}
 
+          {error && (
+            <div className="bg-fab-loss/10 border border-fab-loss/30 text-fab-loss rounded-md px-4 py-3 text-sm">{error}</div>
+          )}
+
           {/* Action buttons (on phones, with room to scroll clear of the sticky bar) */}
           <div className="flex gap-3 mb-20 md:mb-0">
-            <button onClick={handleImportClick} disabled={importing} className="flex-1 min-h-[48px] py-3 rounded-md font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light active:bg-fab-gold-light transition-colors disabled:opacity-50">
-              {importing ? "Importing..." : clearBeforeImport ? `Clear & Import ${totalToImport} Matches` : `Import ${totalToImport} Matches`}
+            <button onClick={handleImportClick} disabled={importing || checkingHistory || nothingToDo} className="flex-1 min-h-[48px] py-3 rounded-md font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light active:bg-fab-gold-light transition-colors disabled:opacity-50">
+              {importing
+                ? "Importing..."
+                : checkingHistory
+                  ? "Checking your history..."
+                  : clearBeforeImport
+                    ? `Clear & Import ${totalToImport} Matches`
+                    : newToImport > 0
+                      ? `Import ${newToImport} ${newToImport < totalToImport ? "New " : ""}Match${newToImport === 1 ? "" : "es"}`
+                      : shareMode ? "Show Recap" : nothingToDo ? "Nothing New to Import" : "Fill in Missing Details"}
             </button>
             <button onClick={handleReset} className="px-6 min-h-[48px] py-3 rounded-md font-semibold bg-fab-surface border border-fab-border text-fab-muted hover:text-fab-text active:bg-fab-surface-hover transition-colors">
               Cancel
@@ -2662,16 +2715,21 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
       )}
 
       {/* Sticky bottom import bar — visible when events are ready */}
-      {totalToImport > 0 && !importing && !sessionRecap && !showHeroWarning && (
+      {totalToImport > 0 && !importing && !sessionRecap && !showHeroWarning && !nothingToDo && (
         <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 md:bottom-0 md:left-64 pointer-events-none">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 md:pr-16 lg:pl-8 pb-4 pointer-events-auto">
             <div className="flex items-center justify-between gap-3 bg-fab-surface/95 backdrop-blur-md border border-fab-border rounded-lg px-4 py-3 shadow-lg">
-              <span className="text-sm text-fab-muted truncate">{totalToImport} match{totalToImport !== 1 ? "es" : ""} ready</span>
+              <span className="text-sm text-fab-muted truncate">
+                {newToImport === totalToImport
+                  ? `${totalToImport} match${totalToImport !== 1 ? "es" : ""} ready`
+                  : `${newToImport} new, ${totalToImport - newToImport} already saved`}
+              </span>
               <button
                 onClick={handleImportClick}
-                className="shrink-0 px-6 py-2 rounded-md font-semibold text-sm bg-fab-gold text-fab-bg hover:bg-fab-gold-light transition-colors"
+                disabled={checkingHistory}
+                className="shrink-0 px-6 py-2 rounded-md font-semibold text-sm bg-fab-gold text-fab-bg hover:bg-fab-gold-light transition-colors disabled:opacity-50"
               >
-                {clearBeforeImport ? "Clear & Import" : "Import"}
+                {clearBeforeImport ? "Clear & Import" : newToImport > 0 ? "Import" : "Continue"}
               </button>
             </div>
           </div>

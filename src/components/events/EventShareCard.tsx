@@ -18,6 +18,7 @@ import {
 import { CornerFiligree, OrnamentalDivider, CardBackgroundPattern, AccentTopBar, InnerVignette } from "@/components/share/CardOrnaments";
 import { CardPreview } from "@/components/share/CardPreview";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import { splitNotes } from "@/lib/match-notes";
 
 // ── Card ──
 
@@ -37,7 +38,7 @@ function getPlacement(event: EventStats): { label: string; type: PlayoffFinish["
   let bestLabel: string | null = null;
   let bestRank = 0;
   for (const match of event.matches) {
-    const roundInfo = match.notes?.split(" | ")[1];
+    const roundInfo = splitNotes(match.notes).round;
     if (!roundInfo) continue;
     const rank = playoffRank[roundInfo] ?? (/^Round P/i.test(roundInfo) ? 2 : 0);
     if (rank > bestRank) {
@@ -48,7 +49,7 @@ function getPlacement(event: EventStats): { label: string; type: PlayoffFinish["
   if (!bestLabel) return null;
   const typeMap: Record<string, PlayoffFinish["type"]> = { "Finals": "finalist", "Top 4": "top4", "Top 8": "top8" };
   // Check if they won the finals
-  const finalsMatch = event.matches.find((m) => m.notes?.split(" | ")[1] === "Finals");
+  const finalsMatch = event.matches.find((m) => splitNotes(m.notes).round === "Finals");
   if (finalsMatch && finalsMatch.result === MatchResult.Win) return { label: "Champion", type: "champion" };
   return { label: bestLabel, type: typeMap[bestLabel] || "top8" };
 }

@@ -3,8 +3,8 @@
  * Uses Firebase Admin SDK to write matches to Firestore.
  *
  * Core responsibilities:
- * - Deduplicate against existing matches (same fingerprint logic as client)
- * - Batch-write new matches
+ * - Find matches that are stored already (same check as every other import)
+ * - Write the new ones, complete the stored ones
  * - Register GEM ID mapping
  * - Set a "needsRecompute" flag so the client triggers leaderboard/linking on next visit
  *
@@ -13,8 +13,12 @@
  * and sees the needsRecompute flag.
  */
 import { getAdminDb } from "../firebase-admin.ts";
+import { expandEventName } from "../../../src/lib/event-name.ts";
+import { isNoticeable, planImport } from "../../../src/lib/match-dedup.ts";
+import { roundFromEntry } from "../../../src/lib/match-notes.ts";
 import { sanitizeVenueForWrite } from "./venue-normalize.ts";
 import type { AutoSyncMatch } from "./gem-scraper.ts";
+import type { MatchRecord } from "../../../src/types/index.ts";
 import { reconcileWallet } from "./cosmetics-economy.ts";
 
 interface ImportResult {
@@ -23,42 +27,8 @@ interface ImportResult {
   skippedDuplicates: number;
 }
 
-/** Normalize round info so "Round P1" and "Playoff" match as duplicates */
-function normalizeNotes(notes: string): string {
-  const parts = notes.split(" | ");
-  const eventName = parts[0]?.trim() || "";
-  const round = parts[1]?.trim() || "";
-  let normalizedRound = round;
-  if (/^Round\s+P(\d+)$/i.test(round)) {
-    const n = round.match(/P(\d+)/i)![1];
-    normalizedRound = `P${n}`;
-  } else if (/^Playoff$/i.test(round)) {
-    normalizedRound = "P1";
-  } else if (/^Top\s*8$/i.test(round)) {
-    normalizedRound = "P1";
-  } else if (/^(Quarter|Top\s*4)$/i.test(round)) {
-    normalizedRound = "P2";
-  } else if (/^Semi/i.test(round)) {
-    normalizedRound = "P2";
-  } else if (/^Finals?$/i.test(round)) {
-    normalizedRound = "P3";
-  }
-  return `${eventName}|${normalizedRound}`;
-}
-
-/** Build a fingerprint to detect duplicate matches (mirrors client-side logic) */
-function matchFingerprint(m: { date: string; opponentName?: string; notes?: string; result: string }): string {
-  const normalizedNotes = m.notes ? normalizeNotes(m.notes) : "";
-  return `${m.date}|${(m.opponentName || "").toLowerCase()}|${normalizedNotes}|${m.result}`;
-}
-
 /** Convert extension-format match into Firestore match document fields */
 function toMatchDoc(m: AutoSyncMatch) {
-  const roundLabel = m.roundLabel
-    ? m.roundLabel
-    : m.round > 0 ? `Round ${m.round}` : "";
-  const notes = `${m.event} | ${roundLabel}`.trim();
-
   const doc: Record<string, unknown> = {
     date: m.date,
     heroPlayed: m.hero || "Unknown",
@@ -66,7 +36,7 @@ function toMatchDoc(m: AutoSyncMatch) {
     opponentName: m.opponent,
     result: m.result,
     format: m.format || "Unknown",
-    notes,
+    notes: `${expandEventName(m.event)} | ${roundFromEntry(m)}`,
     source: "auto-sync",
   };
 
@@ -78,7 +48,7 @@ function toMatchDoc(m: AutoSyncMatch) {
   if (m.rated !== undefined) doc.rated = m.rated;
   if (m.gemEventId) doc.gemEventId = m.gemEventId;
 
-  return doc;
+  return doc as unknown as MatchRecord;
 }
 
 /**
@@ -93,59 +63,23 @@ export async function processServerImport(
   const db = getAdminDb();
   const matchesCol = db.collection("users").doc(userId).collection("matches");
 
-  // Fetch existing matches for dedup
-  const existingSnap = await matchesCol.get();
-  const existingFingerprints = new Set<string>();
-  existingSnap.docs.forEach((d) => {
-    const data = d.data();
-    existingFingerprints.add(
-      matchFingerprint({
-        date: data.date,
-        opponentName: data.opponentName,
-        notes: data.notes,
-        result: data.result,
-      })
-    );
-  });
+  const stored = (await matchesCol.get()).docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
+  const { fresh, completions } = planImport(stored, matches.map(toMatchDoc));
 
-  // Convert and filter duplicates
-  const matchDocs = matches.map((m) => ({
-    doc: toMatchDoc(m),
-    match: m,
-  }));
-
-  const newMatches = matchDocs.filter(
-    ({ doc }) =>
-      !existingFingerprints.has(
-        matchFingerprint({
-          date: doc.date as string,
-          opponentName: doc.opponentName as string,
-          notes: doc.notes as string,
-          result: doc.result as string,
-        })
-      )
-  );
-
-  if (newMatches.length === 0) {
-    return { imported: 0, total: matches.length, skippedDuplicates: matches.length };
-  }
-
-  // Batch-write new matches (max 500 per batch)
+  // Max 500 per batch
   const BATCH_SIZE = 500;
-  let imported = 0;
   const now = new Date().toISOString();
-
-  for (let i = 0; i < newMatches.length; i += BATCH_SIZE) {
+  const writes = [
+    ...completions.map((c) => () => ({ ref: matchesCol.doc(c.stored.id), data: { ...c.details } as Record<string, unknown> })),
+    ...fresh.map((m) => () => ({ ref: matchesCol.doc(), data: { ...m, createdAt: now } as Record<string, unknown> })),
+  ];
+  for (let i = 0; i < writes.length; i += BATCH_SIZE) {
     const batch = db.batch();
-    const chunk = newMatches.slice(i, i + BATCH_SIZE);
-
-    for (const { doc: matchDoc } of chunk) {
-      const docRef = matchesCol.doc();
-      batch.set(docRef, { ...matchDoc, createdAt: now });
+    for (const write of writes.slice(i, i + BATCH_SIZE)) {
+      const { ref, data } = write();
+      batch.set(ref, data, { merge: true });
     }
-
     await batch.commit();
-    imported += chunk.length;
   }
 
   // Register GEM ID mapping
@@ -153,27 +87,25 @@ export async function processServerImport(
     await db.collection("gemIds").doc(userGemId).set({ userId });
   }
 
-  // Set needsRecompute flag on user profile so client triggers
-  // leaderboard update, match linking, H2H, etc. on next visit
+  // Tell the profile how it went, and the client to redo leaderboard entry, match
+  // linking, H2H, etc. on the next visit if there is anything to redo.
   const profileRef = db.collection("users").doc(userId).collection("profile").doc("main");
   await profileRef.update({
     "gemSyncStatus.lastSyncAt": now,
     "gemSyncStatus.lastStatus": "success",
-    "gemSyncStatus.matchesImported": imported,
-    needsRecompute: true,
+    "gemSyncStatus.matchesImported": fresh.length,
+    ...(fresh.length > 0 || completions.some(isNoticeable) ? { needsRecompute: true } : {}),
   });
 
   // Mint any coins owed for the newly imported matches (idempotent; safe no-op
   // if the achievement/wallet docs aren't set up yet). Never block the import.
-  try {
-    await reconcileWallet(db, userId);
-  } catch {
-    /* economy is best-effort; import already succeeded */
+  if (fresh.length > 0) {
+    try {
+      await reconcileWallet(db, userId);
+    } catch {
+      /* economy is best-effort; import already succeeded */
+    }
   }
 
-  return {
-    imported,
-    total: matches.length,
-    skippedDuplicates: matches.length - newMatches.length,
-  };
+  return { imported: fresh.length, total: matches.length, skippedDuplicates: matches.length - fresh.length };
 }

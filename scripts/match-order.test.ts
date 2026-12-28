@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { GameFormat, MatchResult, type MatchRecord } from "@/types";
 import {
   byTimePlayed,
+  computeEventStats,
   computeOpponentStats,
   computeOverallStats,
   computeRollingWinRate,
@@ -88,3 +89,32 @@ for (const [name, matches] of arrivals) {
     );
   });
 }
+
+test("an event keeps its whole name and its rounds, with a | in the name too", () => {
+  const at = (event: string, round: string, result = Win) => ({ ...played("2026-10-04", round, result), notes: `${event} | Round ${round}` });
+  const events = computeEventStats([
+    at("SUN | 2:00PM | Blitz", "2", Loss),
+    at("SUN | 2:00PM | Blitz", "1"),
+    at("SUN | 5:00PM | Sealed", "1"),
+    at("Round 9 Games | Weekly", "2"),
+    at("Round 9 Games | Weekly", "1", Loss),
+  ]);
+  assert.deepEqual(
+    events.map((e) => [e.eventName, e.matches.map((m) => m.notes!.slice(-1)).join()]),
+    [["SUN | 2:00PM | Blitz", "1,2"], ["SUN | 5:00PM | Sealed", "1"], ["Round 9 Games | Weekly", "1,2"]],
+  );
+});
+
+test("the recap after an import leaves byes out and knows an opponent under a new name", () => {
+  const before = [{ ...played("2026-10-03", "1", Win, "Old Example"), opponentGemId: "10000009" }];
+  const session = [
+    { ...played("2026-10-10", "1", Win, "New Example"), opponentGemId: "10000009" },
+    played("2026-10-10", "2", Loss, "Robin Example"),
+    played("2026-10-10", "3", Bye, "BYE"),
+    played("2026-10-10", "4", MatchResult.Draw, "Robin Example"),
+  ];
+  const { newOpponents, heroInsights } = computeSessionRecap(before, [...before, ...session], session);
+  assert.deepEqual(newOpponents.map((o) => o.name), ["Robin Example"]);
+  const { sessionMatches, sessionWins, sessionLosses, sessionDraws } = heroInsights[0];
+  assert.deepEqual([sessionMatches, sessionWins, sessionLosses, sessionDraws], [3, 1, 1, 1]);
+});

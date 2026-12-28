@@ -4,6 +4,7 @@ import { HeroImg } from "@/components/heroes/HeroImg";
 import { localDate } from "@/lib/constants";
 import type { MatchRecord } from "@/types";
 import { MatchResult } from "@/types";
+import { splitNotes } from "@/lib/match-notes";
 
 interface FeaturedMatchCardProps {
   match: MatchRecord;
@@ -15,7 +16,7 @@ export function FeaturedMatchCard({ match, hideOpponentName = false }: FeaturedM
   const oppInfo = getHeroByName(match.opponentHero);
   const isWin = match.result === MatchResult.Win;
   const isDraw = match.result === MatchResult.Draw;
-  const eventName = match.notes?.split(" | ")[0];
+  const eventName = splitNotes(match.notes).event;
 
   return (
     <div className="spotlight-card spotlight-streak bg-fab-surface border border-fab-border rounded-lg px-3 py-2 relative overflow-hidden h-full min-h-[88px]">

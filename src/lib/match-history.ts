@@ -8,6 +8,7 @@ import {
   getVenueOptions,
   normalizeOpponentName,
 } from "@/lib/stats";
+import { splitNotes } from "@/lib/match-notes";
 
 export interface MatchHistoryFilters {
   query: string;
@@ -112,7 +113,7 @@ export function writeMatchFilters(filters: MatchHistoryFilters, existingParams?:
 /** Mirrors computeEventStats grouping without delimiter collisions or format splits. */
 export function getMatchEventKey(match: MatchRecord): string {
   const parts = [getEventName(match), match.date, (match.venue || "").trim().toLowerCase()];
-  if (!match.notes?.split(" | ")[0]?.trim()) parts.push(match.format);
+  if (!splitNotes(match.notes).event) parts.push(match.format);
   return JSON.stringify(parts);
 }
 

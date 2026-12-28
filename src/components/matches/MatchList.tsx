@@ -8,6 +8,7 @@ import { localDate } from "@/lib/constants";
 import { WinRateRing } from "@/components/charts/WinRateRing";
 import { SegmentedBar } from "@/components/charts/SegmentedBar";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { splitNotes } from "@/lib/match-notes";
 
 const VALID_HERO_NAMES = new Set(knownHeroes.map((h) => h.name));
 const PAGE_SIZE = 25;
@@ -124,7 +125,7 @@ export function MatchList({ matches, matchOwnerUid, enableComments, editable, on
     const q = search.trim().toLowerCase();
     if (q) {
       result = result.filter((m) => {
-        const eventName = m.notes?.split(" | ")[0] || "";
+        const eventName = splitNotes(m.notes).event;
         const haystack = [
           m.opponentName,
           m.heroPlayed,

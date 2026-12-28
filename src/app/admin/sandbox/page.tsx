@@ -134,9 +134,10 @@ function SandboxInner({ user }: { user: User }) {
         setMsg("No matches parsed from that paste.");
         return;
       }
-      const added = importSandboxMatches(drafts);
+      const { imported, completed } = importSandboxMatches(drafts);
+      const skipped = drafts.length - imported;
       refresh();
-      setMsg(`Parsed ${drafts.length}, added ${added} (skipped ${drafts.length - added} duplicate${drafts.length - added === 1 ? "" : "s"}).`);
+      setMsg(`Parsed ${drafts.length}, added ${imported} (skipped ${skipped} duplicate${skipped === 1 ? "" : "s"}, completed ${completed}).`);
       setPaste("");
     } catch {
       setMsg("Couldn't parse that — paste a GEM copy or use the full sandbox import.");

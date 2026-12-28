@@ -5,6 +5,7 @@ import { MatchResult, type EventStats } from "@/types";
 import { computePlayoffFinishes, dateMs } from "@/lib/stats";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { EventShareModal } from "@/components/events/EventShareCard";
+import { splitNotes } from "@/lib/match-notes";
 
 const EVENT_TYPE_COLORS: Record<string, string> = {
   Armory: "text-amber-400/70 bg-amber-400/10 border-amber-400/20",
@@ -156,8 +157,8 @@ export const RecentEvents = memo(function RecentEvents({ eventStats, playerName 
                     </thead>
                     <tbody>
                       {ev.matches.map((match, i) => {
-                        const roundInfo = match.notes?.split(" | ")[1];
-                        const roundMatch = roundInfo?.match(/Round\s+P?(\d+)/i);
+                        const roundInfo = splitNotes(match.notes).round;
+                        const roundMatch = roundInfo.match(/Round\s+P?(\d+)/i);
                         const round = roundMatch ? roundMatch[1] : `${i + 1}`;
                         const isPlayoff = roundInfo && (/^(Top 8|Top 4|Finals|Playoff|Skirmish)$/.test(roundInfo) || /^Round P/i.test(roundInfo));
                         return (
@@ -173,7 +174,7 @@ export const RecentEvents = memo(function RecentEvents({ eventStats, playerName 
                                   roundInfo === "Top 4" ? "bg-amber-500/15 text-amber-400" :
                                   roundInfo === "Top 8" ? "bg-orange-500/15 text-orange-400" :
                                   "bg-orange-500/15 text-orange-400"
-                                }`}>{/^Round P/i.test(roundInfo!) ? `P${round}` : roundInfo}</span>
+                                }`}>{/^Round P/i.test(roundInfo) ? `P${round}` : roundInfo}</span>
                               ) : (
                                 <span className="text-fab-dim">{round}</span>
                               )}

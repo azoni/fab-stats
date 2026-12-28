@@ -1,5 +1,6 @@
 import type { MatchRecord } from "@/types";
 import { MAJOR_EVENT_TYPES, refineEventType, guessEventTypeFromNotes } from "./stats";
+import { splitNotes } from "./match-notes";
 
 export const EVENT_TYPES = [
   "Armory",
@@ -35,7 +36,7 @@ export function isMajorEventType(eventType: string): boolean {
  * Used to determine what transitions the restriction logic should allow.
  */
 export function getOriginalEventType(match: MatchRecord): string {
-  const eventName = match.notes?.split(" | ")[0] || "";
+  const eventName = splitNotes(match.notes).event;
   if (match.eventType) return refineEventType(match.eventType, eventName);
   if (match.notes) return guessEventTypeFromNotes(match.notes);
   return "Other";

@@ -1,18 +1,13 @@
 import { lookupGemId, updateOpponentHeroForUser } from "@/lib/firestore-storage";
 import { getMatchesOfPlayer, getPlayerMatches } from "@/lib/player-matches";
 import { MAX_PLAYERS_PER_REQUEST } from "@/lib/public-matches";
-import { MatchResult, type MatchRecord } from "@/types";
+import { otherSide, sharedRoundKey } from "@/lib/match-dedup";
+import type { MatchRecord, MatchResult } from "@/types";
 
 // The hero lookup is imported lazily: this module sits on the root layout's
 // import path (AutoSyncRecompute) and the hero table is only consulted inside
 // the async review pre-fill, so a static import would put it in every route.
 const loadHeroLookup = () => import("@/lib/heroes").then((m) => m.getHeroByName);
-
-const OPPOSITE_RESULT: Record<string, string> = {
-  [MatchResult.Win]: MatchResult.Loss,
-  [MatchResult.Loss]: MatchResult.Win,
-  [MatchResult.Draw]: MatchResult.Draw,
-};
 
 /** Group matches by the opponent's GEM ID (matches without one can't be linked). */
 function byOpponentGemId<T extends { opponentGemId?: string }>(matches: T[]): Map<string, T[]> {
@@ -52,7 +47,7 @@ async function findOpponents<T>(
 }
 
 /**
- * Their matches on the days we played them, indexed by matchKey. Only those
+ * Their matches on the days we played them, indexed by event and round. Only those
  * days: linking an event used to read every opponent's whole career.
  */
 async function loadTheirSide<T extends { date: string }>(
@@ -67,7 +62,7 @@ async function loadTheirSide<T extends { date: string }>(
   for (const [uid, theirs] of matches) {
     const index = new Map<string, MatchRecord[]>();
     for (const m of theirs) {
-      const key = matchKey(m);
+      const key = sharedRoundKey(m);
       const list = index.get(key);
       if (list) list.push(m);
       else index.set(key, [m]);
@@ -116,12 +111,7 @@ export async function linkMatchesWithOpponents(
 
       // Match each of our matches against the opponent's
       for (const myMatch of mine) {
-        const candidates = oppIndex.get(matchKey(myMatch)) || [];
-
-        // Find the match with opposite result
-        const linked = candidates.find(
-          (om) => om.result === OPPOSITE_RESULT[myMatch.result]
-        );
+        const linked = otherSide(myMatch, oppIndex.get(sharedRoundKey(myMatch)));
         if (!linked) continue;
 
         linkedCount++;
@@ -185,16 +175,8 @@ export async function findLinkedMatch(opponentUserId: string, match: MatchRecord
   const theirs = await getMatchesOfPlayer({ uid: opponentUserId, from: match.date, to: match.date }).catch(
     () => [] as MatchRecord[]
   );
-  const key = matchKey(match);
-  return theirs.find((om) => matchKey(om) === key && om.result === OPPOSITE_RESULT[match.result]);
-}
-
-/** Build a lookup key from a match's date + notes: "date|eventName|round".
- *  Accepts the minimal shape so import drafts (no id yet) can reuse it. */
-function matchKey(m: { date: string; notes?: string }): string {
-  const eventName = m.notes?.split(" | ")[0] || "";
-  const round = m.notes?.split(" | ")[1] || "";
-  return `${m.date}|${eventName.toLowerCase()}|${round.toLowerCase()}`;
+  const key = sharedRoundKey(match);
+  return otherSide(match, theirs.filter((om) => sharedRoundKey(om) === key));
 }
 
 /** Minimal per-match shape the review resolver needs. `key` is a caller-owned
@@ -248,9 +230,7 @@ export async function resolveOpponentHeroesForReview(
         const oppIndex = theirSide.get(uid); // missing: private profile
         if (!oppIndex) continue;
         for (const ref of mine) {
-          const candidates = oppIndex.get(matchKey(ref)) || [];
-          const linked = candidates.find((om) => om.result === OPPOSITE_RESULT[ref.result]);
-          const hero = linked?.heroPlayed;
+          const hero = otherSide(ref, oppIndex.get(sharedRoundKey(ref)))?.heroPlayed;
           // Only accept a real, known hero — never "Unknown" or a corrupted name.
           if (!hero || hero === "Unknown" || !getHeroByName(hero)) continue;
           result.set(ref.key, hero);

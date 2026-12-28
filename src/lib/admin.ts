@@ -19,6 +19,7 @@ import { getUserVisitData } from "./analytics";
 import { computeEventStats, getEventType, computeDay2Boundary, isDay2Match } from "./stats";
 import { batchUpdateMatchesFirestore } from "./firestore-storage";
 import type { UserProfile, MatchRecord } from "@/types";
+import { splitNotes } from "./match-notes";
 
 // checkIsAdmin / getAdminUid live in ./admin-check (no heavy imports) so the
 // root layout can use them without pulling this whole module into every
@@ -240,7 +241,7 @@ export async function backfillLeaderboard(
         const matchesSnap = await getDocs(
           query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
         );
-        const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+        const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
 
         if (matches.length > 0) {
           await updateLeaderboardEntry(profile, matches);
@@ -291,7 +292,7 @@ export async function backfillDay2(
     const results = await Promise.allSettled(
       batch.map(async ({ userId }) => {
         const matchesSnap = await getDocs(collection(db, "users", userId, "matches"));
-        const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+        const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
         if (matches.length === 0) return { flaggedEvents: 0, flaggedMatches: 0 };
 
         const events = computeEventStats(matches);
@@ -367,7 +368,7 @@ export async function backfillPlacementFeedEvents(
         const matchesSnap = await getDocs(
           query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
         );
-        const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+        const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
         if (matches.length === 0) return 0;
 
         const eventStats = computeEventStats(matches);
@@ -490,15 +491,12 @@ export async function fixMatchDates(
         );
         if (matchesSnap.empty) return { fixed: 0, username };
 
-        const matches = matchesSnap.docs.map((d) => ({
-          id: d.id,
-          ...d.data(),
-        })) as (MatchRecord & { id: string })[];
+        const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
 
         // Group matches by event name (first part of notes before " | ")
         const eventGroups = new Map<string, typeof matches>();
         for (const m of matches) {
-          const eventName = m.notes?.split(" | ")[0]?.trim() || "";
+          const eventName = splitNotes(m.notes).event;
           if (!eventName) continue;
           const group = eventGroups.get(eventName) ?? [];
           group.push(m);
@@ -544,7 +542,7 @@ export async function fixMatchDates(
             const freshMatches = await getDocs(
               query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
             );
-            const allMatches = freshMatches.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+            const allMatches = freshMatches.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
             if (allMatches.length > 0) {
               await updateLeaderboardEntry(profile, allMatches);
             }
@@ -659,7 +657,7 @@ export async function backfillMatchLinking(
       const matchesSnap = await getDocs(
         query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
       );
-      const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+      const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
 
       // Only process if they have matches with opponentGemId
       const hasGemIds = matches.some((m) => m.opponentGemId);
@@ -706,7 +704,7 @@ export async function backfillH2H(
       const matchesSnap = await getDocs(
         query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
       );
-      const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+      const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
 
       const hasGemIds = matches.some((m) => m.opponentGemId);
       if (hasGemIds) {
@@ -761,7 +759,7 @@ export async function backfillHeroMatchups(
       const matchesSnap = await getDocs(
         query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
       );
-      const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+      const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
 
       const linked = matches.filter((m) => m.opponentHero && m.opponentHero !== "Unknown");
       if (linked.length > 0) {
@@ -815,7 +813,7 @@ export async function backfillOpponentHeroesFromCoverage(
       const matchesSnap = await getDocs(
         query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
       );
-      const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+      const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
 
       const needsUpdate = findMatchesNeedingHeroes(matches, userId, index);
 
@@ -862,7 +860,7 @@ export async function adminGetUserEvents(userId: string): Promise<AdminEventSumm
   const matchesSnap = await getDocs(
     query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
   );
-  const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+  const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
   const events = computeEventStats(matches);
 
   return events.map((e) => ({
@@ -882,7 +880,7 @@ export async function adminResyncLeaderboard(userId: string): Promise<void> {
   const matchesSnap = await getDocs(
     query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
   );
-  const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+  const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
   await updateLeaderboardEntry(profile, matches);
 }
 
@@ -903,7 +901,7 @@ export async function adminOverrideEventType(
       const matchesSnap = await getDocs(
         query(collection(db, "users", userId, "matches"), orderBy("createdAt", "desc"))
       );
-      const matches = matchesSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as MatchRecord[];
+      const matches = matchesSnap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
       await updateLeaderboardEntry(profile, matches);
     }
   } catch {

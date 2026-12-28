@@ -28,7 +28,11 @@ for (const [name, formats] of Object.entries(LL_OVERRIDES)) {
 // omits (duplicate-safe, so a stale entry is harmless once upstream catches
 // up — Blaze's Silver Age landed upstream at 4.0.62 and her entry was
 // removed). REVIEW ON EVERY PACKAGE BUMP.
-const FORMAT_ADD_OVERRIDES: Record<string, string[]> = {};
+const FORMAT_ADD_OVERRIDES: Record<string, string[]> = {
+  // Any young hero of the set may be played (Tournament Rules 8.1, 8.2), and players
+  // did in Usurp the Shadow Throne.
+  "Baalghor, Omen of the End": ["Sealed", "Draft"],
+};
 for (const [name, formats] of Object.entries(FORMAT_ADD_OVERRIDES)) {
   const hero = heroMap.get(name);
   if (hero) {

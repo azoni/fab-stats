@@ -22,57 +22,27 @@ import { db } from "./firebase";
 import { logActivity } from "./activity-log";
 import { logToEcosystem } from "./mcp-webhook";
 import { sanitizeVenueForWrite } from "./venue-normalize";
-import { expandEventName } from "./event-name";
+import { completesHeroes, isNoticeable, planImport } from "./match-dedup";
 import type { MatchRecord, UserProfile } from "@/types";
-
-/** Normalize an event's notes ("EventName | Round") for dedup fingerprints so the
- *  same match imported by different methods matches: expand event-name
- *  abbreviations (CSV keeps "PQ", extension expands to "ProQuest") and canonicalize
- *  playoff round labels ("Playoff"/"Top 8" → "P1"). */
-export function normalizeNotes(notes: string): string {
-  const parts = notes.split(" | ");
-  const eventName = expandEventName(parts[0]?.trim() || "");
-  return `${eventName}|${normalizeRoundLabel(parts[1]?.trim() || "")}`;
-}
-
-/** Canonicalize a round label so playoff variants dedup. Strips an optional
- *  "Round " prefix first (CSV emits "Round Top 8", the extension a bare "Top 8"),
- *  then maps playoff labels to "P1/P2/P3". A Swiss "Round N" is returned as-is. */
-function normalizeRoundLabel(roundRaw: string): string {
-  const round = roundRaw.trim();
-  const core = round.replace(/^Round\s+/i, "");
-  if (/^P(\d+)$/i.test(core)) return `P${core.match(/(\d+)/)![1]}`;
-  if (/^Playoff$/i.test(core)) return "P1";
-  if (/^Top\s*8$/i.test(core)) return "P1";
-  if (/^(Quarter|Top\s*4)$/i.test(core)) return "P2";
-  if (/^Semi/i.test(core)) return "P2";
-  if (/^Finals?$/i.test(core)) return "P3";
-  return round;
-}
-
-/** Build a fingerprint to detect duplicate matches */
-export function matchFingerprint(m: { date: string; opponentName?: string; notes?: string; result: string }): string {
-  const normalizedNotes = m.notes ? normalizeNotes(m.notes) : "";
-  return `${m.date}|${(m.opponentName || "").toLowerCase()}|${normalizedNotes}|${m.result}`;
-}
-
-/**
- * Event-scoped dedup key that IGNORES the event date and name — robust to GEM
- * relabeling a multi-day event or a date range parsing to a different day between
- * imports (which would otherwise re-import an already-logged event). Only defined
- * for matches carrying a stable gemEventId (extension imports); returns null
- * otherwise so the caller falls back to the notes/date fingerprint. gemEventId +
- * round + opponent + result uniquely identifies a match within an event, so this
- * never collapses two distinct matches.
- */
-export function gemDedupKey(m: { gemEventId?: string; notes?: string; opponentName?: string; result: string }): string | null {
-  if (!m.gemEventId) return null;
-  const round = normalizeRoundLabel((m.notes || "").split(" | ")[1]?.trim() || "");
-  return `${m.gemEventId}|${round}|${(m.opponentName || "").toLowerCase()}|${m.result}`;
-}
 
 function matchesCollection(userId: string) {
   return collection(db, "users", userId, "matches");
+}
+
+/** A match as Firestore wants it: no undefined values, no id (that's the document's
+ *  own name; a copy inside it would win when the match is read), and no junk venue
+ *  (mis-parsed player names, dates, event blurbs). */
+function toMatchDoc(match: Partial<MatchRecord>, createdAt: string): Record<string, unknown> {
+  const clean: Record<string, unknown> = { createdAt };
+  for (const [k, v] of Object.entries(match)) {
+    if (v !== undefined && k !== "id" && k !== "createdAt") clean[k] = v;
+  }
+  if (typeof clean.venue === "string") {
+    const venue = sanitizeVenueForWrite(clean.venue);
+    if (venue) clean.venue = venue;
+    else delete clean.venue;
+  }
+  return clean;
 }
 
 export function subscribeToMatches(
@@ -82,8 +52,8 @@ export function subscribeToMatches(
   const q = query(matchesCollection(userId), orderBy("createdAt", "desc"), limit(1000));
   return onSnapshot(q, (snapshot) => {
     const matches = snapshot.docs.map((d) => ({
-      id: d.id,
       ...d.data(),
+      id: d.id,
     })) as MatchRecord[];
     callback(matches);
   });
@@ -94,18 +64,7 @@ export async function addMatchFirestore(
   match: Omit<MatchRecord, "id" | "createdAt">
 ): Promise<MatchRecord> {
   const now = new Date().toISOString();
-  // Firestore rejects undefined values — strip them before writing
-  const clean: Record<string, unknown> = { createdAt: now };
-  for (const [k, v] of Object.entries(match)) {
-    if (v !== undefined) clean[k] = v;
-  }
-  // Drop junk venue strings (mis-parsed player names, dates, event blurbs).
-  if (typeof clean.venue === "string") {
-    const cv = sanitizeVenueForWrite(clean.venue);
-    if (cv) clean.venue = cv;
-    else delete clean.venue;
-  }
-  const docRef = await addDoc(matchesCollection(userId), clean);
+  const docRef = await addDoc(matchesCollection(userId), toMatchDoc(match, now));
   logToEcosystem("match_logged", `Match logged: ${match.heroPlayed || "hero"}`, `vs ${match.opponentHero || "opponent"} — ${match.result}`);
   return { ...match, id: docRef.id, createdAt: now };
 }
@@ -138,117 +97,52 @@ export async function deleteMatchFirestore(
   await deleteDoc(docRef);
 }
 
+export interface ImportOutcome {
+  /** New matches */
+  imported: number;
+  /** Matches that were stored already and got a hero, a store, … they were missing */
+  completed: number;
+  /** What the community matchups haven't counted yet. Those counters only add up,
+   *  so they must never get the whole history. */
+  toCount: MatchRecord[];
+}
+
 export async function importMatchesFirestore(
   userId: string,
   matches: Omit<MatchRecord, "id" | "createdAt">[]
-): Promise<{ imported: number; created: MatchRecord[] }> {
-  // Fetch existing matches to detect duplicates (and to heal missing venues).
+): Promise<ImportOutcome> {
   const existing = await getDocs(query(matchesCollection(userId)));
-  type Ref = (typeof existing.docs)[number]["ref"];
-  const existingByFingerprint = new Map<string, { ref: Ref; venue?: string }>();
-  // Second, date/name-independent index keyed by the stable gemEventId (extension
-  // imports) so re-importing an event whose date or name drifted (e.g. a multi-day
-  // major) is still recognized as a duplicate.
-  const existingGemKeys = new Set<string>();
-  for (const d of existing.docs) {
-    const data = d.data();
-    const fp = matchFingerprint({
-      date: data.date,
-      opponentName: data.opponentName,
-      notes: data.notes,
-      result: data.result,
-    });
-    if (!existingByFingerprint.has(fp)) {
-      existingByFingerprint.set(fp, {
-        ref: d.ref,
-        venue: typeof data.venue === "string" ? data.venue : undefined,
-      });
-    }
-    const gk = gemDedupKey({
-      gemEventId: data.gemEventId,
-      notes: data.notes,
-      opponentName: data.opponentName,
-      result: data.result,
-    });
-    if (gk) existingGemKeys.add(gk);
-  }
-
-  // Split incoming into brand-new matches vs duplicates. For duplicates, backfill
-  // a venue that an earlier import dropped (e.g. the over-aggressive venue filter)
-  // when the re-imported copy carries a valid one — so a re-sync heals it.
-  const newMatches: Omit<MatchRecord, "id" | "createdAt">[] = [];
-  const venueHeals: { ref: Ref; venue: string }[] = [];
-  for (const m of matches) {
-    const dup = existingByFingerprint.get(matchFingerprint(m));
-    if (dup) {
-      if (!dup.venue) {
-        const cv = sanitizeVenueForWrite((m as { venue?: string }).venue);
-        if (cv) {
-          venueHeals.push({ ref: dup.ref, venue: cv });
-          dup.venue = cv; // don't heal the same doc twice in one import
-        }
-      }
-      continue;
-    }
-    // Not a notes/date match — but if the stable gemEventId key already exists,
-    // it's the same match with a drifted date/name. Skip it (no venue heal ref).
-    const gk = gemDedupKey(m);
-    if (gk && existingGemKeys.has(gk)) continue;
-    newMatches.push(m);
-  }
+  const stored = existing.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
+  const { fresh, completions } = planImport(stored, matches);
 
   const batchSize = 500;
-  let imported = 0;
-  let healed = 0;
-
-  // Backfill venues on existing (duplicate) matches that were missing one.
-  for (let i = 0; i < venueHeals.length; i += batchSize) {
+  for (let i = 0; i < completions.length; i += batchSize) {
     const batch = writeBatch(db);
-    const chunk = venueHeals.slice(i, i + batchSize);
-    for (const h of chunk) batch.update(h.ref, { venue: h.venue });
-    await batch.commit();
-    healed += chunk.length;
-  }
-
-  // Create the brand-new matches. Track what was actually written (with the
-  // generated doc ids) so callers can increment community aggregates for JUST
-  // these matches — passing the full post-import history re-counts everything.
-  const created: MatchRecord[] = [];
-  for (let i = 0; i < newMatches.length; i += batchSize) {
-    const batch = writeBatch(db);
-    const chunk = newMatches.slice(i, i + batchSize);
-    const now = new Date().toISOString();
-
-    for (const match of chunk) {
-      const docRef = doc(matchesCollection(userId));
-      // Firestore rejects undefined values — strip them before writing
-      const clean: Record<string, unknown> = { createdAt: now };
-      for (const [k, v] of Object.entries(match)) {
-        if (v !== undefined) clean[k] = v;
-      }
-      // Drop junk venue strings (mis-parsed player names, dates, event blurbs).
-      if (typeof clean.venue === "string") {
-        const cv = sanitizeVenueForWrite(clean.venue);
-        if (cv) clean.venue = cv;
-        else delete clean.venue;
-      }
-      batch.set(docRef, clean);
-      created.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
+    for (const { stored: m, details } of completions.slice(i, i + batchSize)) {
+      batch.update(doc(matchesCollection(userId), m.id), { ...details });
     }
-
     await batch.commit();
-    imported += chunk.length;
   }
 
-  if (imported > 0 || healed > 0) {
-    logToEcosystem(
-      "matches_imported",
-      `${imported} matches imported`,
-      `Batch import: ${imported} new, ${healed} venue backfill${healed === 1 ? "" : "s"}`,
-    );
+  const toCount = completions.filter(completesHeroes).map((c) => ({ ...c.stored, ...c.details }));
+  for (let i = 0; i < fresh.length; i += batchSize) {
+    const batch = writeBatch(db);
+    const now = new Date().toISOString();
+    for (const match of fresh.slice(i, i + batchSize)) {
+      const docRef = doc(matchesCollection(userId));
+      const clean = toMatchDoc(match, now);
+      batch.set(docRef, clean);
+      toCount.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
+    }
+    await batch.commit();
   }
 
-  return { imported, created };
+  const completed = completions.filter(isNoticeable).length;
+  if (fresh.length > 0 || completed > 0) {
+    logToEcosystem("matches_imported", `${fresh.length} matches imported`, `Batch import: ${fresh.length} new, ${completed} completed`);
+  }
+
+  return { imported: fresh.length, completed, toCount };
 }
 
 export async function batchUpdateMatchesFirestore(

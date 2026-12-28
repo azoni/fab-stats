@@ -35,6 +35,7 @@ npm run format:check      # Check formatting without writing
   useEffect(() => { fnRef.current(); }, [dep]);
   ```
 - **Keep PRs focused.** One feature or fix per branch. Branch naming: `feature/description` or `fix/description`.
+- **Read a match's event and round with `splitNotes()`** from `src/lib/match-notes.ts`. Notes look like `Event | Round 3`, but some stores put ` | ` in their event names, and CSV files add a rating behind the round.
 - **Check Netlify redirect rules** when adding new dynamic routes. Static export needs explicit `[[redirects]]` in `netlify.toml` for any `/route/*` pattern (see `/team/*`, `/group/*`, `/player/*` as examples).
 
 ## Rules — Don't Do This
@@ -57,7 +58,7 @@ npm run format:check      # Check formatting without writing
 
 ### Import Pipeline
 
-5 import methods all feed into `importMatchesFirestore()` with fingerprint-based dedup:
+5 import methods all feed into `importMatchesFirestore()`. Duplicates are recognised in one place, `src/lib/match-dedup.ts`, which guests, the sandbox and the server sync use too: an import adds new matches and fills in what stored ones were missing, it never changes a stored value.
 1. **Browser Extension** (`content.js`) — scrapes GEM DOM, LZ-compresses, opens /import
 2. **Copy-Paste** (`gem-paste-import.ts`) — heuristic parsing with 20+ regex patterns
 3. **CSV** (`gem-import.ts`) — structured, most reliable

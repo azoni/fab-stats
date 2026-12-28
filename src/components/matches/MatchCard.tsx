@@ -11,6 +11,7 @@ import { localDate } from "@/lib/constants";
 import { lookupGemId, sendHeroCorrectionNotification } from "@/lib/firestore-storage";
 import { findLinkedMatch } from "@/lib/match-linking";
 import { toast } from "sonner";
+import { splitNotes } from "@/lib/match-notes";
 
 interface MatchCardProps {
   match: MatchRecord;
@@ -39,12 +40,12 @@ const playoffBadgeStyles: Record<string, { bg: string; text: string }> = {
   "Skirmish": { bg: "bg-blue-500/15", text: "text-blue-400" },
 };
 
-function getPlayoffBadge(roundInfo: string | undefined): { label: string; bg: string; text: string } | null {
-  if (!roundInfo) return null;
-  for (const [label, style] of Object.entries(playoffBadgeStyles)) {
-    if (roundInfo === label) return { label, ...style };
-  }
-  return null;
+function getPlayoffBadge(roundInfo: string): { label: string; bg: string; text: string } | null {
+  // "Round P2" is the second match of the cut
+  const numbered = /^Round (P\d+)$/i.exec(roundInfo);
+  if (numbered) return { label: numbered[1], ...playoffBadgeStyles["Playoff"] };
+  const style = playoffBadgeStyles[roundInfo];
+  return style ? { label: roundInfo, ...style } : null;
 }
 
 /** Compact relative-time label used only for the "edited" tooltip. Avoids
@@ -92,8 +93,7 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
   const canSuggestCorrection = !!(match.opponentGemId && user && matchOwnerUid === user.uid);
 
   const style = resultStyles[match.result] || resultStyles[MatchResult.Bye];
-  const eventName = match.notes?.split(" | ")[0];
-  const roundInfo = match.notes?.split(" | ")[1];
+  const { event: eventName, round: roundInfo } = splitNotes(match.notes);
   const playoffBadge = getPlayoffBadge(roundInfo);
 
   const hasHero = match.heroPlayed && match.heroPlayed !== "Unknown";
@@ -139,7 +139,7 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
   async function handleDeleteMatch() {
     if (!onDeleteMatch) return;
     const summary = match.opponentName ? `your ${match.result} vs ${match.opponentName}` : `this ${match.result}`;
-    if (!confirm(`Delete ${summary}? This can't be undone.`)) return;
+    if (!confirm(`Delete ${summary}? ${user ? "You can restore it in Settings for 30 days." : "This can't be undone."}`)) return;
     setDeleting(true);
     try {
       await onDeleteMatch(match.id);

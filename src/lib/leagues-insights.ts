@@ -36,6 +36,7 @@ import {
   type LeagueSeasonRecap,
   type MatchRecord,
 } from "@/types";
+import { splitNotes } from "./match-notes";
 
 /** A qualifying league match tagged with who logged it + resolved store/event. */
 export interface PooledMatch extends MatchRecord {
@@ -100,7 +101,7 @@ export async function getLeagueMatchPool(leagueId: string): Promise<LeagueMatchP
         memberPhotoUrl: member.photoUrl,
         storeSlug: canonical,
         storeName: nameFor(canonical),
-        eventName: m.notes?.split(" | ")[0]?.trim() || "",
+        eventName: splitNotes(m.notes).event,
         eventTypeResolved: getEventType(m),
       });
     }
@@ -450,8 +451,7 @@ export function matchupsFromPool(matches: PooledMatch[]): LeagueMatchupData {
 // ── Fun/top-performer modules ─────────────────────────────────────────────────
 
 const roundNum = (m: PooledMatch) => {
-  const r = m.notes?.split(" | ")[1] || "";
-  const digits = r.match(/\d+/);
+  const digits = splitNotes(m.notes).round.match(/\d+/);
   return digits ? parseInt(digits[0], 10) : 0;
 };
 

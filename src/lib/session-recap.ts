@@ -2,6 +2,7 @@ import type { MatchRecord, HeroMastery } from "@/types";
 import { MatchResult } from "@/types";
 import { byTimePlayed, computeHeroStats, computeOverallStats, computeStreaks } from "./stats";
 import { computeHeroMastery } from "./mastery";
+import { splitNotes } from "./match-notes";
 
 export interface SessionRecap {
   /** Matches imported this session */
@@ -51,7 +52,8 @@ export interface HeroInsight {
   heroName: string;
   sessionMatches: number;
   sessionWins: number;
-  sessionWinRate: number;
+  sessionLosses: number;
+  sessionDraws: number;
   /** null if hero is new */
   previousWinRate: number | null;
   newWinRate: number;
@@ -91,9 +93,8 @@ export function computeSessionRecap(
 
   const heroInsights: HeroInsight[] = [];
   for (const heroName of sessionHeroes) {
-    const sessionHeroMatches = sessionMatches.filter((m) => m.heroPlayed === heroName);
-    const sWins = sessionHeroMatches.filter((m) => m.result === MatchResult.Win).length;
-    const sTotal = sessionHeroMatches.length;
+    const count = (result: MatchResult) => sessionMatches.filter((m) => m.heroPlayed === heroName && m.result === result).length;
+    const [sWins, sLosses, sDraws] = [MatchResult.Win, MatchResult.Loss, MatchResult.Draw].map(count);
 
     const beforeHero = beforeHeroStats.find((h) => h.heroName === heroName);
     const afterHero = afterHeroStats.find((h) => h.heroName === heroName);
@@ -104,9 +105,10 @@ export function computeSessionRecap(
 
     heroInsights.push({
       heroName,
-      sessionMatches: sTotal,
+      sessionMatches: sWins + sLosses + sDraws,
       sessionWins: sWins,
-      sessionWinRate: sTotal > 0 ? (sWins / sTotal) * 100 : 0,
+      sessionLosses: sLosses,
+      sessionDraws: sDraws,
       previousWinRate: beforeHero ? beforeHero.winRate : null,
       newWinRate: afterHero.winRate,
       newTotalMatches: afterHero.totalMatches,
@@ -122,21 +124,20 @@ export function computeSessionRecap(
     return b.sessionMatches - a.sessionMatches;
   });
 
-  // New opponents — opponents in the session never seen before this import.
-  const normalizeName = (n?: string) => (n || "").trim().toLowerCase();
-  const beforeOpponents = new Set(
-    beforeMatches.map((m) => normalizeName(m.opponentName)).filter(Boolean),
-  );
-  const newOpponentsMap = new Map<string, NewOpponent>();
+  // New opponents — opponents in the session never seen before this import, neither
+  // under this name nor (players rename themselves) under this GEM ID.
+  const opponentKeys = (m: MatchRecord) => [(m.opponentName || "").trim().toLowerCase(), m.opponentGemId].filter(Boolean) as string[];
+  const seenOpponents = new Set(beforeMatches.flatMap(opponentKeys));
+  const newOpponents: NewOpponent[] = [];
   for (const m of sessionMatches) {
-    const key = normalizeName(m.opponentName);
-    if (!key || beforeOpponents.has(key) || newOpponentsMap.has(key)) continue;
-    newOpponentsMap.set(key, {
-      name: m.opponentName!.trim(),
-      hero: m.opponentHero && m.opponentHero !== "Unknown" ? m.opponentHero : undefined,
-    });
+    const name = (m.opponentName || "").trim();
+    if (!name || name === "Unknown" || m.result === MatchResult.Bye) continue;
+    const keys = opponentKeys(m);
+    if (!keys.some((key) => seenOpponents.has(key))) {
+      newOpponents.push({ name, hero: m.opponentHero && m.opponentHero !== "Unknown" ? m.opponentHero : undefined });
+    }
+    for (const key of keys) seenOpponents.add(key);
   }
-  const newOpponents = [...newOpponentsMap.values()];
 
   // Session hero-vs-hero matchups (both heroes known).
   const matchupMap = new Map<string, SessionMatchup>();
@@ -161,13 +162,13 @@ export function computeSessionRecap(
 
   // Distinct events imported (eventName|date), drives full-vs-compact recap.
   const eventKey = (m: MatchRecord) => {
-    const eventName = m.notes?.split(" | ")[0]?.trim() || `${m.date}-${m.format}`;
+    const eventName = splitNotes(m.notes).event || `${m.date}-${m.format}`;
     return `${eventName}|${m.date}`;
   };
   const eventCount = new Set(sessionMatches.map(eventKey)).size;
   // Distinct day-2 events imported — a brag-worthy result worth celebrating.
   // Track names (not just a count) so the recap can say which event it was.
-  const eventNameOf = (m: MatchRecord) => m.notes?.split(" | ")[0]?.trim() || `${m.date} ${m.format}`;
+  const eventNameOf = (m: MatchRecord) => splitNotes(m.notes).event || `${m.date} ${m.format}`;
   const day2NameByKey = new Map<string, string>();
   for (const m of sessionMatches) {
     if (!m.day2) continue;

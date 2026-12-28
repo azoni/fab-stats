@@ -16,16 +16,17 @@ import {
   type LeaderboardEntry,
 } from "./fab-types";
 import { guessEventTypeFromNotes, refineEventType } from "../../../../src/lib/event-classification.ts";
+import { splitNotes } from "../../../../src/lib/match-notes.ts";
 
 // ── Helpers ──
 
 function getRoundNumber(match: MatchRecord): number {
   if (match.notes) {
-    const playoffMatch = match.notes.match(/Round\s+P(\d+)/i);
+    const roundInfo = splitNotes(match.notes).round;
+    const playoffMatch = (roundInfo || match.notes).match(/Round\s+P(\d+)/i);
     if (playoffMatch) return 1000 + parseInt(playoffMatch[1], 10);
-    const roundMatch = match.notes.match(/Round\s+(\d+)/i);
+    const roundMatch = (roundInfo || match.notes).match(/Round\s+(\d+)/i);
     if (roundMatch) return parseInt(roundMatch[1], 10);
-    const roundInfo = match.notes.split(" | ")[1]?.trim() || "";
     if (/Quarter|Top\s*8/i.test(roundInfo)) return 1001;
     if (/Semi|Top\s*4/i.test(roundInfo)) return 1002;
     if (/Finals?$/i.test(roundInfo)) return 1003;
@@ -165,24 +166,20 @@ export function computeHeroStats(matches: MatchRecord[]): HeroStats[] {
 // ── Event Classification ──
 
 export function getEventType(match: MatchRecord): string {
-  const eventName = match.notes?.split(" | ")[0] || "";
+  const eventName = splitNotes(match.notes).event;
   if (match.eventType) return refineEventType(match.eventType, eventName);
   if (match.notes) return guessEventTypeFromNotes(match.notes);
   return "Other";
 }
 
 export function getEventName(match: MatchRecord): string {
-  if (match.notes) {
-    const parts = match.notes.split(" | ");
-    if (parts[0]?.trim()) return parts[0].trim();
-  }
-  return `${match.date} - ${match.format}`;
+  return splitNotes(match.notes).event || `${match.date} - ${match.format}`;
 }
 
 // ── Event Stats ──
 
 function hasExplicitEventName(match: MatchRecord): boolean {
-  return !!(match.notes?.split(" | ")[0]?.trim());
+  return splitNotes(match.notes).event !== "";
 }
 
 export function computeEventStats(matches: MatchRecord[]): EventStats[] {
@@ -199,9 +196,9 @@ export function computeEventStats(matches: MatchRecord[]): EventStats[] {
     map.set(key, existing);
   }
 
-  return Array.from(map.entries())
-    .map(([key, group]) => {
-      const [eventName] = key.split("|");
+  return Array.from(map.values())
+    .map((group) => {
+      const eventName = getEventName(group[0]);
       const sorted = [...group].sort((a, b) => getRoundNumber(a) - getRoundNumber(b));
       const first = sorted[0];
       const wins = group.filter((m) => m.result === MatchResult.Win).length;
@@ -346,7 +343,7 @@ export function getEventPlacement(event: EventStats): PlacementType | null {
 
   const playoffMatches: MatchRecord[] = [];
   for (const match of event.matches) {
-    const roundInfo = match.notes?.split(" | ")[1]?.trim() || "";
+    const roundInfo = splitNotes(match.notes).round;
     if (isPlayoffRound(roundInfo)) {
       playoffMatches.push(match);
     }
@@ -365,7 +362,7 @@ export function getEventPlacement(event: EventStats): PlacementType | null {
   const playoffWins = playoffMatches.filter((m) => m.result === MatchResult.Win).length;
   const playoffLosses = playoffMatches.filter((m) => m.result === MatchResult.Loss).length;
 
-  const roundInfos = playoffMatches.map((m) => (m.notes?.split(" | ")[1]?.trim() || "").toLowerCase());
+  const roundInfos = playoffMatches.map((m) => splitNotes(m.notes).round.toLowerCase());
   const playedFinals = roundInfos.some((r) => /finals?$/i.test(r) || /\bfinal\b/i.test(r));
   const playedSemis = roundInfos.some((r) => /semi/i.test(r) || /top\s*4/i.test(r));
 

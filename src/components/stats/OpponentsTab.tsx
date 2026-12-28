@@ -16,6 +16,7 @@ import { RivalryCard, buildRivalryUrl, CARD_THEMES, type CardTheme } from "@/com
 import { CardPreview } from "@/components/share/CardPreview";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
 import type { User } from "firebase/auth";
+import { splitNotes } from "@/lib/match-notes";
 
 const VALID_HERO_NAMES = new Set(knownHeroes.map((h) => h.name));
 const PAGE_SIZE = 25;
@@ -545,7 +546,7 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
   const ratedDraws = ratedMatches.filter((m) => m.result === MatchResult.Draw).length;
 
   const eventCount = computeEventStats(opp.matches).length;
-  const eventNames = [...new Set(opp.matches.map((m) => m.notes?.split(" | ")[0]).filter(Boolean))];
+  const eventNames = [...new Set(opp.matches.map((m) => splitNotes(m.notes).event).filter(Boolean))];
   const formats = [...new Set(opp.matches.map((m) => m.format))];
   const dates = opp.matches.map((m) => localDate(m.date).getTime());
   const firstDate = new Date(Math.min(...dates)).toLocaleDateString();

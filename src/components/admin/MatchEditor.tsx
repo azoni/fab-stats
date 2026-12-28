@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { getProfileByUsername, getMatchesByUserId, batchUpdateMatchesFirestore } from "@/lib/firestore-storage";
 import type { MatchRecord } from "@/types";
+import { splitNotes } from "@/lib/match-notes";
 
 /** Admin-only tool: look up a player and fix a venue for a whole EVENT (all its
  *  rounds at once). Venue is an event-level thing, so we group matches by event.
@@ -53,7 +54,7 @@ export function MatchEditor() {
   const events = useMemo<EventGroup[]>(() => {
     const map = new Map<string, { eventName: string; date: string; matchIds: string[]; venues: Set<string> }>();
     for (const m of matches) {
-      const eventName = (m.notes || "").split(" | ")[0].trim() || "(no event)";
+      const eventName = splitNotes(m.notes).event || "(no event)";
       const date = (m.date || "").slice(0, 10);
       const key = `${date}__${eventName}`;
       let g = map.get(key);

@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTeamOnce } from "@/hooks/useTeam";
 import { useProfileBackgroundCatalog } from "@/hooks/useProfileBackgroundCatalog";
 import { appendCatalogBackgroundThemes } from "@/lib/catalog-share-themes";
+import { splitNotes } from "@/lib/match-notes";
 
 
 interface OnThisDayProps {
@@ -51,7 +52,7 @@ function computeEffectiveRounds(yearMatches: MatchRecord[]): Map<MatchRecord, nu
   // Group by event to find unnumbered matches alongside swiss rounds
   const byEvent = new Map<string, MatchRecord[]>();
   for (const m of yearMatches) {
-    const event = m.notes?.split(" | ")[0]?.trim() || "";
+    const event = splitNotes(m.notes).event;
     if (!byEvent.has(event)) byEvent.set(event, []);
     byEvent.get(event)!.push(m);
   }
@@ -100,7 +101,7 @@ function detectPlacement(effective: Map<MatchRecord, number>, ms: MatchRecord[])
 function getRoundLabel(m: MatchRecord): string {
   const numMatch = m.notes?.match(/Round (\d+)/)?.[1];
   if (numMatch) return `R${numMatch}`;
-  const roundInfo = m.notes?.split(" | ")[1]?.trim() || "";
+  const roundInfo = splitNotes(m.notes).round;
   if (/Quarter|Top\s*8/i.test(roundInfo)) return "QF";
   if (/Semi|Top\s*4/i.test(roundInfo)) return "SF";
   if (/Finals?$/i.test(roundInfo)) return "F";
@@ -171,7 +172,7 @@ export function OnThisDay({ matches }: OnThisDayProps) {
     const byYearEvent = new Map<string, { year: number; event: string; matches: MatchRecord[] }>();
     for (const m of onThisDay) {
       const year = localDate(m.date).getFullYear();
-      const event = m.notes?.split(" | ")[0]?.trim() || "";
+      const event = splitNotes(m.notes).event;
       const key = `${year}::${event}`;
       if (!byYearEvent.has(key)) byYearEvent.set(key, { year, event, matches: [] });
       byYearEvent.get(key)!.matches.push(m);

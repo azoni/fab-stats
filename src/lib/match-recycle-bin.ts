@@ -30,7 +30,8 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import { getMatchesByUserId, matchFingerprint } from "./firestore-storage";
+import { getMatchesByUserId } from "./firestore-storage";
+import { matchFingerprint } from "./match-dedup";
 import { updateLeaderboardEntry } from "./leaderboard";
 import { linkMatchesWithOpponents } from "./match-linking";
 import { computeH2HForUser } from "./h2h";
@@ -114,7 +115,7 @@ export async function softClearAllMatches(
   // 3) Decrement the shared community hero-matchup counters for the cleared
   //    matches (symmetric with per-match/per-event delete). Best-effort — the
   //    docs are tagged communityDecremented:true so a restore re-increments them.
-  const cleared = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as MatchRecord);
+  const cleared = snap.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
   await decrementCommunityHeroMatchups(userId, cleared).catch(() => {});
 
   return { batchId, count: snap.docs.length };
@@ -239,7 +240,7 @@ export async function restoreDeletedMatches(
     }
     toRestore.push({ id: originalId, binRef: d.ref, data: clean });
     if (raw.communityDecremented === true) {
-      communityToReincrement.push({ id: originalId, ...clean } as MatchRecord);
+      communityToReincrement.push({ ...clean, id: originalId } as unknown as MatchRecord);
     }
   }
 

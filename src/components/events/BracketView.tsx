@@ -4,6 +4,7 @@ import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { MatchResult } from "@/types";
 import type { MatchRecord } from "@/types";
+import { splitNotes } from "@/lib/match-notes";
 
 interface BracketNode {
   round: string;
@@ -53,20 +54,11 @@ function getRoundOrder(round: string): number {
   return ROUND_ORDER[round] ?? -1;
 }
 
-/** Extract round info from match notes, trying multiple formats. */
-function extractRoundInfo(notes: string | undefined): string | null {
-  if (!notes) return null;
-  // Format: "Event Name | Round Info" or "Event Name | Round Info | extra"
-  const parts = notes.split(" | ");
-  if (parts.length >= 2 && parts[1].trim()) return parts[1].trim();
-  return null;
-}
-
 export function BracketView({ matches, playerName, hideOpponentNames = false }: BracketViewProps) {
   const nodes = useMemo(() => {
     const playoff: BracketNode[] = [];
     for (const m of matches) {
-      const roundInfo = extractRoundInfo(m.notes);
+      const roundInfo = splitNotes(m.notes).round;
       if (!roundInfo) continue;
       const order = getRoundOrder(roundInfo);
       if (order < 0) continue; // Unknown round type, skip

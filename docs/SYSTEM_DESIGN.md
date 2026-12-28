@@ -240,12 +240,14 @@ flowchart LR
   non-secret; the real enforcement is in rules + the admin SDK boundary.
 - **Storage layers:** Firestore (with offline persistent cache) for users; `localStorage` for guests
   (`storage.ts`), the **admin sandbox** (`sandbox-store.ts`), theme, and various SWR caches.
-- **Dedup fingerprint** (`date | opponentName.lower | normalizeNotes(notes) | result`) is shared by
-  the Firestore import path and the sandbox so testing matches production behavior. `normalizeNotes`
-  canonicalizes playoff labels (`Top 8`/`Playoff` → `P1`, `Finals` → `P3`).
+- **One duplicate check** (`match-dedup.ts`) is shared by the Firestore import path, guests, the sandbox
+  and the server sync. Same GEM event number, round and opponent (name or GEM ID) = same match, whatever
+  the result says now; without a number it takes date, event, round, opponent and result. Rounds and event
+  names are compared in one spelling (`match-notes.ts`, `event-name.ts`). A stored match is never
+  changed by an import, only completed where a field was empty.
 
 ### 6.3 Import Pipeline
-Five methods converge on `importMatchesFirestore()` (fingerprint dedup → 500-doc batches):
+Five methods converge on `importMatchesFirestore()` (duplicate check → 500-doc batches):
 1. **Browser extension** — DOM-scrapes GEM, auto-detects heroes, LZ-compresses, opens `/import#ext=`.
 2. **Quick-Sync bookmarklet** — mobile one-tap, `#quickext=`, silent dedup, recap of only-new.
 3. **Copy-paste** — 20+ regex heuristics (`gem-paste-import.ts`); fragile but works anywhere.

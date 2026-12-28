@@ -94,7 +94,10 @@ export function useMatches() {
       try {
         setError(null);
         const saved = await addMatchFirestore(user.uid, match);
-        const updated = [saved, ...(cachedMatches || [])];
+        // Logged while the list was still loading: wait for it, or this one match would pass for the whole list
+        await fetchPromise?.catch(() => {});
+        if (cachedForUid !== user.uid || !cachedMatches) return;
+        const updated = [saved, ...cachedMatches.filter((m) => m.id !== saved.id)];
         updateCache(user.uid, updated);
         setMatches(updated);
       } catch (e) {

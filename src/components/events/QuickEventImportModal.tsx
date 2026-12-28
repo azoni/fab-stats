@@ -20,6 +20,7 @@ import { localDate, HERO_REQUIRED_CUTOFF } from "@/lib/constants";
 import type { PasteImportEvent } from "@/lib/gem-paste-import";
 import { COSMETICS_ENABLED } from "@/lib/cosmetics/flags";
 import { reconcileWallet } from "@/lib/cosmetics/wallet-client";
+import { splitNotes } from "@/lib/match-notes";
 
 const VALID_HERO_NAMES = allHeroes.map((h) => h.name).sort();
 
@@ -59,8 +60,10 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
   const [skippedCount, setSkippedCount] = useState(0);
   const [imageProcessing, setImageProcessing] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [completedCount, setCompletedCount] = useState(0);
   const [showHeroWarning, setShowHeroWarning] = useState(false);
   const [confirmSkipHero, setConfirmSkipHero] = useState(false);
+  // Also true for "I don't remember"
   const [heroTouched, setHeroTouched] = useState(false);
   const [heroRequiredHard, setHeroRequiredHard] = useState(false);
   const [opponentHeroOverrides, setOpponentHeroOverrides] = useState<Record<number, string>>({});
@@ -76,6 +79,7 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
     setError("");
     setImportedCount(0);
     setSkippedCount(0);
+    setCompletedCount(0);
     setImageProcessing(false);
     setDragActive(false);
     setShowHeroWarning(false);
@@ -166,18 +170,10 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
   }
 
   function handleImportClick() {
-    if (heroPlayed === "Unknown") {
-      // Check if event is post-cutoff and user hasn't explicitly chosen a hero
+    if (heroPlayed === "Unknown" && !heroTouched) {
       const eventDate = parsedEvent?.matches[0]?.date || "";
-      const isPostCutoff = eventDate >= HERO_REQUIRED_CUTOFF;
-
-      if (isPostCutoff && !heroTouched) {
-        setShowHeroWarning(true);
-        setHeroRequiredHard(true);
-      } else {
-        setShowHeroWarning(true);
-        setHeroRequiredHard(false);
-      }
+      setShowHeroWarning(true);
+      setHeroRequiredHard(eventDate >= HERO_REQUIRED_CUTOFF);
     } else {
       handleImport();
     }
@@ -213,36 +209,41 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
     }));
 
     let count: number;
-    let createdMatches: MatchRecord[] = [];
-    if (user) {
-      const res = await importMatchesFirestore(user.uid, matches);
-      count = res.imported;
-      createdMatches = res.created;
-    } else {
-      count = importMatchesLocal(matches);
+    let completed: number;
+    let toCount: MatchRecord[] = [];
+    try {
+      if (user) {
+        ({ imported: count, completed, toCount } = await importMatchesFirestore(user.uid, matches));
+      } else {
+        ({ imported: count, completed } = importMatchesLocal(matches));
+      }
+    } catch (e) {
+      console.error("Import failed:", e);
+      setError("The import didn't go through. Please check your connection and try again.");
+      setPhase("review");
+      return;
     }
 
     setImportedCount(count);
     setSkippedCount(matches.length - count);
+    setCompletedCount(completed);
     setPhase("complete");
 
     // Track import method
     if (count > 0) trackImportMethod("paste", count);
 
     // Post to feed + update leaderboard (non-blocking)
-    if (user && profile && count > 0) {
+    if (user && profile && (count > 0 || completed > 0)) {
       const hero = heroPlayed !== "Unknown" ? heroPlayed : undefined;
       const topHeroes = hero ? [hero] : [];
-      createImportFeedEvent(profile, count, topHeroes, "paste").catch(() => {});
+      if (count > 0) createImportFeedEvent(profile, count, topHeroes, "paste").catch(() => {});
       // Mint any coins owed for the new matches (idempotent server grant).
       if (COSMETICS_ENABLED) reconcileWallet().catch(() => {});
       getMatchesByUserId(user.uid)
         .then((allMatches) => {
           updateLeaderboardEntry(profile, allMatches);
           computeH2HForUser(user.uid, allMatches);
-          // Increment-based counters: pass only the matches this import
-          // created, never the full history (it re-counts every prior match).
-          updateCommunityHeroMatchups(user.uid, createdMatches);
+          updateCommunityHeroMatchups(user.uid, toCount).catch(() => {});
 
           // Achievement + placement feed events (non-blocking)
           const importedMatches = parsedEvent?.matches || [];
@@ -276,7 +277,7 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
   const wins = parsedEvent?.matches.filter((m) => m.result === MatchResult.Win).length ?? 0;
   const losses = parsedEvent?.matches.filter((m) => m.result === MatchResult.Loss).length ?? 0;
   const draws = parsedEvent?.matches.filter((m) => m.result === MatchResult.Draw).length ?? 0;
-  const hasPlayoff = parsedEvent?.matches.some((m) => /Round P/i.test(m.notes?.split(" | ")[1] ?? "")) ?? false;
+  const hasPlayoff = parsedEvent?.matches.some((m) => /Round P/i.test(splitNotes(m.notes).round)) ?? false;
   // Show the decklist field whenever this event will produce a placement feed card
   // (broader than hasPlayoff — also catches an undefeated Skirmish champion).
   const willPlace = parsedEvent ? hasPlayoffFinish(parsedEvent.matches as MatchRecord[]) : false;
@@ -421,11 +422,12 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
               <div className="mb-4">
                 <label className="block text-sm text-fab-muted mb-1">Hero you played</label>
                 <select
-                  value={heroPlayed}
-                  onChange={(e) => { setHeroPlayed(e.target.value); setHeroTouched(true); }}
+                  value={heroPlayed === "Unknown" && !heroTouched ? "" : heroPlayed}
+                  onChange={(e) => { setHeroPlayed(e.target.value || "Unknown"); setHeroTouched(!!e.target.value); setShowHeroWarning(false); }}
                   className="w-full bg-fab-surface border border-fab-border text-fab-text text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-fab-gold"
                 >
-                  <option value="Unknown">Select hero...</option>
+                  <option value="">Select hero...</option>
+                  <option value="Unknown">I don&apos;t remember</option>
                   {VALID_HERO_NAMES.map((h) => (
                     <option key={h} value={h}>{h}</option>
                   ))}
@@ -486,7 +488,7 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
                   </thead>
                   <tbody>
                     {parsedEvent.matches.map((match, i) => {
-                      const roundInfo = match.notes?.split(" | ")[1] ?? "";
+                      const roundInfo = splitNotes(match.notes).round;
                       const isPlayoffRound = /^Round P/i.test(roundInfo);
                       const roundNum = roundInfo.replace(/^Round P?/i, "") || `${i + 1}`;
                       const isBye = match.result === MatchResult.Bye;
@@ -529,6 +531,7 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
                 </table>
               </div>
 
+              {error && <p className="text-fab-loss text-sm mb-3">{error}</p>}
               <div className="flex justify-end gap-2">
                 <button
                   onClick={() => {
@@ -560,7 +563,7 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
               </div>
               <p className="text-sm text-fab-muted mb-3">
                 {heroRequiredHard
-                  ? "Events from Feb 24, 2026 onward require a hero selection. Pick your hero above — select \"Unknown\" if you don't remember."
+                  ? "Events from Feb 24, 2026 onward need a hero. Pick yours above, or \"I don't remember\"."
                   : "Without a hero, your stats will be incomplete and placements will show without a hero on the feed. Select a hero above. Setting opponent heroes helps build community matchup data — fill them in now or edit later from the Events tab."}
               </p>
               <div className="flex flex-col gap-2">
@@ -611,6 +614,11 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
               {skippedCount > 0 && (
                 <p className="text-sm text-fab-dim">
                   {skippedCount} duplicate{skippedCount !== 1 ? "s" : ""} skipped
+                </p>
+              )}
+              {completedCount > 0 && (
+                <p className="text-sm text-fab-dim">
+                  Filled in missing details on {completedCount} match{completedCount !== 1 ? "es" : ""} you already had
                 </p>
               )}
               <button

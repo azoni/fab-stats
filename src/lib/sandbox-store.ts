@@ -10,13 +10,10 @@
  * localStorage key, so it can be imported into, edited, seeded and wiped
  * freely with zero risk to real data.
  *
- * The dedup fingerprint intentionally matches `importMatchesFirestore`
- * (src/lib/firestore-storage.ts) — the path a real, logged-in import takes —
- * including playoff-round note normalization, so duplicate-skipping behaves
- * exactly like importing into a real account.
+ * Duplicates are found by the same code as in a real account (src/lib/match-dedup.ts).
  */
 import type { AppData, MatchRecord } from "@/types";
-import { normalizeNotes } from "@/lib/firestore-storage";
+import { importIntoList } from "@/lib/match-dedup";
 
 const SANDBOX_KEY = "fab-stats-sandbox-data";
 const SANDBOX_VERSION = 1;
@@ -69,13 +66,6 @@ function write(matches: MatchRecord[]): void {
   localStorage.setItem(SANDBOX_KEY, JSON.stringify({ version: SANDBOX_VERSION, matches }));
 }
 
-/** Same dedup key as importMatchesFirestore (notes normalized) so the sandbox
- *  skips duplicates exactly like a real account import. */
-function fingerprint(m: { date: string; opponentName?: string; notes?: string; result: string }): string {
-  const notes = m.notes ? normalizeNotes(m.notes) : "";
-  return `${m.date}|${(m.opponentName || "").toLowerCase()}|${notes}|${m.result}`;
-}
-
 /** Mirror Firestore's deleteField(): an `undefined` value removes the key entirely. */
 function applyUpdates(match: MatchRecord, updates: Partial<MatchDraft>): MatchRecord {
   const next: Record<string, unknown> = { ...match };
@@ -98,18 +88,11 @@ export function setSandboxMatches(matches: MatchRecord[]): void {
   write(matches);
 }
 
-/** Import with the same fingerprint dedup as a real import. Returns # newly added. */
-export function importSandboxMatches(matches: MatchDraft[]): number {
-  const current = read();
-  const existing = new Set(current.map((m) => fingerprint(m)));
-  const fresh = matches.filter((m) => !existing.has(fingerprint(m)));
-  if (fresh.length === 0) return 0;
-  const now = new Date().toISOString();
-  for (const m of fresh) {
-    current.push({ ...(m as MatchRecord), id: crypto.randomUUID(), createdAt: now });
-  }
-  write(current);
-  return fresh.length;
+/** Import like into a real account: skips duplicates, completes stored matches. */
+export function importSandboxMatches(incoming: MatchDraft[]): { imported: number; completed: number } {
+  const { matches, ...outcome } = importIntoList(read(), incoming);
+  write(matches);
+  return outcome;
 }
 
 /** Add matches WITHOUT dedup — used by "seed sample" / "copy my real events". Returns # added. */

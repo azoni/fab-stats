@@ -1,14 +1,10 @@
 /**
- * Event-name normalization shared by the import parsers AND the dedup fingerprint.
+ * Event names, the same however a match was imported.
  *
- * GEM event names sometimes arrive abbreviated ("PQ", "RtN"). The extension/paste
- * parsers expand these at parse time, but the CSV parser stores them raw — so the
- * SAME event imported by different methods would carry different names. Because the
- * dedup fingerprint keys on the (normalized) event name, `normalizeNotes` runs
- * `expandEventName` too, so raw "PQ Downtown" and expanded "ProQuest Downtown"
- * collapse to one fingerprint and dedup correctly. Kept dependency-free so
- * firestore-storage.ts (imported almost everywhere) can use it without pulling in
- * the heavier parser modules.
+ * GEM event names sometimes arrive abbreviated ("PQ", "RtN"). The extension and paste
+ * parsers expand these, the CSV parser stores them raw, so the SAME event can carry
+ * different names. Whatever compares two records of one match goes through
+ * `eventNameKey`. Dependency-free, because it's imported almost everywhere.
  */
 const EVENT_ABBREVIATIONS: Record<string, string> = {
   "rtn": "Road to Nationals",
@@ -27,4 +23,9 @@ export function expandEventName(name: string): string {
     result = result.replace(new RegExp("\\b" + abbr + "\\b", "gi"), expanded);
   }
   return result;
+}
+
+/** For comparing: abbreviations expanded, no differences in capitals or spaces. */
+export function eventNameKey(name: string): string {
+  return expandEventName(name).toLowerCase().replace(/\s+/g, " ").trim();
 }

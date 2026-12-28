@@ -93,14 +93,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           const localMatches = getAllMatches();
           if (localMatches.length > 0) {
-            const { created } = await importMatchesFirestore(u.uid, localMatches);
+            const { toCount } = await importMatchesFirestore(u.uid, localMatches);
             // Count the migrated matches into the community matchup aggregates —
             // guest-mode matches were never incremented, but every delete path
             // decrements, so skipping this would let later deletes subtract
             // tallies that were never added.
-            if (created.length > 0) {
+            if (toCount.length > 0) {
               const { updateCommunityHeroMatchups } = await import("@/lib/hero-matchups");
-              updateCommunityHeroMatchups(u.uid, created).catch(() => {});
+              updateCommunityHeroMatchups(u.uid, toCount).catch(() => {});
             }
           }
           clearAllData();

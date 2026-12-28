@@ -16,6 +16,7 @@ import { localDateStr, getWeekStart, getMonthStart, getWindowEnd } from "./rolli
 import { readCompactLeaderboard } from "./leaderboard-compact";
 import type { LeaderboardEntry, MatchRecord, UserProfile } from "@/types";
 import { MatchResult } from "@/types";
+import { splitNotes } from "./match-notes";
 
 function isValidHeroName(name: string): boolean {
   if (!name || name.length < 2) return false;
@@ -99,7 +100,7 @@ export async function updateLeaderboardEntry(
       if (m.result === MatchResult.Win) cur.wins++;
       if (m.date) cur.dates.add(m.date);
       // Track unique events by event name + date (from match notes: "EventName | Round")
-      const eventName = m.notes?.split(" | ")[0]?.trim();
+      const eventName = splitNotes(m.notes).event;
       if (eventName && m.date) cur.eventKeys.add(`${eventName}|${m.date}`);
       heroDetailedData.set(key, cur);
     }

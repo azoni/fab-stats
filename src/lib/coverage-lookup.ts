@@ -1,4 +1,5 @@
 import type { CoverageMatch } from "./sitemap-scraper";
+import { splitNotes } from "./match-notes";
 
 // ── Name Normalization ──
 
@@ -11,13 +12,8 @@ function normalizeName(name: string): string {
     .replace(/[""]/g, '"');
 }
 
-function extractEventName(notes: string): string {
-  return (notes.split(" | ")[0] || "").trim();
-}
-
-function extractRoundNumber(notes: string): number {
-  const roundPart = (notes.split(" | ")[1] || "").trim();
-  const num = roundPart.match(/\d+/);
+function extractRoundNumber(round: string): number {
+  const num = round.match(/\d+/);
   return num ? parseInt(num[0]) : 0;
 }
 
@@ -77,8 +73,8 @@ export function findOpponentHero(
   if (!opponentName) return null;
 
   const normalizedOpp = normalizeName(opponentName);
-  const eventName = extractEventName(matchNotes);
-  const roundNum = extractRoundNumber(matchNotes);
+  const { event: eventName, round } = splitNotes(matchNotes);
+  const roundNum = extractRoundNumber(round);
 
   // Try exact key: name + date
   const key = `${normalizedOpp}|${matchDate}`;

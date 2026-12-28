@@ -1,6 +1,7 @@
 "use client";
 import { useState, useMemo, useEffect, Fragment } from "react";
 import Link from "next/link";
+import { useAuth } from "@/contexts/AuthContext";
 import { ChevronDownIcon, ChevronUpIcon } from "@/components/icons/NavIcons";
 import { HeroSelect } from "@/components/heroes/HeroSelect";
 import { getHeroByName } from "@/lib/heroes";
@@ -15,6 +16,7 @@ import { getRoundNumber, computeDay2Boundary, suggestedManualDay2Round, isDay2Ma
 import { slugifyStoreName } from "@/lib/store-directory";
 import { normalizeDecklistUrl, decklistLabel } from "@/lib/decklist";
 import { toast } from "sonner";
+import { splitNotes } from "@/lib/match-notes";
 
 interface EventCardProps {
   event: EventStats;
@@ -104,6 +106,7 @@ interface HeroSegment {
 }
 
 export function EventCard({ event, playerName, obfuscateOpponents = false, visibleOpponents, editable = false, onBatchUpdateHero, onBatchUpdateFormat, onBatchUpdateEventType, onBatchUpdateDay2, onSetDecklist, onDeleteEvent, onUpdateMatch, onDeleteMatch, missingGemId }: EventCardProps) {
+  const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [editingEventType, setEditingEventType] = useState(false);
@@ -173,7 +176,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
   let bestPlayoff: string | null = null;
   let bestRank = 0;
   for (const match of event.matches) {
-    const roundInfo = match.notes?.split(" | ")[1];
+    const roundInfo = splitNotes(match.notes).round;
     if (!roundInfo) continue;
     const rank = playoffRank[roundInfo] ?? (/^Round P/i.test(roundInfo) ? 2 : 0);
     if (rank > bestRank) {
@@ -547,8 +550,8 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
             </thead>
             <tbody>
               {event.matches.map((match, i) => {
-                const roundInfo = match.notes?.split(" | ")[1];
-                const roundMatch = roundInfo?.match(/Round\s+P?(\d+)/i);
+                const roundInfo = splitNotes(match.notes).round;
+                const roundMatch = roundInfo.match(/Round\s+P?(\d+)/i);
                 const round = roundMatch ? roundMatch[1] : `${i + 1}`;
                 const isPlayoff = roundInfo && (/^(Top 8|Top 4|Finals|Playoff|Skirmish)$/.test(roundInfo) || /^Round P/i.test(roundInfo));
                 const matchHero = match.heroPlayed && match.heroPlayed !== "Unknown" ? match.heroPlayed : null;
@@ -591,7 +594,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                           roundInfo === "Top 8" ? "bg-orange-500/15 text-orange-400" :
                           roundInfo === "Skirmish" ? "bg-blue-500/15 text-blue-400" :
                           "bg-orange-500/15 text-orange-400"
-                        }`}>{/^Round P/i.test(roundInfo!) ? `P${round}` : roundInfo}</span>
+                        }`}>{/^Round P/i.test(roundInfo) ? `P${round}` : roundInfo}</span>
                       ) : (
                         <span className="text-fab-dim">{round}</span>
                       )}
@@ -619,7 +622,9 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                                     setSavingOppHeroId(match.id);
                                     try {
                                       await onUpdateMatch(match.id, { opponentHero: hero || undefined });
-                                    } catch { /* ignore */ }
+                                    } catch {
+                                      toast.error("Failed to save the hero.");
+                                    }
                                     setSavingOppHeroId(null);
                                   }}
                                   label="Opponent hero"
@@ -673,7 +678,9 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                               setSavingOppHeroId(match.id);
                               try {
                                 await onUpdateMatch(match.id, { opponentHero: hero || undefined });
-                              } catch { /* ignore */ }
+                              } catch {
+                                toast.error("Failed to save the hero.");
+                              }
                               setSavingOppHeroId(null);
                             }}
                             label="Opponent hero"
@@ -731,7 +738,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                             onClick={async (e) => {
                               e.stopPropagation();
                               const desc = match.opponentName ? `your ${match.result} vs ${match.opponentName}` : `this ${match.result}`;
-                              if (!confirm(`Delete ${desc}? This can't be undone.`)) return;
+                              if (!confirm(`Delete ${desc}? ${user ? "You can restore it in Settings for 30 days." : "This can't be undone."}`)) return;
                               try {
                                 await onDeleteMatch(match.id);
                               } catch {

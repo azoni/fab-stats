@@ -2,6 +2,7 @@ import type { MatchRecord } from "@/types";
 import { MatchResult, GameFormat } from "@/types";
 import { findHeroByText, resolveHeroName } from "@/lib/heroes";
 import { expandEventName } from "@/lib/event-name";
+import { roundFromEntry } from "@/lib/match-notes";
 import { localDateStr } from "@/lib/rolling-windows";
 
 export interface PasteImportEvent {
@@ -60,6 +61,7 @@ export function guessFormat(text: string): GameFormat {
   if (lower.includes("ultimate pit fight") || lower.includes("upf")) return GameFormat.UltimatePitFight;
   if (lower.includes("living legend")) return GameFormat.LivingLegend;
   if (lower.includes("golden age")) return GameFormat.GoldenAge;
+  if (/\bcc\b/.test(lower)) return GameFormat.ClassicConstructed;
   return GameFormat.Other;
 }
 
@@ -574,11 +576,6 @@ export function parseExtensionJson(json: string): PasteImportResult {
     const result = parseResult(entry.result || "");
     if (!result) continue;
 
-    // Build round info: use roundLabel for playoffs, otherwise "Round N"
-    const roundInfo = entry.roundLabel
-      ? entry.roundLabel
-      : `Round ${entry.round || 0}`;
-
     group.matches.push({
       date: entry.date || group.info.date,
       heroPlayed: importedHero(entry),
@@ -587,7 +584,7 @@ export function parseExtensionJson(json: string): PasteImportResult {
       opponentGemId: entry.opponentGemId || undefined,
       result,
       format,
-      notes: `${eventName} | ${roundInfo}`,
+      notes: `${eventName} | ${roundFromEntry(entry)}`,
       venue: cleanedVenue || undefined,
       eventType: entry.eventType || undefined,
       rated: entry.rated,

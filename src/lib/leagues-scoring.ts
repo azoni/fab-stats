@@ -6,6 +6,7 @@ import { getStoreAliases, buildAliasIndex, expandSlugSet, resolveCanonicalSlug, 
 import { getPlayerMatches } from "./player-matches";
 import { getEventType } from "./stats";
 import { MatchResult, type League, type LeagueScoringRules, type LeagueStandingEntry, type LeagueEventBreakdown, type LeagueSession, type LeagueSeasonRecap, type MatchRecord } from "@/types";
+import { splitNotes } from "./match-notes";
 
 /** Build the set of allowed "slug|date" keys from a league's scheduled sessions,
  *  alias-expanding each session's store the same way `storeSlugSet` is expanded. */
@@ -94,11 +95,11 @@ export function eventScore(earned: number, rules: LeagueScoringRules): number {
   return floored + (rules.pointsPerEvent || 0);
 }
 
-/** Event name for grouping — the first "notes" segment, mirroring how the live
+/** Event name for grouping — the event part of the notes, mirroring how the live
  *  pool derives it (leagues-insights.ts). Blank when there are no notes; we do NOT
  *  fall back to "date - format" so both scoring paths partition events identically. */
 export function leagueEventName(m: { notes?: string }): string {
-  return (m.notes || "").split(" | ")[0]?.trim() || "";
+  return splitNotes(m.notes).event;
 }
 
 /** Grouping key for "one event a member attended" — date + event name + CANONICAL

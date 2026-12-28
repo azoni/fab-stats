@@ -524,6 +524,9 @@ function ShowcaseCardRenderer({ card, matches, heroStats, masteries, eventStats,
   const hidesName = (name: string | undefined) => !!visibleOpponents && !(name && visibleOpponents.has(name));
   // Only the owner can do something about a card that points nowhere; visitors don't see it
   const missing = (label: string) => (visibleOpponents ? null : <MissingCard label={label} />);
+  // Older cards hold only the part of the event's name before the first " | "
+  const isPinnedEvent = (e: { eventName: string; eventDate: string }) =>
+    e.eventDate === card.eventDate && (e.eventName === card.eventName || e.eventName.startsWith(`${card.eventName} | `));
   switch (card.type) {
     case "featuredMatch": {
       const match = matches.find((m) => m.id === card.matchId);
@@ -537,7 +540,7 @@ function ShowcaseCardRenderer({ card, matches, heroStats, masteries, eventStats,
       return <HeroSpotlightCard heroStats={hs} mastery={mastery} />;
     }
     case "bestFinish": {
-      const finish = playoffFinishes.find((f) => f.eventDate === card.eventDate && f.eventName === card.eventName);
+      const finish = playoffFinishes.find(isPinnedEvent);
       if (!finish) return missing("Finish not found");
       return <BestFinishShowcase finish={finish} />;
     }
@@ -548,9 +551,9 @@ function ShowcaseCardRenderer({ card, matches, heroStats, masteries, eventStats,
       return <RivalryShowcase opponent={opp} hideOpponentName={hidesName(opp.opponentName)} />;
     }
     case "eventRecap": {
-      const ev = eventStats.find((e) => e.eventDate === card.eventDate && e.eventName === card.eventName);
+      const ev = eventStats.find(isPinnedEvent);
       if (!ev) return missing("Event not found");
-      const placement = playoffFinishes.find((f) => f.eventDate === card.eventDate && f.eventName === card.eventName);
+      const placement = playoffFinishes.find(isPinnedEvent);
       return <EventRecapCard event={ev} placementType={placement?.type} />;
     }
     case "achievements": {

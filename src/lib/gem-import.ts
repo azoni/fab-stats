@@ -1,5 +1,6 @@
 import type { MatchRecord } from "@/types";
-import { MatchResult, GameFormat } from "@/types";
+import { MatchResult } from "@/types";
+import { guessFormat } from "./gem-paste-import";
 
 export interface GemMetadata {
   playerName: string;
@@ -48,19 +49,6 @@ function parseResult(raw: string): MatchResult | null {
   if (lower === "draw") return MatchResult.Draw;
   if (lower === "bye") return MatchResult.Bye;
   return null;
-}
-
-function guessFormat(eventName: string): GameFormat {
-  const lower = eventName.toLowerCase();
-  if (lower.includes("blitz")) return GameFormat.Blitz;
-  if (lower.includes("classic constructed") || lower.includes(" cc")) return GameFormat.ClassicConstructed;
-  if (lower.includes("silver age")) return GameFormat.SilverAge;
-  if (lower.includes("draft")) return GameFormat.Draft;
-  if (lower.includes("sealed")) return GameFormat.Sealed;
-  if (lower.includes("clash")) return GameFormat.Clash;
-  if (lower.includes("ultimate pit fight") || lower.includes("upf")) return GameFormat.UltimatePitFight;
-  if (lower.includes("living legend")) return GameFormat.LivingLegend;
-  return GameFormat.Other;
 }
 
 function stripQuotes(s: string): string {

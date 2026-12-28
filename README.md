@@ -60,7 +60,7 @@ git log 06e7cac --no-merges --author=Codex --oneline | wc -l
 ## Design decisions
 
 - **New cards don't change old puzzles.** Some daily games work out each answer from the date and the card list, so adding cards would change past puzzles. Those games use [a saved copy of the card list](src/lib/games/frozen-pool.ts), picked by the puzzle's date. [A script](scripts/verify-frozen-pool.ts), run before new cards go live, rebuilds the past puzzles to confirm nothing moved.
-- **Importing again skips matches it recognizes.** Each match gets a fingerprint that includes its event's name and date. Those can change between imports, so matches from the extension also get [a second key](https://github.com/azoni/fab-stats/blob/7ad437d/src/lib/firestore-storage.ts#L61-L74) that uses GEM's event ID instead.
+- **Importing again skips matches it recognizes.** They are compared by event, round and opponent. An event's name and date can change between imports, so [the check](src/lib/match-dedup.ts) goes by GEM's event number when both copies have it. A match that is already stored keeps everything it has and only gets what it was missing, like the store or a hero.
 - **The home page no longer reads every player's full record.** A signed-out visit used to read every public player record, about 2,300 of them, and take 15 to 20 seconds. Now a scheduled job prepares a short summary in advance. In three first-time test visits on December 11, 2026, the most-played heroes appeared within 2 seconds.
 
 ## Run it locally

@@ -19,6 +19,7 @@ import {
   refineEventType,
 } from "@/lib/event-classification";
 import { groupByOpponent, normalizeOpponentName } from "@/lib/opponent-groups";
+import { splitNotes } from "@/lib/match-notes";
 
 export { normalizeOpponentName, MAJOR_EVENT_TYPES, guessEventTypeFromNotes, refineEventType };
 
@@ -302,7 +303,7 @@ export function getEventType(match: MatchRecord): string {
 }
 
 function computeEventType(eventType: string | undefined, notes: string | undefined): string {
-  const eventName = notes?.split(" | ")[0] || "";
+  const eventName = splitNotes(notes).event;
   if (eventType) return refineEventType(eventType, eventName);
   if (notes) return guessEventTypeFromNotes(notes);
   return "Other";
@@ -313,7 +314,7 @@ function computeEventType(eventType: string | undefined, notes: string | undefin
 export function getAttendedEventType(match: MatchRecord): string {
   const type = getEventType(match);
   if (type !== "On Demand" || match.eventTypeOverride) return type;
-  return classifyCompetitiveEvent((match.notes?.split(" | ")[0] ?? "").toLowerCase()) ?? type;
+  return classifyCompetitiveEvent(splitNotes(match.notes).event.toLowerCase()) ?? type;
 }
 
 /** GEM took its "Rated" mark off every event, past ones included, when it retired
@@ -577,7 +578,7 @@ export function computePlayoffFinishes(
     const playoffMatches: MatchRecord[] = [];
 
     for (const match of event.matches) {
-      const roundInfo = match.notes?.split(" | ")[1]?.trim() || "";
+      const roundInfo = splitNotes(match.notes).round;
       if (isPlayoffRound(roundInfo)) {
         playoffMatches.push(match);
       }
@@ -605,7 +606,7 @@ export function computePlayoffFinishes(
     const { wins: playoffWins, losses: playoffLosses } = countResults(playoffMatches);
 
     // Detect which rounds were played from explicit round names
-    const roundInfos = playoffMatches.map((m) => (m.notes?.split(" | ")[1]?.trim() || "").toLowerCase());
+    const roundInfos = playoffMatches.map((m) => splitNotes(m.notes).round.toLowerCase());
     const playedFinals = roundInfos.some((r) => /finals?$/i.test(r) || /\bfinal\b/i.test(r));
     const playedSemis = roundInfos.some((r) => /semi/i.test(r) || /top\s*4/i.test(r));
 
@@ -701,7 +702,7 @@ export function computeMinorEventFinishes(eventStats: EventStats[]): MinorEventF
     // Skirmish, RTN, PQ: use playoff detection
     const playoffMatches: MatchRecord[] = [];
     for (const match of event.matches) {
-      const roundInfo = match.notes?.split(" | ")[1]?.trim() || "";
+      const roundInfo = splitNotes(match.notes).round;
       if (isPlayoffRound(roundInfo)) {
         playoffMatches.push(match);
       }
@@ -716,7 +717,7 @@ export function computeMinorEventFinishes(eventStats: EventStats[]): MinorEventF
     }
 
     const { wins: playoffWins, losses: playoffLosses } = countResults(playoffMatches);
-    const roundInfos = playoffMatches.map((m) => (m.notes?.split(" | ")[1]?.trim() || "").toLowerCase());
+    const roundInfos = playoffMatches.map((m) => splitNotes(m.notes).round.toLowerCase());
     const playedFinals = roundInfos.some((r) => /finals?$/i.test(r) || /\bfinal\b/i.test(r));
     const playedSemis = roundInfos.some((r) => /semi/i.test(r) || /top\s*4/i.test(r));
     const lastPlayoffResult = playoffMatches[playoffMatches.length - 1]?.result;
@@ -744,11 +745,7 @@ export function computeMinorEventFinishes(eventStats: EventStats[]): MinorEventF
 }
 
 export function getEventName(match: MatchRecord): string {
-  if (match.notes) {
-    const parts = match.notes.split(" | ");
-    if (parts[0]?.trim()) return parts[0].trim();
-  }
-  return `${match.date} - ${match.format}`;
+  return splitNotes(match.notes).event || `${match.date} - ${match.format}`;
 }
 
 export function getRoundNumber(match: MatchRecord): number {
@@ -761,16 +758,18 @@ export function getRoundNumber(match: MatchRecord): number {
 }
 
 function computeRoundNumber(notes: string): number {
+  // Only the round part when there is one: an event can be called "Round 9 Games"
+  const round = splitNotes(notes).round || notes;
   // Handle "Round P{N}" for playoff rounds — sort after swiss rounds
-  const playoffMatch = notes.match(/Round\s+P(\d+)/i);
+  const playoffMatch = round.match(/Round\s+P(\d+)/i);
   if (playoffMatch) return 1000 + parseInt(playoffMatch[1], 10);
-  const roundMatch = notes.match(/Round\s+(\d+)/i);
+  const roundMatch = round.match(/Round\s+(\d+)/i);
   if (roundMatch) return parseInt(roundMatch[1], 10);
-  // Descriptive playoff labels sort after swiss — check full notes string
-  if (/Playoff|Skirmish/i.test(notes)) return 1000;
-  if (/Quarter|Top\s*8/i.test(notes)) return 1001;
-  if (/Semi|Top\s*4/i.test(notes)) return 1002;
-  if (/Finals?(?:\s|$|\|)/i.test(notes)) return 1003;
+  // Descriptive playoff labels sort after swiss
+  if (/Playoff|Skirmish/i.test(round)) return 1000;
+  if (/Quarter|Top\s*8/i.test(round)) return 1001;
+  if (/Semi|Top\s*4/i.test(round)) return 1002;
+  if (/Finals?(?:\s|$|\|)/i.test(round)) return 1003;
   return 0;
 }
 
@@ -838,7 +837,7 @@ export function suggestedManualDay2Round(eventMatches: MatchRecord[]): number {
 
 /** Check if the match has an explicit event name (from GEM/notes) vs a generated fallback. */
 function hasExplicitEventName(match: MatchRecord): boolean {
-  return !!(match.notes?.split(" | ")[0]?.trim());
+  return splitNotes(match.notes).event !== "";
 }
 
 export function computeEventStats(matches: MatchRecord[]): EventStats[] {
@@ -859,9 +858,9 @@ export function computeEventStats(matches: MatchRecord[]): EventStats[] {
     map.set(key, existing);
   }
 
-  return Array.from(map.entries())
-    .map(([key, group]) => {
-      const [eventName] = key.split("|");
+  return Array.from(map.values())
+    .map((group) => {
+      const eventName = getEventName(group[0]);
       const sorted = [...group].sort((a, b) => getRoundNumber(a) - getRoundNumber(b));
       const first = sorted[0];
       const { wins, losses, draws } = countResults(group);

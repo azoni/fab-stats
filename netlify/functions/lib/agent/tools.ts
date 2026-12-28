@@ -35,7 +35,7 @@ async function getUserMatches(db: Firestore, uid: string): Promise<MatchRecord[]
     .collection(`users/${uid}/matches`)
     .orderBy("createdAt", "desc")
     .get()
-    .then((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }) as MatchRecord));
+    .then((snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord));
   userMatchesCache.set(uid, { ts: Date.now(), promise });
   promise.catch(() => userMatchesCache.delete(uid));
   if (userMatchesCache.size > 200) {

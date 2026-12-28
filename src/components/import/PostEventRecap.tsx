@@ -31,7 +31,10 @@ interface Props {
   onViewOpponents: () => void;
   onDashboard: () => void;
   onImportMore: () => void;
+  importedCount: number;
   skippedCount: number;
+  /** Matches that were saved already and got details they were missing */
+  completedCount: number;
   newAchievements?: Achievement[];
   newPlacements?: PlayoffFinish[];
   playerName?: string;
@@ -39,7 +42,7 @@ interface Props {
   quickMode?: boolean;
 }
 
-export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMore, skippedCount, newAchievements, newPlacements, playerName, matchBadgeTierUp, quickMode }: Props) {
+export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMore, importedCount, skippedCount, completedCount, newAchievements, newPlacements, playerName, matchBadgeTierUp, quickMode }: Props) {
   const { wins, losses, draws, winRate, bestStreak, heroInsights, newOpponents, sessionMatchups, missingOpponentHeroCount, eventCount, day2EventCount, day2EventNames, newOverallWinRate, newTotalMatches, currentStreak } = recap;
   const total = wins + losses + draws;
 
@@ -97,9 +100,13 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
           {hasPlacement ? "What a Finish!" : hasNewAchievements ? "Nice Session!" : quickMode ? "Sync Complete!" : "Import Complete!"}
         </h1>
         <p className="text-fab-muted text-sm">
-          {total} match{total === 1 ? "" : "es"} imported
-          {skippedCount > 0 && <span className="text-fab-dim"> ({skippedCount} duplicate{skippedCount === 1 ? "" : "s"} skipped)</span>}
+          {importedCount > 0
+            ? <>{total} match{total === 1 ? "" : "es"} imported{skippedCount > 0 && <span className="text-fab-dim"> ({skippedCount} duplicate{skippedCount === 1 ? "" : "s"} skipped)</span>}</>
+            : "Nothing new, these matches were all saved already"}
         </p>
+        {completedCount > 0 && (
+          <p className="text-fab-dim text-sm">Filled in missing details on {completedCount} match{completedCount === 1 ? "" : "es"} you already had</p>
+        )}
       </div>
 
       {/* Placement Celebrations */}
@@ -273,7 +280,7 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
                   New hero: {h.heroName}
                 </p>
                 <p className="text-xs text-fab-muted">
-                  {h.sessionWins}W-{h.sessionMatches - h.sessionWins}L in first matches
+                  {h.sessionWins}W-{h.sessionLosses}L{h.sessionDraws > 0 && `-${h.sessionDraws}D`} in first matches
                 </p>
               </div>
             </div>

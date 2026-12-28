@@ -277,9 +277,10 @@ export default function DocsPage() {
                 Best Finish results.
               </p>
               <p>
-                <span className="font-medium text-fab-text">Fingerprint deduplication</span> — Before writing,
-                all existing matches are loaded and fingerprinted (date + opponent + notes + result). Only truly new
-                matches are written, using Firestore batch writes in 500-document chunks.
+                <span className="font-medium text-fab-text">Duplicate check</span> — Before writing,
+                all existing matches are loaded and compared by event, round and opponent, using GEM&apos;s event
+                number when both copies have one. Only new matches are added, in batches of 500. A match you already
+                have keeps everything it has and only gets what was missing, like the store or your hero.
               </p>
               <p>
                 <span className="font-medium text-fab-text">Extension vs paste</span> — The browser extension produces

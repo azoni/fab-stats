@@ -386,7 +386,7 @@ export default function NotificationsPage() {
     // Read the updated match to propagate the change back to the requester
     const matchSnap = await getDoc(doc(db, "users", user.uid, "matches", n.targetMatchId));
     if (matchSnap.exists()) {
-      const match = { id: matchSnap.id, ...matchSnap.data() } as MatchRecord;
+      const match = { ...matchSnap.data(), id: matchSnap.id } as MatchRecord;
       propagateHeroToOpponent(user.uid, match, n.suggestedHero).catch(() => {});
     }
 
