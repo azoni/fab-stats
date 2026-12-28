@@ -16,6 +16,7 @@ test("names of stores stay, however they are spelled", () => {
     "Miramar Games",
     "Battlegrounds",
     "Bring It Back Games",
+    "From the Example Vault Games (closed)",
     "Good Game!",
     "Il Rifugio del Drago Rosso",
     "Haus der Spiele im Zentrum",

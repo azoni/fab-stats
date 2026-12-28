@@ -96,7 +96,9 @@ export function normalizeVenueName(raw: string | null | undefined): string {
   if (name.length <= 2 || !/\p{L}/u.test(name)) return "";
   if (LINK.test(name) || EVENT_DETAIL.some((re) => re.test(name))) return "";
   if (COMPANY.test(name)) return name;
-  if (NOTE.test(name) || isSentence(name)) return "";
+  // "From the Ashes Gaming (closed)": the brackets are a remark on a store
+  const plain = name.replace(/\([^)]*\)/g, " ").trim();
+  if (NOTE.test(name) || isSentence(STORE_WORD.test(plain) ? plain : name)) return "";
   if (!STORE_WORD.test(name)) {
     if (PRICE.test(name)) return "";
     // Two to four words with a GEM ID are a player. A single word is more likely a store.
