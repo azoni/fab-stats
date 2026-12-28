@@ -14,6 +14,7 @@ import {
   limit,
   deleteField,
   type Unsubscribe,
+  type WriteBatch,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { containsProfanity } from "./profanity-filter";
@@ -241,21 +242,29 @@ export async function joinGroup(groupId: string, profile: UserProfile): Promise<
   if (!groupSnap.exists()) throw new Error("Group not found.");
   const group = groupSnap.data() as Group;
   if (group.joinMode !== "open") throw new Error("This group is invite-only.");
+  await addToGroup(groupId, group.name, profile);
+}
 
+/** Puts a player in a group: their entry, the number, their own list of groups.
+ *  Someone who is in it already keeps their role. */
+async function addToGroup(groupId: string, groupName: string, profile: UserProfile, also?: (batch: WriteBatch) => void) {
+  const memberRef = doc(membersCollection(groupId), profile.uid);
+  const member = await getDoc(memberRef);
   const now = new Date().toISOString();
-  const memberData: Record<string, unknown> = {
-    uid: profile.uid,
-    username: profile.username,
-    displayName: profile.displayName,
-    role: "member",
-    joinedAt: now,
-  };
-  if (profile.photoUrl) memberData.photoUrl = profile.photoUrl;
-
   const batch = writeBatch(db);
-  batch.set(doc(membersCollection(groupId), profile.uid), memberData);
-  batch.update(doc(db, "groups", groupId), { memberCount: increment(1), updatedAt: now });
-  batch.set(userGroupsDoc(profile.uid, groupId), { groupId, groupName: group.name, joinedAt: now });
+  if (!member.exists()) {
+    batch.set(memberRef, {
+      uid: profile.uid,
+      username: profile.username,
+      displayName: profile.displayName,
+      role: "member",
+      joinedAt: now,
+      ...(profile.photoUrl && { photoUrl: profile.photoUrl }),
+    });
+    batch.update(doc(db, "groups", groupId), { memberCount: increment(1), updatedAt: now });
+  }
+  batch.set(userGroupsDoc(profile.uid, groupId), { groupId, groupName, joinedAt: member.data()?.joinedAt ?? now });
+  also?.(batch);
   await batch.commit();
 }
 
@@ -427,24 +436,8 @@ export async function acceptGroupInvite(inviteId: string, profile: UserProfile):
   const groupSnap = await getDoc(doc(db, "groups", invite.groupId));
   if (!groupSnap.exists()) throw new Error("Group no longer exists.");
 
-  const now = new Date().toISOString();
-  const memberData: Record<string, unknown> = {
-    uid: profile.uid,
-    username: profile.username,
-    displayName: profile.displayName,
-    role: "member",
-    joinedAt: now,
-  };
-  if (profile.photoUrl) memberData.photoUrl = profile.photoUrl;
-
-  const group = groupSnap.data() as Group;
-
-  const batch = writeBatch(db);
-  batch.update(doc(db, "groupInvites", inviteId), { status: "accepted" });
-  batch.set(doc(membersCollection(invite.groupId), profile.uid), memberData);
-  batch.update(doc(db, "groups", invite.groupId), { memberCount: increment(1), updatedAt: now });
-  batch.set(userGroupsDoc(profile.uid, invite.groupId), { groupId: invite.groupId, groupName: group.name, joinedAt: now });
-  await batch.commit();
+  const { name } = groupSnap.data() as Group;
+  await addToGroup(invite.groupId, name, profile, (batch) => batch.update(inviteSnap.ref, { status: "accepted" }));
 }
 
 export async function declineGroupInvite(inviteId: string): Promise<void> {

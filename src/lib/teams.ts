@@ -121,9 +121,39 @@ async function takeOffTeamUpdates(uid: string, teamId: string): Promise<Record<s
   try {
     const profile = await readProfile(uid);
     return getProfileTeamIds(profile).includes(teamId) ? leaveTeamProfileUpdates(profile, teamId) : null;
-  } catch {
+  } catch (e) {
+    if ((e as { code?: string }).code !== "permission-denied") throw e;
     return { teamIds: arrayRemove(teamId), primaryTeamId: "", teamId: "" };
   }
+}
+
+/** Puts a player on a team: their entry, the number, their profile. The entry decides who
+ *  is on it. A member keeps their role, and only a profile that lost the team is corrected.
+ *  Returns false when there was nothing to do. */
+async function addToTeam(teamId: string, uid: string, also?: (batch: WriteBatch) => void): Promise<boolean> {
+  const memberRef = doc(membersCollection(teamId), uid);
+  const [member, profile] = await Promise.all([getDoc(memberRef), readProfile(uid)]);
+  if (!profile.username) throw new Error("User not found.");
+  const isListed = getProfileTeamIds(profile).includes(teamId);
+  if (member.exists() && isListed && !also) return false;
+
+  const now = new Date().toISOString();
+  const batch = writeBatch(db);
+  if (!member.exists()) {
+    batch.set(memberRef, {
+      uid,
+      username: profile.username,
+      displayName: profile.displayName,
+      role: "member",
+      joinedAt: now,
+      ...(profile.photoUrl && { photoUrl: profile.photoUrl }),
+    });
+    batch.update(doc(db, "teams", teamId), { memberCount: increment(1), updatedAt: now });
+  }
+  if (!isListed) batch.update(doc(db, "users", uid, "profile", "main"), joinTeamProfileUpdates(profile, teamId));
+  also?.(batch);
+  await batch.commit();
+  return true;
 }
 
 /** Commits a change to a member and their profile. The rules refuse the part about the
@@ -350,48 +380,28 @@ export async function disbandTeam(teamId: string, ownerUid: string): Promise<voi
 // ── Members ──
 
 export async function joinTeam(teamId: string, profile: UserProfile): Promise<void> {
-  const stored = await readProfile(profile.uid);
-  if (getProfileTeamIds(stored).includes(teamId)) {
-    throw new Error("You are already on this team.");
-  }
   const teamSnap = await getDoc(doc(db, "teams", teamId));
   if (!teamSnap.exists()) throw new Error("Team not found.");
   const team = teamSnap.data() as Team;
   if (team.joinMode !== "open") throw new Error("This team is invite-only.");
-
-  const now = new Date().toISOString();
-  const memberData: Record<string, unknown> = {
-    uid: profile.uid,
-    username: profile.username,
-    displayName: profile.displayName,
-    role: "member",
-    joinedAt: now,
-  };
-  if (profile.photoUrl) memberData.photoUrl = profile.photoUrl;
-
-  const batch = writeBatch(db);
-  batch.set(doc(membersCollection(teamId), profile.uid), memberData);
-  batch.update(doc(db, "teams", teamId), { memberCount: increment(1), updatedAt: now });
-  batch.update(
-    doc(db, "users", profile.uid, "profile", "main"),
-    joinTeamProfileUpdates(stored, teamId),
-  );
-  await batch.commit();
+  if (!(await addToTeam(teamId, profile.uid))) throw new Error("You are already on this team.");
 }
 
 export async function leaveTeam(teamId: string, uid: string): Promise<void> {
-  const memberSnap = await getDoc(doc(membersCollection(teamId), uid));
-  if (!memberSnap.exists()) throw new Error("You are not a member of this team.");
-  const member = memberSnap.data() as TeamMember;
-  if (member.role === "owner") {
+  const [member, profile] = await Promise.all([getDoc(doc(membersCollection(teamId), uid)), readProfile(uid)]);
+  if (!member.exists() && !getProfileTeamIds(profile).includes(teamId)) {
+    throw new Error("You are not a member of this team.");
+  }
+  if (member.data()?.role === "owner") {
     throw new Error("The team owner cannot leave. Transfer ownership or disband the team.");
   }
 
-  const now = new Date().toISOString();
   const batch = writeBatch(db);
-  batch.delete(doc(membersCollection(teamId), uid));
-  batch.update(doc(db, "teams", teamId), { memberCount: increment(-1), updatedAt: now });
-  batch.update(doc(db, "users", uid, "profile", "main"), leaveTeamProfileUpdates(await readProfile(uid), teamId));
+  if (member.exists()) {
+    batch.delete(member.ref);
+    batch.update(doc(db, "teams", teamId), { memberCount: increment(-1), updatedAt: new Date().toISOString() });
+  }
+  batch.update(doc(db, "users", uid, "profile", "main"), leaveTeamProfileUpdates(profile, teamId));
   await batch.commit();
 }
 
@@ -491,42 +501,7 @@ export async function updateMemberTitle(
 export async function forceAddMember(teamId: string, targetUid: string): Promise<void> {
   const teamSnap = await getDoc(doc(db, "teams", teamId));
   if (!teamSnap.exists()) throw new Error("Team not found.");
-
-  const targetProfileSnap = await getDoc(doc(db, "users", targetUid, "profile", "main"));
-  if (!targetProfileSnap.exists()) throw new Error("User not found.");
-  const targetProfile = targetProfileSnap.data() as UserProfile;
-
-  // If user is already on this team, just ensure their teamIds list contains it.
-  const existingMember = await getDoc(doc(membersCollection(teamId), targetUid));
-  if (existingMember.exists()) {
-    if (!getProfileTeamIds(targetProfile).includes(teamId)) {
-      await updateDoc(
-        doc(db, "users", targetUid, "profile", "main"),
-        joinTeamProfileUpdates(targetProfile, teamId),
-      );
-    }
-    return;
-  }
-
-  // Multi-team: no need to remove from prior teams. Just add them to this one.
-  const now = new Date().toISOString();
-  const memberData: Record<string, unknown> = {
-    uid: targetUid,
-    username: targetProfile.username,
-    displayName: targetProfile.displayName,
-    role: "member",
-    joinedAt: now,
-  };
-  if (targetProfile.photoUrl) memberData.photoUrl = targetProfile.photoUrl;
-
-  const batch = writeBatch(db);
-  batch.set(doc(membersCollection(teamId), targetUid), memberData);
-  batch.update(doc(db, "teams", teamId), { memberCount: increment(1), updatedAt: now });
-  batch.update(
-    doc(db, "users", targetUid, "profile", "main"),
-    joinTeamProfileUpdates(targetProfile, teamId),
-  );
-  await batch.commit();
+  await addToTeam(teamId, targetUid);
 }
 
 /** Switch the user's primary team to one they're already a member of.
@@ -608,33 +583,10 @@ export async function acceptTeamInvite(inviteId: string, profile: UserProfile): 
   if (invite.status !== "pending") throw new Error("This invite is no longer pending.");
   if (invite.targetUid !== profile.uid) throw new Error("This invite is not for you.");
 
-  const stored = await readProfile(profile.uid);
-  if (getProfileTeamIds(stored).includes(invite.teamId)) {
-    throw new Error("You are already on this team.");
-  }
-
   const teamSnap = await getDoc(doc(db, "teams", invite.teamId));
   if (!teamSnap.exists()) throw new Error("Team no longer exists.");
 
-  const now = new Date().toISOString();
-  const memberData: Record<string, unknown> = {
-    uid: profile.uid,
-    username: profile.username,
-    displayName: profile.displayName,
-    role: "member",
-    joinedAt: now,
-  };
-  if (profile.photoUrl) memberData.photoUrl = profile.photoUrl;
-
-  const batch = writeBatch(db);
-  batch.update(doc(db, "teamInvites", inviteId), { status: "accepted" });
-  batch.set(doc(membersCollection(invite.teamId), profile.uid), memberData);
-  batch.update(doc(db, "teams", invite.teamId), { memberCount: increment(1), updatedAt: now });
-  batch.update(
-    doc(db, "users", profile.uid, "profile", "main"),
-    joinTeamProfileUpdates(stored, invite.teamId),
-  );
-  await batch.commit();
+  await addToTeam(invite.teamId, profile.uid, (batch) => batch.update(inviteSnap.ref, { status: "accepted" }));
 }
 
 export async function declineTeamInvite(inviteId: string): Promise<void> {
