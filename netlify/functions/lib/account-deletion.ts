@@ -129,32 +129,46 @@ async function leaveClub(db: Firestore, writer: BulkWriter, club: DocumentRefere
   if (!kind) return;
   const [snap, all] = await Promise.all([club.get(), club.collection("members").get()]);
   const data = snap.data();
-  const others = all.docs.filter((m) => m.id !== uid);
   const owned = data?.[kind.owner] === uid;
+  let others = all.docs.filter((m) => m.id !== uid);
+  if (owned && others.length > 0) {
+    // Accounts deleted before this file existed are still listed, and can't take over
+    const accounts = await db.getAll(...others.map((m) => db.doc(`users/${m.id}/profile/main`)));
+    others = others.filter((_, i) => accounts[i].exists);
+  }
 
   if (data && owned && others.length === 0) {
     for (const folder of kind.images) await removeFiles(`${folder}/${club.id}/`);
     const invites = await db.collection(kind.invites).where(kind.idField, "==", club.id).select().get();
     invites.docs.forEach((d) => void writer.delete(d.ref));
-    if (data[kind.nameField]) void writer.delete(db.collection(kind.names).doc(data[kind.nameField]));
+    // Founding that stopped halfway leaves an empty club; its address went to the next attempt
+    const address = data[kind.nameField] && (await db.collection(kind.names).doc(data[kind.nameField]).get());
+    if (address && address.get(kind.idField) === club.id) void writer.delete(address.ref);
     await db.recursiveDelete(club, writer);
     return;
   }
 
-  void writer.delete(club.collection("members").doc(uid));
-  if (!data) return;
-  const update: Record<string, unknown> = { memberCount: others.length, updatedAt: new Date().toISOString() };
-  const leaving = [uid];
-  if (owned) {
-    const heir = nextOwner(others.map((m) => ({ id: m.id, ...m.data() })), data.adminUids);
-    const member = others.find((m) => m.id === heir)!;
-    void writer.update(member.ref, { role: kind.ownerRole });
-    update[kind.owner] = member.id;
-    if ("organizerName" in data) update.organizerName = member.get("displayName") ?? "";
-    leaving.push(member.id); // the owner isn't listed among the admins
+  // All at once: a run that stops here must not leave two owners behind
+  const batch = db.batch();
+  const update: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+  if (all.docs.some((m) => m.id === uid)) {
+    batch.delete(club.collection("members").doc(uid));
+    update.memberCount = FieldValue.increment(-1);
   }
-  if (data.adminUids) update.adminUids = FieldValue.arrayRemove(...leaving);
-  void writer.update(club, update);
+  if (data) {
+    const leaving = [uid];
+    if (owned) {
+      const heir = nextOwner(others.map((m) => ({ id: m.id, ...m.data() })), data.adminUids);
+      const member = others.find((m) => m.id === heir)!;
+      batch.update(member.ref, { role: kind.ownerRole });
+      update[kind.owner] = member.id;
+      if ("organizerName" in data) update.organizerName = member.get("displayName") ?? "";
+      leaving.push(member.id); // the owner isn't listed among the admins
+    }
+    if (data.adminUids) update.adminUids = FieldValue.arrayRemove(...leaving);
+    batch.update(club, update);
+  }
+  await batch.commit();
 }
 
 /** League tables hold names: the live one loses the row, past seasons keep it without the name. */
