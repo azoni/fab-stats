@@ -266,7 +266,7 @@ export function ConnectionsBoard({
       {/* Word grid */}
       {!completed && displayWords.length > 0 && (
         <>
-          <div className="grid grid-cols-4 gap-2 mb-3">
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2 mb-3">
             {displayWords.map((word) => {
               const isSelected = selected.has(word);
               const isShaking = shakeWords.has(word);
@@ -275,7 +275,7 @@ export function ConnectionsBoard({
                   key={word}
                   onClick={() => toggleWord(word)}
                   className={`
-                    px-1 py-3 rounded-lg border text-xs font-medium text-center transition-all
+                    px-1 py-3 rounded-lg border text-[11px] sm:text-xs font-medium text-center transition-all
                     min-h-[3rem] flex items-center justify-center leading-tight
                     ${isShaking ? "game-shake" : ""}
                     ${

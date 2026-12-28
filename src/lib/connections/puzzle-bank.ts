@@ -3,6 +3,7 @@ import type { ConnectionsPuzzle } from "./types";
 // The daily game picks a puzzle by its place in this list, so adding or removing
 // one changes every day's puzzle. scripts/game-banks.test.ts checks each group
 // against the card data: every word fits its own group and none of the others.
+// On a 360 px phone a tile fits about ten letters side by side, so skip longer words.
 export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
   {
     id: 1,
@@ -36,7 +37,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { name: "Guardian Heroes", words: ["Jarl", "Victor Goldmane", "Lyath Goldmane", "Valda"], difficulty: 1 },
       { name: "Cards with Overpower", words: ["Pay Up", "War Machine", "Bull Bar", "Terminator Tank"], difficulty: 2 },
-      { name: "Staves", words: ["Crucible of Aetherweave", "Kraken's Aethervein", "Tiger Taming Khakkara", "Staff of Verdant Shoots"], difficulty: 3 },
+      { name: "Staves", words: ["Volzar, Meteor Storm", "Kraken's Aethervein", "Tiger Taming Khakkara", "Staff of Verdant Shoots"], difficulty: 3 },
       { name: "Legendaries from Tales of Aria", words: ["Spellbound Creepers", "Shock Charmers", "New Horizon", "Crown of Seeds"], difficulty: 4 },
     ],
   },
@@ -261,7 +262,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { name: "Pirate Heroes", words: ["Puffin", "Scurv", "Gravy Bones", "Marlynn"], difficulty: 1 },
       { name: "Heroes in Crucible of War", words: ["Kano", "Dorinthea", "Dash", "Kassai"], difficulty: 2 },
-      { name: "Ninja Attack Reactions", words: ["Concealed Blade", "Short and Sharp", "Rapid Reflex", "Ancestral Empowerment"], difficulty: 3 },
+      { name: "Ninja Attack Reactions", words: ["Concealed Blade", "Short and Sharp", "Rapid Reflex", "Throw Dagger"], difficulty: 3 },
       { name: "Legendaries from Welcome to Rathe", words: ["Tectonic Plating", "Braveforge Bracers", "Fyendal's Spring Tunic", "Scabskin Leathers"], difficulty: 4 },
     ],
   },
@@ -289,7 +290,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
       { name: "Assassin Heroes", words: ["Nuu", "Dr. Mortimer", "Uzuri", "Arakni"], difficulty: 1 },
       { name: "Cards with Rupture", words: ["Breaking Point", "Red Hot", "Searing Touch", "Lava Burst"], difficulty: 2 },
       { name: "Ninja Weapons", words: ["Kunai of Retribution", "Searing Emberblade", "Harmonized Kodachi", "Tiger Taming Khakkara"], difficulty: 3 },
-      { name: "Majestics from Uprising", words: ["Freezing Point", "Encase", "Hypothermia", "Dracona Optimai"], difficulty: 4 },
+      { name: "Majestics from Uprising", words: ["Freezing Point", "Encase", "Erase Face", "Dracona Optimai"], difficulty: 4 },
     ],
   },
   {
@@ -414,7 +415,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { name: "Equipment Slots", words: ["Head", "Arms", "Legs", "Chest"], difficulty: 1 },
       { name: "Cards with Dominate", words: ["Buckle", "Herald of Erudition", "Glacial Footsteps", "Nourishing Emptiness"], difficulty: 2 },
-      { name: "Viserai Specializations", words: ["Become the Arknight", "Arknight Descendancy", "Bequest the Vast Beyond", "Usurp the Shadow Throne"], difficulty: 3 },
+      { name: "Viserai Specializations", words: ["Become the Arknight", "Sonata Fantasmia", "Bequest the Vast Beyond", "Usurp the Shadow Throne"], difficulty: 3 },
       { name: "Names with 'Frost'", words: ["Frosting", "Frost Fang", "Frosthaven Sheath", "Sigil of Permafrost"], difficulty: 4 },
     ],
   },
@@ -460,7 +461,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
       { name: "Set Codes", words: ["WTR", "CRU", "MST", "ELE"], difficulty: 1 },
       { name: "Cards with Suspense", words: ["Up on a Pedestal", "Dramatic Pause", "Head Banging Chorus", "Leave Them Hanging"], difficulty: 2 },
       { name: "Arrows", words: ["Infecting Shot", "Sic 'Em Shot", "Red in the Ledger", "Murkmire Grapnel"], difficulty: 3 },
-      { name: "Names with 'Shadow'", words: ["Shadow Puppetry", "Shadowrealm Ripper", "Spew Shadow", "Seeping Shadows"], difficulty: 4 },
+      { name: "Names with 'Shadow'", words: ["Shadow Puppetry", "Engulfing Shadows", "Spew Shadow", "Seeping Shadows"], difficulty: 4 },
     ],
   },
   {
@@ -556,7 +557,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
   {
     id: 62,
     groups: [
-      { name: "Classes", words: ["Assassin", "Guardian", "Necromancer", "Warrior"], difficulty: 1 },
+      { name: "Classes", words: ["Assassin", "Guardian", "Pirate", "Warrior"], difficulty: 1 },
       { name: "Cards with Watery Grave", words: ["Sapphire Amulet", "Ruby Amulet", "Barnacle", "Swabbie"], difficulty: 2 },
       { name: "Warrior Attack Reactions", words: ["Into the Muck", "Courageous Steelhand", "In the Swing", "Agile Engagement"], difficulty: 3 },
       { name: "Majestics from Welcome to Rathe", words: ["Crazy Brew", "Reckless Swing", "Last Ditch Effort", "Show Time!"], difficulty: 4 },
@@ -567,14 +568,14 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { name: "Assassin Heroes", words: ["Dr. Mortimer", "Nuu", "Uzuri", "Arakni"], difficulty: 1 },
       { name: "Cards with Clash", words: ["Clash of Vigor", "Pec Perfect", "Test of Iron Grip", "Stonewall Impasse"], difficulty: 2 },
-      { name: "Brute Equipment", words: ["Knucklehead", "Bone Vizier", "Skullhorn", "Hide Tanner"], difficulty: 3 },
+      { name: "Brute Equipment", words: ["Beaten Trackers", "Bone Vizier", "Skullhorn", "Hide Tanner"], difficulty: 3 },
       { name: "Majestics from Outsiders", words: ["Gore Belching", "Codex of Frailty", "Amnesia", "Down and Dirty"], difficulty: 4 },
     ],
   },
   {
     id: 64,
     groups: [
-      { name: "Tokens", words: ["Ponder", "Vigor", "Embodiment of Lightning", "Might"], difficulty: 1 },
+      { name: "Tokens", words: ["Ponder", "Vigor", "Courage", "Might"], difficulty: 1 },
       { name: "Generic Instants", words: ["Snag", "Even Bigger Than That!", "Reinforce the Line", "Arcane Polarity"], difficulty: 2 },
       { name: "Runeblade Weapons", words: ["Dread Scythe", "Reaping Blade", "Flail of Agony", "Duskblade"], difficulty: 3 },
       { name: "Fabled Cards", words: ["Heart of Fyendal", "Schism of Chaos", "Plague Hive", "Arknight Shard"], difficulty: 4 },
@@ -610,7 +611,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
   {
     id: 68,
     groups: [
-      { name: "Classes", words: ["Wizard", "Necromancer", "Guardian", "Runeblade"], difficulty: 1 },
+      { name: "Classes", words: ["Wizard", "Ninja", "Guardian", "Runeblade"], difficulty: 1 },
       { name: "Cards with Decompose", words: ["Sowing Thorns", "Blossoming Decay", "Rootbound Carapace", "Chorus of Rotwood"], difficulty: 2 },
       { name: "Runeblade Equipment", words: ["Vexing Quillhand", "Face Purgatory", "Grimoire of the Haunt", "Starlight Striders"], difficulty: 3 },
       { name: "Legendaries from Uprising", words: ["Crown of Providence", "Flamescale Furnace", "Coronet Peak", "Tiger Stripe Shuko"], difficulty: 4 },
@@ -675,7 +676,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { name: "Brute Heroes", words: ["Rhinar", "Tuffnut", "Kayo", "Levia"], difficulty: 1 },
       { name: "Cards with Stealth", words: ["Infiltrate", "Bonds of Agony", "Art of Desire: Body", "Persuasive Prognosis"], difficulty: 2 },
-      { name: "Wizard Weapons", words: ["Seerstone", "Surgent Aethertide", "Crucible of Aetherweave", "Waning Moon"], difficulty: 3 },
+      { name: "Wizard Weapons", words: ["Seerstone", "Surgent Aethertide", "Aether Conduit", "Waning Moon"], difficulty: 3 },
       { name: "Names with 'Heart'", words: ["Evo Heartdrive", "Heart of Vengeance", "Heartened Cross Strap", "Lead with Heart"], difficulty: 4 },
     ],
   },
@@ -685,7 +686,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
       { name: "Formats", words: ["Draft", "Classic Constructed", "Silver Age", "Living Legend"], difficulty: 1 },
       { name: "Cards with Overpower", words: ["Annihilator Engine", "Nitro Mechanoid", "Down But Not Out", "Sonata Dystopia"], difficulty: 2 },
       { name: "Olympia Specializations", words: ["Golden Gait", "Visit the Prize Room", "Golden Gauntlets", "Up the Ante"], difficulty: 3 },
-      { name: "Names with 'Storm'", words: ["Stormwind Sheath", "Stormshard", "Stormwhirl", "Channel Stormgarden"], difficulty: 4 },
+      { name: "Names with 'Storm'", words: ["Stormwind Sheath", "Stormshard", "Stormwhirl", "Storm Striders"], difficulty: 4 },
     ],
   },
   {
@@ -703,7 +704,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
       { name: "Wizard Heroes", words: ["Blaze", "Iyslander", "Verdance", "Kano"], difficulty: 1 },
       { name: "Cards with Temper", words: ["Warband of Bellona", "Paragon Plate", "Gauntlets of Iron Will", "Nitro Mechanoid"], difficulty: 2 },
       { name: "Guardian Weapons", words: ["Pile Driver", "Winter's Wail", "High Riser", "Lionclaw Maul"], difficulty: 3 },
-      { name: "Majestics from Welcome to Rathe", words: ["Remembrance", "Spinal Crush", "Rout", "Crippling Crush"], difficulty: 4 },
+      { name: "Majestics from Welcome to Rathe", words: ["Last Ditch Effort", "Spinal Crush", "Rout", "Crippling Crush"], difficulty: 4 },
     ],
   },
   {
@@ -721,7 +722,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
       { name: "Wizard Heroes", words: ["Blaze", "Oscilio", "Verdance", "Kano"], difficulty: 1 },
       { name: "Heroes in Heavy Hitters", words: ["Kassai", "Betsy", "Victor Goldmane", "Olympia"], difficulty: 2 },
       { name: "Katsu Specializations", words: ["Lord of Wind", "Visit the Floating Dojo", "Mugenshi: RELEASE", "Retrace the Past"], difficulty: 3 },
-      { name: "Names with 'Shadow'", words: ["Shadow of Ursur", "Piercing Shadow Vise", "Become the Shadow Lord", "Shadowrealm Horror"], difficulty: 4 },
+      { name: "Names with 'Shadow'", words: ["Shadow of Ursur", "Piercing Shadow Vise", "Become the Shadow Lord", "Unbound by Shadow"], difficulty: 4 },
     ],
   },
   {
