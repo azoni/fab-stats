@@ -3,17 +3,25 @@ import { useEffect, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { getLeaderboardEntries } from "@/lib/leaderboard";
-import { computeMetaStats, type CommunityOverview, type HeroMetaStats } from "@/lib/meta-stats";
+import {
+  computeMetaStats,
+  computeTop8HeroMeta,
+  type CommunityOverview,
+  type HeroMetaStats,
+  type Top8HeroMeta,
+} from "@/lib/meta-stats";
 import { useAuth } from "@/contexts/AuthContext";
 
 export interface CommunityMeta {
   overview: CommunityOverview;
   heroStats: HeroMetaStats[];
+  top8Heroes: Top8HeroMeta[];
 }
 
 export const EMPTY_COMMUNITY_META: CommunityMeta = {
   overview: { totalPlayers: 0, totalMatches: 0, totalHeroes: 0, totalEvents: 0, avgWinRate: 0 },
   heroStats: [],
+  top8Heroes: [],
 };
 
 const CACHE_TTL = 30 * 60_000;
@@ -21,7 +29,8 @@ const DOC_STALE_MS = 12 * 60 * 60_000;
 const cache: Record<"guest" | "auth", { meta: CommunityMeta; ts: number } | null> = { guest: null, auth: null };
 
 /**
- * computeMetaStats() over the community, as the logged-out home shows it.
+ * computeMetaStats() and computeTop8HeroMeta() over the whole community, for the
+ * logged-out home and the meta share cards.
  * Served from community/_meta_home(_auth), which the leaderboard compactor
  * recomputes every full run; before the first publish (or if it goes stale)
  * this computes it client-side from the raw scan exactly as before.
@@ -38,7 +47,7 @@ async function loadCommunityMeta(isAuthenticated: boolean): Promise<CommunityMet
       const d = snap.data() as Partial<CommunityMeta> & { v?: number; updatedAt?: string };
       const age = d.updatedAt ? Date.now() - Date.parse(d.updatedAt) : Infinity;
       if (d.v === 1 && d.overview && Array.isArray(d.heroStats) && age < DOC_STALE_MS) {
-        meta = { overview: d.overview, heroStats: d.heroStats };
+        meta = { overview: d.overview, heroStats: d.heroStats, top8Heroes: d.top8Heroes ?? [] };
       }
     }
   } catch {
@@ -46,7 +55,7 @@ async function loadCommunityMeta(isAuthenticated: boolean): Promise<CommunityMet
   }
   if (!meta) {
     const entries = await getLeaderboardEntries(true, isAuthenticated);
-    meta = computeMetaStats(entries);
+    meta = { ...computeMetaStats(entries), top8Heroes: computeTop8HeroMeta(entries) };
   }
   cache[tier] = { meta, ts: Date.now() };
   return meta;

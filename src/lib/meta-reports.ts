@@ -1,4 +1,5 @@
-import { computeMetaStats, type HeroMetaStats, type MetaPeriod } from "./meta-stats";
+import { computeMetaStats, type HeroMetaStats } from "./meta-stats";
+import { getWindowEnd } from "./rolling-windows";
 import type { LeaderboardEntry } from "@/types";
 
 export interface MetaMover {
@@ -19,14 +20,17 @@ export interface MetaReport {
   declining: MetaMover[];
 }
 
+/** The meta since one date (YYYY-MM-DD) next to the meta since an earlier one,
+ *  or all time without one. */
 export function computeMetaReport(
   entries: LeaderboardEntry[],
-  format?: string,
-  currentPeriod: MetaPeriod = "weekly",
-  previousPeriod: MetaPeriod = "monthly",
+  format: string | undefined,
+  currentSince: string,
+  previousSince?: string,
 ): MetaReport {
-  const { heroStats: current } = computeMetaStats(entries, format, undefined, currentPeriod);
-  const { heroStats: previous } = computeMetaStats(entries, format, undefined, previousPeriod);
+  const until = getWindowEnd();
+  const { heroStats: current } = computeMetaStats(entries, format, undefined, currentSince, until);
+  const { heroStats: previous } = computeMetaStats(entries, format, undefined, previousSince, until);
 
   const prevMap = new Map<string, HeroMetaStats>();
   for (const h of previous) prevMap.set(h.hero, h);

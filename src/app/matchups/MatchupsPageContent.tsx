@@ -8,8 +8,7 @@ import { MatchupMatrix } from "@/components/matchups/MatchupMatrix";
 import { MatchFilterSelect } from "@/components/matches/MatchFilterSelect";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMatches } from "@/hooks/useMatches";
-import { useLeaderboard } from "@/hooks/useLeaderboard";
-import { getAvailableEventTypes } from "@/lib/meta-stats";
+import { EVENT_TYPES } from "@/lib/event-types";
 import { GameFormat } from "@/types";
 
 const control =
@@ -117,8 +116,6 @@ function CommunityMatchups() {
   const [eventType, setEventType] = useState("");
   const [rated, setRated] = useState<"" | "rated" | "unrated">("");
   const [period, setPeriod] = useState("all");
-  const { entries } = useLeaderboard();
-  const eventTypes = getAvailableEventTypes(entries);
   const now = new Date();
   const months = Number(period);
   const since =
@@ -149,7 +146,7 @@ function CommunityMatchups() {
             onChange={setEventType}
             allLabel="All event types"
             disabled={!!rated}
-            options={eventTypes.map((value) => ({ value, label: value }))}
+            options={EVENT_TYPES.map((value) => ({ value, label: value }))}
           />
           <label className="text-[13px] font-medium text-fab-muted">
             Rating

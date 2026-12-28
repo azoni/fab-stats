@@ -6,6 +6,7 @@ import {
   collection,
   query,
   where,
+  getDoc,
   getDocs,
   increment,
 } from "firebase/firestore";
@@ -17,6 +18,13 @@ import {
   aggregateCommunityHeroMatchups,
   type CommunityMatchupCell,
 } from "@/lib/hero-matchup-data";
+import { readShardRows } from "@/lib/community-shards";
+import {
+  MATCHUP_SNAPSHOT_VERSION,
+  fromMatchupRow,
+  type MatchupManifest,
+  type MatchupRow,
+} from "@/lib/matchup-snapshot-format";
 
 export { getMonthsForPreset, type CommunityMatchupCell } from "@/lib/hero-matchup-data";
 
@@ -602,6 +610,59 @@ export function invalidateMatchupCaches(): void {
   resultCache.clear();
 }
 
+/** Read the matchup docs themselves. No months means all time, ~14,000 docs. */
+async function queryMatchupDocs(months: string[]): Promise<HeroMatchupDoc[]> {
+  const col = collection(db, "heroMatchups");
+  // Firestore `in` supports up to 30 values; past that, fetch all and filter here
+  const filtered = months.length > 0 && months.length <= 30;
+  const snap = await getDocs(filtered ? query(col, where("month", "in", months)) : col);
+  const docs = snap.docs.map((d) => d.data() as HeroMatchupDoc);
+  return months.length > 30 ? docs.filter((d) => months.includes(d.month)) : docs;
+}
+
+/** A snapshot this old means the daily job isn't running. */
+const SNAPSHOT_STALE_MS = 3 * 24 * 60 * 60_000;
+
+/**
+ * The same docs out of the ready-made daily totals (see matchup-snapshot-format),
+ * with the months that aren't in there read live. "All time" comes back as one doc
+ * per pair. Null when there is no usable snapshot.
+ */
+async function readMatchupSnapshot(months: string[]): Promise<HeroMatchupDoc[] | null> {
+  const manifest = (await getDoc(doc(db, "community", "_matchups"))).data() as MatchupManifest | undefined;
+  if (manifest?.v !== MATCHUP_SNAPSHOT_VERSION) return null;
+  if (!(Date.now() - Date.parse(manifest.updatedAt) < SNAPSHOT_STALE_MS)) return null;
+
+  const { parts, through, updatedAt } = manifest;
+  const allTime = months.length === 0;
+  const ready = allTime ? ["all"] : months.filter((m) => parts[m]);
+  const missing = months.filter((m) => !parts[m]);
+  const [live, ...shards] = await Promise.all([
+    allTime
+      ? getDocs(query(collection(db, "heroMatchups"), where("month", ">", through))).then((s) =>
+          s.docs.map((d) => d.data() as HeroMatchupDoc),
+        )
+      : missing.length > 0
+        ? queryMatchupDocs(missing)
+        : [],
+    ...ready.flatMap((key) =>
+      Array.from({ length: parts[key] }, (_, i) =>
+        readShardRows<MatchupRow>(`_matchups_${key}_${i}`, updatedAt).then((rows) =>
+          rows ? rows.map((row) => fromMatchupRow(row, key)) : null,
+        ),
+      ),
+    ),
+  ]);
+  if (shards.some((docs) => !docs)) return null; // caught in the middle of a publish
+  // In the order Firestore returns the docs themselves: Matchup Mania picks its
+  // rounds by position, and all players should get the same ones.
+  const id = (d: HeroMatchupDoc) => getHeroMatchupDocId(d.hero1, d.hero2, d.month);
+  return [...shards.flatMap((docs) => docs ?? []), ...live]
+    .map((d) => ({ d, id: id(d) }))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map(({ d }) => d);
+}
+
 async function fetchMatchupDocs(months: string[]): Promise<HeroMatchupDoc[]> {
   const key = months.join(",");
   const hit = rawDocCache.get(key);
@@ -611,23 +672,7 @@ async function fetchMatchupDocs(months: string[]): Promise<HeroMatchupDoc[]> {
 
   const p = (async () => {
     try {
-      const col = collection(db, "heroMatchups");
-      let docs: HeroMatchupDoc[];
-      if (months.length === 0) {
-        // All time — fetch all docs
-        const snap = await getDocs(col);
-        docs = snap.docs.map((d) => d.data() as HeroMatchupDoc);
-      } else if (months.length <= 30) {
-        // Firestore `in` supports up to 30 values
-        const q = query(col, where("month", "in", months));
-        const snap = await getDocs(q);
-        docs = snap.docs.map((d) => d.data() as HeroMatchupDoc);
-      } else {
-        // Fallback: fetch all and filter client-side
-        const monthSet = new Set(months);
-        const snap = await getDocs(col);
-        docs = snap.docs.map((d) => d.data() as HeroMatchupDoc).filter((d) => monthSet.has(d.month));
-      }
+      const docs = (await readMatchupSnapshot(months).catch(() => null)) ?? (await queryMatchupDocs(months));
       if (rawDocCache.size >= RAW_CACHE_SLOTS) {
         // Evict the oldest slot (Map iteration is insertion-ordered).
         const oldest = rawDocCache.keys().next().value;

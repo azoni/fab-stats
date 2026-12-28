@@ -10,8 +10,9 @@
 //
 //     community/_lb_auth  + _lb_auth_{i}   — every entry, signed-in readers
 //     community/_lb_guest + _lb_guest_{i}  — isPublic && !hideFromGuests, public
-//     community/_meta_home / _meta_home_auth — computeMetaStats() output the
-//                                              logged-out home renders
+//     community/_meta_home / _meta_home_auth — computeMetaStats() and
+//                                              computeTop8HeroMeta() output for the
+//                                              logged-out home and /meta/snapshot
 //     community/_lb_state                  — run bookkeeping
 //
 // Schedule (every 30 min; the handler decides):
@@ -33,6 +34,7 @@ import { randomUUID } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { getAdminApp, getAdminDb } from "./firebase-admin.ts";
+import { packShards } from "./lib/pack-shards.ts";
 import {
   COMPACT_FIELDS,
   COMPACT_FORMAT_VERSION,
@@ -42,7 +44,7 @@ import {
   type CompactManifest,
   type CompactShard,
 } from "../../src/lib/leaderboard-compact-format.ts";
-import { computeMetaStats } from "../../src/lib/meta-stats.ts";
+import { computeMetaStats, computeTop8HeroMeta } from "../../src/lib/meta-stats.ts";
 import type { LeaderboardEntry } from "../../src/types/index.ts";
 
 // Hard-blocked test/spam accounts — mirror of src/lib/blocked-users.ts.
@@ -52,8 +54,6 @@ const BLOCKED_USER_IDS = new Set<string>([
 
 const STORAGE_BUCKET = "fab-stats-fc757.firebasestorage.app";
 const FULL_INTERVAL_MS = 6 * 60 * 60 * 1000;
-/** Keep a shard comfortably under Firestore's 1 MiB document limit. */
-const SHARD_BYTES = 800_000;
 /** Photo uploads per run are bounded by wall-clock so a run never times out. */
 const PHOTO_BUDGET_MS = 20_000;
 const PHOTO_WORKERS = 5;
@@ -175,25 +175,6 @@ async function externalizePhotos(docs: LbDoc[]): Promise<{ migrated: number; pen
 
 // ── Row packing / publishing ─────────────────────────────────────────────
 
-function packShards(rows: CompactRow[]): string[] {
-  const shards: string[] = [];
-  let parts: string[] = [];
-  let bytes = 1; // "["
-  for (const row of rows) {
-    const s = JSON.stringify(row);
-    const len = Buffer.byteLength(s, "utf8") + 1;
-    if (parts.length > 0 && bytes + len > SHARD_BYTES) {
-      shards.push(`[${parts.join(",")}]`);
-      parts = [];
-      bytes = 1;
-    }
-    parts.push(s);
-    bytes += len;
-  }
-  if (parts.length > 0 || shards.length === 0) shards.push(`[${parts.join(",")}]`);
-  return shards;
-}
-
 async function publishTier(base: "_lb_auth" | "_lb_guest", rows: CompactRow[], updatedAt: string): Promise<number> {
   const db = getAdminDb();
   const col = db.collection("community");
@@ -271,8 +252,8 @@ async function publishMeta(docs: LbDoc[], updatedAt: string): Promise<void> {
   const db = getAdminDb();
   const all = docs as unknown as LeaderboardEntry[];
   const guest = docs.filter((d) => d.isPublic === true && d.hideFromGuests !== true) as unknown as LeaderboardEntry[];
-  const authMeta = computeMetaStats(all);
-  const guestMeta = computeMetaStats(guest);
+  const authMeta = { ...computeMetaStats(all), top8Heroes: computeTop8HeroMeta(all) };
+  const guestMeta = { ...computeMetaStats(guest), top8Heroes: computeTop8HeroMeta(guest) };
   const batch = db.batch();
   batch.set(db.collection("community").doc("_meta_home"), { v: 1, ...guestMeta, updatedAt });
   batch.set(db.collection("community").doc("_meta_home_auth"), { v: 1, ...authMeta, updatedAt });

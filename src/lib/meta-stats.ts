@@ -34,13 +34,10 @@ export interface CommunityOverview {
   avgWinRate: number;
 }
 
-export type MetaPeriod = "all" | "weekly" | "monthly";
-
 export function computeMetaStats(
   entries: LeaderboardEntry[],
   filterFormat?: string,
   filterEventType?: string,
-  period: MetaPeriod = "all",
   sinceDateStr?: string,
   untilDateStr?: string,
 ): {
@@ -49,7 +46,6 @@ export function computeMetaStats(
 } {
   const isFiltered = !!filterFormat || !!filterEventType;
   const isDateRange = !!sinceDateStr;
-  const usePeriodBreakdown = period !== "all";
   const heroAgg = new Map<string, { players: Set<string>; matches: number; wins: number; playerDates: Set<string> }>();
 
   let totalMatches = 0;
@@ -58,29 +54,7 @@ export function computeMetaStats(
   const communityEventKeys = new Set<string>(); // unique events across all players
 
   for (const entry of entries) {
-    // When using weekly/monthly period, use the period-specific breakdown
-    if (usePeriodBreakdown) {
-      const breakdown = period === "weekly" ? entry.weeklyHeroBreakdown : entry.monthlyHeroBreakdown;
-      if (!breakdown || breakdown.length === 0) continue;
-
-      let hasMatchingData = false;
-      for (const hb of breakdown) {
-        if (!validHeroNames.has(hb.hero)) continue;
-        if (filterFormat && hb.format !== filterFormat) continue;
-        if (filterEventType && hb.eventType !== filterEventType) continue;
-
-        hasMatchingData = true;
-        const cur = heroAgg.get(hb.hero) || { players: new Set<string>(), matches: 0, wins: 0, playerDates: new Set<string>() };
-        cur.players.add(entry.userId);
-        cur.matches += hb.matches;
-        cur.wins += hb.wins;
-        heroAgg.set(hb.hero, cur);
-
-        totalMatches += hb.matches;
-        totalWins += hb.wins;
-      }
-      if (hasMatchingData) playersWithData.add(entry.userId);
-    } else if (entry.heroBreakdownDetailed?.length) {
+    if (entry.heroBreakdownDetailed?.length) {
       // Use heroBreakdownDetailed for both All Formats and explicit filters so
       // totals reconcile across format buckets.
       let hasMatchingData = false;

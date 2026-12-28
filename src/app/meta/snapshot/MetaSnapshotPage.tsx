@@ -1,31 +1,22 @@
 "use client";
 
 import { useRef, useState, useMemo } from "react";
-import { useLeaderboard } from "@/hooks/useLeaderboard";
-import { computeMetaStats, computeTop8HeroMeta } from "@/lib/meta-stats";
+import { EMPTY_COMMUNITY_META, useCommunityMeta } from "@/hooks/useCommunityMeta";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 import { DonutChart, buildSegments } from "@/components/meta/MetaShareCard";
 
 export default function MetaSnapshotPage() {
-  const { entries, loading } = useLeaderboard();
+  const meta = useCommunityMeta(true);
+  const loading = meta === EMPTY_COMMUNITY_META;
   const cardRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"idle" | "copied" | "downloading">("idle");
 
-  const metaStats = useMemo(() => {
-    if (entries.length === 0) return [];
-    return computeMetaStats(entries).heroStats.slice(0, 15);
-  }, [entries]);
-
-  const top8Heroes = useMemo(() => {
-    if (entries.length === 0) return [];
-    return computeTop8HeroMeta(entries);
-  }, [entries]);
-
+  const metaStats = meta.heroStats.slice(0, 15);
+  const top8Heroes = meta.top8Heroes;
   const segments = useMemo(() => buildSegments(top8Heroes, 10), [top8Heroes]);
   const totalTop8s = top8Heroes.reduce((sum, h) => sum + h.count, 0);
-  const totalPlayers = entries.length;
-  const totalMatches = entries.reduce((sum, e) => sum + (e.totalMatches || 0), 0);
+  const { totalPlayers, totalMatches } = meta.overview;
 
   const dateStr = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 

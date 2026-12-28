@@ -18,3 +18,10 @@ export function getWeekStart(): string {
 export function getMonthStart(): string {
   return localDateStr(30);
 }
+
+/** The end of a window that runs until now. Tomorrow, because event dates can be
+ *  a timezone ahead of the reader. Without an end, events saved with a mistyped
+ *  year (2065) would count as this week. */
+export function getWindowEnd(): string {
+  return localDateStr(-1);
+}

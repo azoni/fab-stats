@@ -3,8 +3,8 @@ import { useEffect, useMemo, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLeaderboard } from "@/hooks/useLeaderboard";
 import { useSeasons } from "@/hooks/useSeasons";
-import { computeMetaStats, getAvailableFormats, getAvailableEventTypes, computeTop8HeroMeta, type HeroMetaStats, type MetaPeriod, type Top8HeroMeta } from "@/lib/meta-stats";
-import { getWeekStart, getMonthStart } from "@/lib/leaderboard";
+import { computeMetaStats, getAvailableFormats, getAvailableEventTypes, computeTop8HeroMeta, type HeroMetaStats } from "@/lib/meta-stats";
+import { getWeekStart, getMonthStart, getWindowEnd, localDateStr } from "@/lib/rolling-windows";
 import { getSeasonWeeks } from "@/lib/seasons";
 import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
@@ -21,7 +21,7 @@ import { FilterToolbar } from "@/components/ui/PageHero";
 import { Users, Swords, Shield, Trophy, Grid3X3, CalendarDays } from "lucide-react";
 
 type SortKey = "usage" | "winrate";
-type PeriodSelection = MetaPeriod | `season:${string}` | "custom";
+type PeriodSelection = "all" | "weekly" | "monthly" | `season:${string}` | "custom";
 const HERO_PAGE_SIZE = 10;
 
 const BASE_PERIOD_TABS: { id: PeriodSelection; label: string }[] = [
@@ -50,8 +50,7 @@ export default function MetaPage() {
 }
 
 function MetaPageInner() {
-  const { entries, loading, error, reload } = useLeaderboard(true);
-  const { seasons } = useSeasons();
+  const { seasons, loading: seasonsLoading } = useSeasons();
   const searchParams = useSearchParams();
 
   const [sortBy, setSortBy] = useState<SortKey>("usage");
@@ -75,6 +74,10 @@ function MetaPageInner() {
   const setEventTypeWithUrl = (v: string) => { setFilterEventType(v); updateMetaUrl({ format: filterFormat, period: periodSelection, eventType: v }); };
   const setPeriodWithUrl = (v: PeriodSelection) => {
     setPeriodSelection(v);
+    if (v === "custom" && !customStart && !customEnd) {
+      setCustomStart(getMonthStart());
+      setCustomEnd(localDateStr(0));
+    }
     const isSeason = v.startsWith("season:");
     const leavingSeason = periodSelection.startsWith("season:") && !isSeason;
     const season = isSeason ? seasons.find((s) => s.id === v.slice(7)) : null;
@@ -104,12 +107,7 @@ function MetaPageInner() {
   const effectiveFormat = filterFormat !== "all" ? filterFormat : undefined;
   const effectiveEventType = filterEventType !== "all" ? filterEventType : undefined;
 
-  // Always use "all" as the base period — date-range filtering via sinceDate/untilDate
-  // is more accurate than the pre-computed weekly/monthly breakdowns on leaderboard entries
-  // (those are snapshots from each user's last sync, not the actual current time window).
-  const basePeriod: MetaPeriod = "all";
-
-  // Derive date range for Top 8 filtering
+  // Derive the date range everything below is filtered by
   // Season dates are padded ±1 day to account for timezone differences in GEM event dates
   const { sinceDate, untilDate } = useMemo(() => {
     if (activeSeason) {
@@ -120,11 +118,26 @@ function MetaPageInner() {
       };
       return { sinceDate: pad(activeSeason.startDate, -1), untilDate: pad(activeSeason.endDate, 1) };
     }
-    if (periodSelection === "custom" && customStart && customEnd) return { sinceDate: customStart, untilDate: customEnd };
-    if (periodSelection === "weekly") return { sinceDate: getWeekStart(), untilDate: undefined };
-    if (periodSelection === "monthly") return { sinceDate: getMonthStart(), untilDate: undefined };
+    if (periodSelection === "custom") return { sinceDate: customStart || getMonthStart(), untilDate: customEnd || getWindowEnd() };
+    if (periodSelection === "weekly") return { sinceDate: getWeekStart(), untilDate: getWindowEnd() };
+    if (periodSelection === "monthly") return { sinceDate: getMonthStart(), untilDate: getWindowEnd() };
     return { sinceDate: undefined, untilDate: undefined };
   }, [periodSelection, activeSeason, customStart, customEnd]);
+
+  // While a date is typed, almost every key makes a valid one. Wait for the last key.
+  const typedRange = `${customStart}|${customEnd}`;
+  const [settledRange, setSettledRange] = useState(typedRange);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledRange(typedRange), 600);
+    return () => clearTimeout(timer);
+  }, [typedRange]);
+  const typing = typedRange !== settledRange || customStart.startsWith("0") || customEnd.startsWith("0"); // "0202-01-15"
+
+  // Don't load anything until the dates are known, or the whole history comes in.
+  const waiting =
+    (periodSelection.startsWith("season:") && seasonsLoading) || (periodSelection === "custom" && typing);
+  const { entries, loading: entriesLoading, error, reload } = useLeaderboard(true, { since: sinceDate, enabled: !waiting });
+  const loading = waiting || entriesLoading;
 
   const allFormats = useMemo(
     () => getAvailableFormats(entries, effectiveEventType, sinceDate, untilDate),
@@ -148,11 +161,10 @@ function MetaPageInner() {
       entries,
       effectiveFormat,
       effectiveEventType,
-      basePeriod,
       sinceDate,
       untilDate,
     ),
-    [entries, effectiveFormat, effectiveEventType, basePeriod, sinceDate, untilDate],
+    [entries, effectiveFormat, effectiveEventType, sinceDate, untilDate],
   );
 
   // Top 8 heroes — filtered by period/season/custom, format, and event type
@@ -206,28 +218,13 @@ function MetaPageInner() {
     return [...heroStats].sort((a, b) => b.totalMatches - a.totalMatches)[0];
   }, [heroStats]);
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="h-8 w-48 bg-fab-surface rounded animate-pulse" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="bg-fab-surface border border-fab-border rounded-lg p-4 h-20 animate-pulse" />
-          ))}
-        </div>
-        <div className="space-y-2">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="bg-fab-surface border border-fab-border rounded-lg p-4 h-16 animate-pulse" />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
   // A failed load must not render "0 public players · 0 matches" as fact.
-  if (error && entries.length === 0) {
+  if (error && !loading && entries.length === 0) {
     return <ErrorState title="Couldn't load the community meta" onRetry={reload} />;
   }
+
+  // The page and its filters stay in place while the numbers load.
+  const shown = (n: number) => (loading ? "…" : n.toLocaleString());
 
   return (
     <div className="space-y-5">
@@ -240,7 +237,9 @@ function MetaPageInner() {
               <span className="rounded bg-fab-gold/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-fab-gold">Beta</span>
             </div>
             <p className="mt-1 text-[11px] text-fab-muted sm:text-xs">
-              {overview.totalPlayers} public players · {overview.totalMatches.toLocaleString()} matches · {overview.totalHeroes} heroes
+              {loading
+                ? "Loading matches…"
+                : `${overview.totalPlayers} public players · ${overview.totalMatches.toLocaleString()} matches · ${overview.totalHeroes} heroes`}
             </p>
           </div>
           {(effectiveFormat || effectiveEventType) && (
@@ -471,10 +470,10 @@ function MetaPageInner() {
 
       {/* Community Overview */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
-        <StatCard label="Players" value={overview.totalPlayers} icon={<Users className="w-3.5 h-3.5" />} />
-        <StatCard label="Total Matches" value={overview.totalMatches.toLocaleString()} icon={<Swords className="w-3.5 h-3.5" />} />
-        <StatCard label="Total Events" value={overview.totalEvents} icon={<CalendarDays className="w-3.5 h-3.5" />} />
-        <StatCard label="Heroes Played" value={overview.totalHeroes} icon={<Shield className="w-3.5 h-3.5" />} />
+        <StatCard label="Players" value={shown(overview.totalPlayers)} icon={<Users className="w-3.5 h-3.5" />} />
+        <StatCard label="Total Matches" value={shown(overview.totalMatches)} icon={<Swords className="w-3.5 h-3.5" />} />
+        <StatCard label="Total Events" value={shown(overview.totalEvents)} icon={<CalendarDays className="w-3.5 h-3.5" />} />
+        <StatCard label="Heroes Played" value={shown(overview.totalHeroes)} icon={<Shield className="w-3.5 h-3.5" />} />
         {/* Custom Most Played tile — hero portrait + truncated single-line
             name so long heroes like "Ira, Crimson Haze" don't wrap to three
             lines like they did with the StatCard's text-lg value slot. */}
@@ -492,7 +491,7 @@ function MetaPageInner() {
               </div>
             </div>
           ) : (
-            <p className="text-sm text-fab-dim">—</p>
+            <p className="text-sm text-fab-dim">{loading ? "…" : "—"}</p>
           )}
         </div>
       </div>
@@ -680,15 +679,19 @@ function MetaPageInner() {
       </FilterToolbar>
 
       {/* Hero List */}
-      {sortedHeroes.length === 0 ? (
+      {loading ? (
+        <div role="status" aria-label="Loading heroes" className="space-y-2">
+          {[...Array(6)].map((_, i) => (
+            <div key={i} className="bg-fab-surface border border-fab-border rounded-lg p-4 h-16 animate-pulse" />
+          ))}
+        </div>
+      ) : sortedHeroes.length === 0 ? (
         <div className="text-center py-16">
           <p className="text-fab-muted">No hero data available yet.</p>
           <p className="text-fab-dim text-sm mt-1">
-            {basePeriod !== "all"
-              ? "No data for this time period. Players need to re-import matches for weekly/monthly stats."
-              : effectiveFormat || effectiveEventType
-                ? "No data for the selected filters. Players need to re-import matches for filtered stats."
-                : "Players need to import matches for meta data to appear."}
+            {effectiveFormat || effectiveEventType
+              ? "No data for the selected filters. Players need to re-import matches for filtered stats."
+              : "Players need to import matches for meta data to appear."}
           </p>
         </div>
       ) : (
@@ -739,12 +742,14 @@ function MetaPageInner() {
           {activeSeason ? ` · ${activeSeason.name}` : ""}
           {effectiveFormat ? ` · ${effectiveFormat === "Classic Constructed" ? "CC" : effectiveFormat}` : ""}
         </p>
-        <MetaMatchupMatrix
-          format={effectiveFormat}
-          eventType={effectiveEventType}
-          sinceDate={sinceDate}
-          untilDate={untilDate}
-        />
+        {!waiting && (
+          <MetaMatchupMatrix
+            format={effectiveFormat}
+            eventType={effectiveEventType}
+            sinceDate={sinceDate}
+            untilDate={untilDate}
+          />
+        )}
       </div>
     </div>
   );
