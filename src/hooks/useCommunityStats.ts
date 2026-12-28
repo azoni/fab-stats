@@ -4,62 +4,33 @@ import { db } from "@/lib/firebase";
 
 const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
-function readCached(key: string): number {
-  if (typeof window === "undefined") return 0;
+/** Shows the count from the last visit, and gets a new one once it's 30 minutes old. */
+function loadCount(key: string, show: (count: number) => void, fetchCount: () => Promise<number>) {
+  let cached: { count: number; ts: number } | null = null;
   try {
-    const raw = localStorage.getItem(key);
-    if (raw) return JSON.parse(raw).count ?? 0;
+    cached = JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {}
-  return 0;
+  if (cached) show(cached.count ?? 0);
+  if (cached && Date.now() - cached.ts < CACHE_TTL) return;
+  fetchCount()
+    .then((count) => {
+      show(count);
+      localStorage.setItem(key, JSON.stringify({ count, ts: Date.now() }));
+    })
+    .catch(() => {});
 }
 
 export function useCommunityStats() {
-  const [userCount, setUserCount] = useState(() => readCached("fab_user_count"));
-  const [matchCount, setMatchCount] = useState(() => readCached("fab_match_count"));
+  // 0 on the first render, never the stored count: the page's HTML was built
+  // without it, and React throws that HTML away when the two differ.
+  const [userCount, setUserCount] = useState(0);
+  const [matchCount, setMatchCount] = useState(0);
 
   useEffect(() => {
-    // User count
-    const userCacheKey = "fab_user_count";
-    const userCached = localStorage.getItem(userCacheKey);
-    if (userCached) {
-      const { count, ts } = JSON.parse(userCached);
-      if (Date.now() - ts < CACHE_TTL) { setUserCount(count); }
-      else { fetchUserCount(); }
-    } else {
-      fetchUserCount();
-    }
-
-    // Match count
-    const matchCacheKey = "fab_match_count";
-    const matchCached = localStorage.getItem(matchCacheKey);
-    if (matchCached) {
-      const { count, ts } = JSON.parse(matchCached);
-      if (Date.now() - ts < CACHE_TTL) { setMatchCount(count); }
-      else { fetchMatchTotal(); }
-    } else {
-      fetchMatchTotal();
-    }
-
-    function fetchUserCount() {
-      getCountFromServer(collection(db, "usernames"))
-        .then((snap) => {
-          const count = snap.data().count;
-          setUserCount(count);
-          localStorage.setItem(userCacheKey, JSON.stringify({ count, ts: Date.now() }));
-        })
-        .catch(() => {});
-    }
-
-    function fetchMatchTotal() {
-      getAggregateFromServer(collection(db, "leaderboard"), { total: sum("totalMatches") })
-        .then((snap) => {
-          const total = snap.data().total;
-          setMatchCount(total);
-          localStorage.setItem(matchCacheKey, JSON.stringify({ count: total, ts: Date.now() }));
-        })
-        .catch(() => {});
-    }
-
+    loadCount("fab_user_count", setUserCount, async () => (await getCountFromServer(collection(db, "usernames"))).data().count);
+    loadCount("fab_match_count", setMatchCount, async () =>
+      (await getAggregateFromServer(collection(db, "leaderboard"), { total: sum("totalMatches") })).data().total,
+    );
   }, []);
 
   return { userCount, matchCount };
