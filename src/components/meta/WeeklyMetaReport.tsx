@@ -1,11 +1,10 @@
 "use client";
 
 /**
- * "This week in the meta" — renders the newest PUBLISHED article from the
- * weekly meta-article pipeline inline on /meta. When the newest one is older
- * than that, it is shown as the latest article instead. The generator writes drafts
- * every Monday; a human publishes via the admin console. Renders nothing when
- * no published article exists, so the card is inert until one ships.
+ * "This week in the meta": shows the newest PUBLISHED article about the meta
+ * on /meta, or calls it the latest article when it is older than ten days.
+ * Articles are written with scripts/generate-article.ts and published by hand in
+ * the admin console. Renders nothing while no article is published.
  *
  * Reads are cheap: equality filter (no composite index needed), client-side
  * sort, 30-minute localStorage cache.
@@ -19,7 +18,7 @@ import type { ArticleRecord } from "@/types";
 
 const CACHE_KEY = "fab_weekly_meta_article";
 const CACHE_TTL = 30 * 60 * 1000;
-/** One missed Monday is fine; after that an article isn't about this week. */
+/** After ten days an article isn't about this week any more. */
 const THIS_WEEK_MS = 10 * 24 * 60 * 60 * 1000;
 
 function isFromThisWeek(publishedAt: string): boolean {
