@@ -261,7 +261,7 @@ export function ProfileCustomizeDrawer({
   const bgLabel = profile.siteBackgroundId && profile.siteBackgroundId !== "none" ? profile.siteBackgroundId : "None";
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Customize your profile">
+    <div className="fixed inset-0 z-[55] flex justify-end" role="dialog" aria-modal="true" aria-label="Customize your profile">
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div className="relative flex h-full w-full max-w-md flex-col border-l border-fab-border bg-fab-surface shadow-2xl">
         <div className="flex items-center justify-between border-b border-fab-border px-4 py-3">

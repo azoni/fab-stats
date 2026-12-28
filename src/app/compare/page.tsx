@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useLeaderboard } from "@/hooks/useLeaderboard";
 import { logActivity } from "@/lib/activity-log";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
+import { CardPreview } from "@/components/share/CardPreview";
 import { useAuth } from "@/contexts/AuthContext";
 import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
@@ -1406,10 +1407,10 @@ function CompareShareModal({
           </button>
         </div>
 
-        <div className="p-4 flex justify-center overflow-x-auto">
-          <div ref={cardRef}>
+        <div className="p-4">
+          <CardPreview ref={cardRef}>
             <CompareCard data={compareData} theme={selectedTheme} />
-          </div>
+          </CardPreview>
         </div>
 
         <div className="px-4 pb-3">

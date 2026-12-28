@@ -13,6 +13,7 @@ import {
 } from "@/components/profile/TrophyCase";
 import { FINISH_THEMES, type FinishTheme } from "@/components/profile/BestFinishCard";
 import { CornerFiligree, OrnamentalDivider, CardBackgroundPattern, AccentTopBar, InnerVignette } from "@/components/share/CardOrnaments";
+import { CardPreview } from "@/components/share/CardPreview";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
 
 // ── Placement Card ──
@@ -203,10 +204,10 @@ export function PlacementShareModal({ playerName, finish, onClose }: PlacementSh
         </div>
 
         {/* Card preview */}
-        <div className="px-4 pt-3 pb-2 sm:p-4 flex justify-center overflow-x-auto">
-          <div ref={cardRef}>
+        <div className="px-4 pt-3 pb-2 sm:p-4">
+          <CardPreview ref={cardRef}>
             <PlacementShareCard data={cardData} theme={selectedTheme} />
-          </div>
+          </CardPreview>
         </div>
 
         {/* Theme picker */}

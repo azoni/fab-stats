@@ -6,6 +6,7 @@ import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 import { logActivity } from "@/lib/activity-log";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
 import { CornerFiligree, OrnamentalDivider, CardBackgroundPattern, AccentTopBar, InnerVignette } from "@/components/share/CardOrnaments";
+import { CardPreview } from "@/components/share/CardPreview";
 
 const SEGMENT_COLORS = [
   "#c9a84c", "#60a5fa", "#f87171", "#34d399", "#a78bfa",
@@ -229,10 +230,10 @@ export function MetaOverviewShareModal({ overview, heroStats, title, subtitle, o
           </button>
         </div>
 
-        <div className="px-4 pt-3 pb-2 sm:p-4 flex justify-center overflow-x-auto">
-          <div ref={cardRef}>
+        <div className="px-4 pt-3 pb-2 sm:p-4">
+          <CardPreview ref={cardRef}>
             <MetaOverviewCard overview={overview} heroStats={heroStats} title={title} subtitle={subtitle} theme={selectedTheme} />
-          </div>
+          </CardPreview>
         </div>
 
         <div className="px-4 pb-2 sm:pb-3">

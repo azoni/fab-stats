@@ -5,6 +5,7 @@ import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 import { localDate } from "@/lib/constants";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
 import { CornerFiligree, OrnamentalDivider, CardBackgroundPattern, AccentTopBar, InnerVignette } from "@/components/share/CardOrnaments";
+import { CardPreview } from "@/components/share/CardPreview";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfileBackgroundCatalog } from "@/hooks/useProfileBackgroundCatalog";
 import { appendCatalogBackgroundThemes } from "@/lib/catalog-share-themes";
@@ -380,10 +381,10 @@ export function BestFinishShareModal({
         </div>
 
         {/* Card preview */}
-        <div className="px-4 pt-3 pb-2 sm:p-4 flex justify-center overflow-x-auto">
-          <div ref={cardRef}>
+        <div className="px-4 pt-3 pb-2 sm:p-4">
+          <CardPreview ref={cardRef}>
             <BestFinishCard data={finishData} theme={selectedTheme} />
-          </div>
+          </CardPreview>
         </div>
 
         {/* Theme picker */}

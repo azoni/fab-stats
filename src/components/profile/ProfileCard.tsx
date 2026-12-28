@@ -6,6 +6,7 @@ import type { Achievement } from "@/types";
 
 import { logActivity } from "@/lib/activity-log";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
+import { CardPreview } from "@/components/share/CardPreview";
 import { EMBLEM_COMPONENTS, EMBLEM_COLORS } from "@/components/profile/EmblemIcons";
 import { AchievementIcon } from "@/components/gamification/AchievementIcons";
 import { BadgeTierWrapper } from "@/components/profile/BadgeTierWrapper";
@@ -630,13 +631,11 @@ export function ProfileShareModal({
           </button>
         </div>
 
-        {/* Card preview — scale down on mobile to fit viewport */}
-        <div className="px-4 pt-2 pb-1 sm:p-4 flex justify-center overflow-hidden">
-          <div className="scale-[0.75] sm:scale-100 origin-top -mb-[25%] sm:mb-0">
-            <div ref={cardRef}>
-              <ProfileCard data={data} theme={selectedTheme} />
-            </div>
-          </div>
+        {/* Card preview */}
+        <div className="px-4 pt-2 pb-1 sm:p-4 overflow-hidden">
+          <CardPreview ref={cardRef}>
+            <ProfileCard data={data} theme={selectedTheme} />
+          </CardPreview>
         </div>
 
         {/* Theme picker */}

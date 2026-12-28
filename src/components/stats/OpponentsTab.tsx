@@ -13,6 +13,7 @@ import { localDate } from "@/lib/constants";
 import { allHeroes as knownHeroes } from "@/lib/heroes";
 import { getEventType, getMatchVenue, getVenueOptions, isRatedMatch } from "@/lib/stats";
 import { RivalryCard, buildRivalryUrl, CARD_THEMES, type CardTheme } from "@/components/opponents/RivalryCard";
+import { CardPreview } from "@/components/share/CardPreview";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
 import type { User } from "firebase/auth";
 
@@ -777,10 +778,10 @@ function ShareModal({
           </button>
         </div>
 
-        <div className="p-4 flex justify-center overflow-x-auto">
-          <div ref={cardRef}>
+        <div className="p-4">
+          <CardPreview ref={cardRef}>
             <RivalryCard data={rivalryData} theme={selectedTheme} />
-          </div>
+          </CardPreview>
         </div>
 
         <div className="px-4 pb-3">
