@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import Link from "next/link";
 import { useMatches } from "@/hooks/useMatches";
 import { useAuth } from "@/contexts/AuthContext";
-import { computeOverallStats, computeHeroStats, computeEventStats } from "@/lib/stats";
+import { byTimePlayed, computeOverallStats, computeHeroStats, computeEventStats } from "@/lib/stats";
 import { computeEloRating, getEloTier } from "@/lib/elo";
 import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
@@ -42,7 +42,7 @@ export default function ShareStatsPage() {
   const recentForm = useMemo(() => {
     const recent = [...matches]
       .filter((m) => m.result !== MatchResult.Bye)
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .sort((a, b) => byTimePlayed(b, a))
       .slice(0, 20);
     const wins = recent.filter((m) => m.result === MatchResult.Win).length;
     const losses = recent.filter((m) => m.result === MatchResult.Loss).length;

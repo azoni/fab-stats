@@ -5,6 +5,7 @@ import { useMatches } from "@/hooks/useMatches";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTeamOnce } from "@/hooks/useTeam";
 import {
+  byTimePlayed,
   computeTrends,
   computeRollingWinRate,
   computeHeroStats,
@@ -243,7 +244,7 @@ export default function TrendsPage() {
   // First half vs second half of career
   const halfComparison = useMemo(() => {
     if (filteredMatches.length < 10) return null;
-    const sorted = [...filteredMatches].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const sorted = [...filteredMatches].sort(byTimePlayed);
     const mid = Math.floor(sorted.length / 2);
     const first = sorted.slice(0, mid);
     const second = sorted.slice(mid);
@@ -308,8 +309,7 @@ export default function TrendsPage() {
 
   // Streaks
   const streakInfo = useMemo(() => {
-    const sorted = [...filteredMatches].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-    return computeStreaks(sorted);
+    return computeStreaks([...filteredMatches].sort(byTimePlayed));
   }, [filteredMatches]);
 
   // Events played
@@ -333,7 +333,7 @@ export default function TrendsPage() {
   const cumulativeData = useMemo(() => {
     const sorted = [...filteredMatches]
       .filter((m) => m.result !== MatchResult.Bye)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      .sort(byTimePlayed);
     if (sorted.length === 0) return [];
     let wins = 0;
     let losses = 0;
@@ -440,11 +440,10 @@ export default function TrendsPage() {
   const recentVsAllTime = useMemo(() => {
     const nonBye = matches.filter((m) => m.result !== MatchResult.Bye);
     if (nonBye.length < 10) return null;
-    const sorted = [...nonBye].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     const cutoff30 = new Date();
     cutoff30.setDate(cutoff30.getDate() - 30);
     const cutoffTime = cutoff30.getTime();
-    const recent30 = sorted.filter((m) => new Date(m.date).getTime() >= cutoffTime);
+    const recent30 = nonBye.filter((m) => new Date(m.date).getTime() >= cutoffTime);
     if (recent30.length < 3) return null;
     const wr = (arr: typeof nonBye) => {
       const w = arr.filter((m) => m.result === MatchResult.Win).length;
@@ -458,7 +457,7 @@ export default function TrendsPage() {
   // Personal records
   const personalRecords = useMemo(() => {
     if (filteredMatches.length < 5) return null;
-    const sorted = [...filteredMatches].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const sorted = [...filteredMatches].sort(byTimePlayed);
 
     // Most matches in a single day
     const dayCounts = new Map<string, number>();

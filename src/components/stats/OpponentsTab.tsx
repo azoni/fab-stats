@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { logActivity } from "@/lib/activity-log";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
-import { computeOpponentStats } from "@/lib/stats";
+import { byTimePlayed, computeEventStats, computeOpponentStats } from "@/lib/stats";
 import { MatchCard } from "@/components/matches/MatchCard";
 import { ChevronUpIcon, ChevronDownIcon } from "@/components/icons/NavIcons";
 import { MatchResult, type MatchRecord, type OpponentStats, type UserProfile } from "@/types";
@@ -201,16 +201,9 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
 
   const aggregateStats = (() => {
     const totalWins = opponentStats.reduce((s, o) => s + o.wins, 0);
-    const events = new Set<string>();
-    for (const o of opponentStats) {
-      for (const m of o.matches) {
-        const eventName = m.notes?.split(" | ")[0];
-        if (eventName) events.add(eventName);
-      }
-    }
     return {
       winRate: totalMatchCount > 0 ? (totalWins / totalMatchCount) * 100 : 0,
-      uniqueEvents: events.size,
+      uniqueEvents: computeEventStats(filteredMatches).length,
     };
   })();
 
@@ -530,7 +523,7 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "text-copied" | "sharing">("idle");
   const [showShareModal, setShowShareModal] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
-  const sortedMatches = [...opp.matches].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const sortedMatches = [...opp.matches].sort((a, b) => byTimePlayed(b, a));
   let currentStreak = 0;
   let streakType: MatchResult | null = null;
   for (const m of sortedMatches) {
@@ -550,7 +543,8 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
   const ratedLosses = ratedMatches.filter((m) => m.result === MatchResult.Loss).length;
   const ratedDraws = ratedMatches.filter((m) => m.result === MatchResult.Draw).length;
 
-  const events = [...new Set(opp.matches.map((m) => m.notes?.split(" | ")[0]).filter(Boolean))];
+  const eventCount = computeEventStats(opp.matches).length;
+  const eventNames = [...new Set(opp.matches.map((m) => m.notes?.split(" | ")[0]).filter(Boolean))];
   const formats = [...new Set(opp.matches.map((m) => m.format))];
   const dates = opp.matches.map((m) => localDate(m.date).getTime());
   const firstDate = new Date(Math.min(...dates)).toLocaleDateString();
@@ -640,7 +634,7 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
               <p className="text-xs text-fab-dim">Win Rate</p>
             </div>
             <div className="bg-fab-bg rounded-lg p-3 text-center border-l-2 border-purple-400/50">
-              <p className="text-lg font-bold text-fab-text">{events.length}</p>
+              <p className="text-lg font-bold text-fab-text">{eventCount}</p>
               <p className="text-xs text-fab-dim">Events Together</p>
             </div>
             <div className={`bg-fab-bg rounded-lg p-3 text-center border-l-2 ${streakType === MatchResult.Win ? "border-fab-win/50" : streakType === MatchResult.Loss ? "border-fab-loss/50" : "border-fab-border"}`}>
@@ -680,11 +674,11 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
             />
           )}
 
-          {events.length > 0 && (
+          {eventNames.length > 0 && (
             <div className="px-4 pb-3">
               <p className="text-xs text-fab-muted mb-2">Events</p>
               <div className="flex flex-wrap gap-1">
-                {events.map((e, i) => (
+                {eventNames.map((e, i) => (
                   <span key={i} className="text-xs px-2 py-1 rounded bg-fab-bg text-fab-dim">{e}</span>
                 ))}
               </div>

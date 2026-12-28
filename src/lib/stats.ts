@@ -72,12 +72,16 @@ export function dateMs(str: string | undefined | null): number {
   return cacheSet(dateMsCache, key, new Date(key).getTime());
 }
 
+/** Sort order for matches: the order they were played in, oldest first. A date
+ *  alone isn't enough for anything about streaks, as all rounds of an event share it. */
+export function byTimePlayed(a: MatchRecord, b: MatchRecord): number {
+  return dateMs(a.date) - dateMs(b.date)
+    || getRoundNumber(a) - getRoundNumber(b)
+    || dateMs(a.createdAt) - dateMs(b.createdAt);
+}
+
 export function computeOverallStats(matches: MatchRecord[]): OverallStats {
-  const sorted = [...matches].sort(
-    (a, b) => dateMs(a.date) - dateMs(b.date)
-      || getRoundNumber(a) - getRoundNumber(b)
-      || dateMs(a.createdAt) - dateMs(b.createdAt)
-  );
+  const sorted = [...matches].sort(byTimePlayed);
   const { wins: totalWins, losses: totalLosses, draws: totalDraws, byes: totalByes } = countResults(sorted);
   const totalMatches = totalWins + totalLosses + totalDraws;
   const overallWinRate = totalMatches > 0 ? (totalWins / totalMatches) * 100 : 0;
@@ -278,9 +282,7 @@ export function computeOpponentStats(matches: MatchRecord[]): OpponentStats[] {
         winRate: oppMatches.length > 0 ? (wins / oppMatches.length) * 100 : 0,
         heroesPlayed,
         opponentHeroes,
-        matches: oppMatches.sort(
-          (a, b) => dateMs(b.date) - dateMs(a.date)
-        ),
+        matches: oppMatches.sort((a, b) => byTimePlayed(b, a)),
       };
     })
     .sort((a, b) => b.totalMatches - a.totalMatches);
@@ -290,11 +292,7 @@ export function computeTrends(
   matches: MatchRecord[],
   granularity: "weekly" | "monthly" = "weekly"
 ): TrendDataPoint[] {
-  const sorted = [...matches].sort(
-    (a, b) => dateMs(a.date) - dateMs(b.date)
-      || getRoundNumber(a) - getRoundNumber(b)
-      || dateMs(a.createdAt) - dateMs(b.createdAt)
-  );
+  const sorted = [...matches].sort(byTimePlayed);
 
   if (sorted.length === 0) return [];
 
@@ -335,11 +333,7 @@ export function computeRollingWinRate(
 
   const sorted = [...matches]
     .filter((m) => m.result !== MatchResult.Bye)
-    .sort(
-      (a, b) => dateMs(a.date) - dateMs(b.date)
-        || getRoundNumber(a) - getRoundNumber(b)
-        || dateMs(a.createdAt) - dateMs(b.createdAt)
-    );
+    .sort(byTimePlayed);
 
   const results: { index: number; winRate: number; date: string }[] = [];
   let windowWins = 0;
