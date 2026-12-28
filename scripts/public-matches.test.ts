@@ -19,6 +19,7 @@ import {
   computePlayoffFinishes,
 } from "../src/lib/stats";
 import { evaluateAchievements } from "../src/lib/achievements";
+import { countOpponents } from "../src/lib/opponent-groups";
 import { commonOpponents, headToHead } from "../src/lib/versus";
 import { MatchResult, type MatchRecord } from "../src/types";
 
@@ -161,4 +162,14 @@ test("versus: shared opponents carry the name from my own history", () => {
   const sam = common.find((c) => c.name === "Sam Example")!;
   assert.deepEqual([sam.p1Wins, sam.p2Losses, sam.edge], [1, 1, "p1"]);
   assert.ok(!JSON.stringify(common).includes("Only Theirs"));
+});
+
+test("an opponent under a new name is the same person, and unnamed ones can't be counted", () => {
+  const matches = [
+    M("win", "Sam Example", "7"), M("loss", "Sammy", "7"), M("win", "Example, Sam"), // one person
+    M("win", "Kim Testcase"), M("win", "kim testcase "), // one more
+    M("loss"), M("win", "Unknown"), M("bye", "BYE"),
+  ];
+  assert.equal(countOpponents(matches), 2);
+  assert.equal(countOpponents([]), 0);
 });

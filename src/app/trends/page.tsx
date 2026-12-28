@@ -35,6 +35,7 @@ import {
   AreaChart,
   Area,
 } from "recharts";
+import { countOpponents } from "@/lib/opponent-groups";
 import { localDate } from "@/lib/constants";
 import { computeEloHistory, getEloTier } from "@/lib/elo";
 import { TrendsIcon } from "@/components/icons/NavIcons";
@@ -473,7 +474,7 @@ export default function TrendsPage() {
     const streaks = computeStreaks(sorted);
 
     // Total unique opponents
-    const uniqueOpponents = new Set(filteredMatches.map((m) => m.opponentName).filter(Boolean)).size;
+    const uniqueOpponents = countOpponents(filteredMatches);
 
     // Total events
     const totalEvents = eventStats.length;
@@ -896,7 +897,7 @@ export default function TrendsPage() {
         <CollapsibleSection id="heroes" title="Hero Performance" subtitle="Win rate by hero played (min 3 matches)" collapsed={collapsed} toggle={toggle}>
           <div className="space-y-2.5">
             {heroStats.slice(0, 10).map((h) => (
-              <div key={h.heroName}>
+              <Link key={h.heroName} href={`/events?hero=${encodeURIComponent(h.heroName)}`} className="block hover:opacity-80 transition-opacity">
                 <div className="flex items-center justify-between text-sm mb-1">
                   <span className="text-fab-text font-medium">{h.heroName}</span>
                   <span className="text-fab-dim">
@@ -912,7 +913,7 @@ export default function TrendsPage() {
                     style={{ width: `${Math.min(h.winRate, 100)}%` }}
                   />
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </CollapsibleSection>
@@ -1166,7 +1167,7 @@ export default function TrendsPage() {
         <CollapsibleSection id="venue" title="Venue Performance" subtitle="Win rate by location (min 3 matches)" collapsed={collapsed} toggle={toggle}>
           <div className="space-y-3">
             {venueData.slice(0, 8).map((v) => (
-              <div key={v.venue}>
+              <Link key={v.venue} href={`/events?venue=${encodeURIComponent(v.venue)}`} className="block hover:opacity-80 transition-opacity">
                 <div className="flex items-center justify-between text-sm mb-1">
                   <span className="text-fab-text truncate mr-3">{v.venue}</span>
                   <span className="text-fab-dim shrink-0">
@@ -1182,7 +1183,7 @@ export default function TrendsPage() {
                     style={{ width: `${v.winRate}%` }}
                   />
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </CollapsibleSection>

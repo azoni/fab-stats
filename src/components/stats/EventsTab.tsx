@@ -4,14 +4,11 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { computeEventStats, computeOverallStats, computePlayoffFinishes, computeBestFinish, getMatchVenue, getVenueOptions } from "@/lib/stats";
-import { updateLeaderboardEntry } from "@/lib/leaderboard";
-import { propagateHeroToOpponent } from "@/lib/match-linking";
-import { recountEditedMatches } from "@/lib/hero-matchups";
 import { deleteFeedEventsForEvent, setPlacementDecklistUrl } from "@/lib/feed";
 import { EventCard } from "@/components/events/EventCard";
 import type { EventStats } from "@/types";
 import { localDate } from "@/lib/constants";
-import { type GameFormat, type MatchRecord, type UserProfile } from "@/types";
+import type { MatchRecord, MatchUpdates, UserProfile } from "@/types";
 import { QuickEventImportModal } from "@/components/events/QuickEventImportModal";
 import type { User } from "firebase/auth";
 
@@ -23,20 +20,15 @@ interface EventsTabProps {
   matches: MatchRecord[];
   user: User | null;
   profile: UserProfile | null;
-  updateMatch: (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => Promise<void>;
-  deleteMatch?: (id: string) => Promise<void>;
+  updateMatches: (matchIds: string[], updates: MatchUpdates) => Promise<void>;
+  deleteMatch: (id: string) => Promise<void>;
+  deleteMatches: (matchIds: string[]) => Promise<void>;
   refreshMatches: () => Promise<void>;
-  batchUpdateHero: (matchIds: string[], hero: string) => Promise<void>;
-  batchUpdateFormat: (matchIds: string[], format: GameFormat) => Promise<void>;
-  batchUpdateDay2?: (matchIds: string[], day2: boolean) => Promise<void>;
-  batchUpdateEventType: (matchIds: string[], eventTypeOverride: string) => Promise<void>;
-  batchUpdateDecklist?: (matchIds: string[], decklistUrl: string | null) => Promise<void>;
-  batchDeleteMatches: (matchIds: string[]) => Promise<void>;
   hideOpponentNames?: boolean;
   privacyControl?: ReactNode;
 }
 
-export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, refreshMatches, batchUpdateHero, batchUpdateFormat, batchUpdateEventType, batchUpdateDay2, batchUpdateDecklist, batchDeleteMatches, hideOpponentNames = false, privacyControl }: EventsTabProps) {
+export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, deleteMatches, refreshMatches, hideOpponentNames = false, privacyControl }: EventsTabProps) {
   const searchParams = useSearchParams();
   const [filterFormat, setFilterFormat] = useState("all");
   const [filterEventType, setFilterEventType] = useState("all");
@@ -50,124 +42,25 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
   const [filterVenue, setFilterVenue] = useState("all");
   const [importModalOpen, setImportModalOpen] = useState(false);
 
-  const handleBatchUpdateHero = useCallback(
-    async (matchIds: string[], hero: string) => {
-      await batchUpdateHero(matchIds, hero);
-      if (profile && matches.length > 0) {
-        const updated = matches.map((m) =>
-          matchIds.includes(m.id) ? { ...m, heroPlayed: hero } : m
-        );
-        updateLeaderboardEntry(profile, updated).catch(() => {});
-      }
-      if (user) {
-        const edited = matches.filter((m) => matchIds.includes(m.id));
-        for (const match of edited) propagateHeroToOpponent(user.uid, match, hero).catch(() => {});
-        recountEditedMatches(user.uid, edited, { heroPlayed: hero }).catch(() => {});
-      }
-    },
-    [batchUpdateHero, profile, matches, user]
-  );
-
-  const handleBatchUpdateFormat = useCallback(
-    async (matchIds: string[], format: GameFormat) => {
-      await batchUpdateFormat(matchIds, format);
-      if (profile && matches.length > 0) {
-        const updated = matches.map((m) =>
-          matchIds.includes(m.id) ? { ...m, format } : m
-        );
-        updateLeaderboardEntry(profile, updated).catch(() => {});
-      }
-      if (user) {
-        recountEditedMatches(user.uid, matches.filter((m) => matchIds.includes(m.id)), { format }).catch(() => {});
-      }
-    },
-    [batchUpdateFormat, profile, matches, user]
-  );
-
-  const handleBatchUpdateDay2 = useCallback(
-    async (matchIds: string[], day2: boolean) => {
-      if (!batchUpdateDay2) return;
-      await batchUpdateDay2(matchIds, day2);
-      // Day 2 doesn't affect leaderboard stats, so no recompute needed.
-    },
-    [batchUpdateDay2]
-  );
-
-  const handleBatchUpdateEventType = useCallback(
-    async (matchIds: string[], eventTypeOverride: string) => {
-      await batchUpdateEventType(matchIds, eventTypeOverride);
-      if (profile && matches.length > 0) {
-        const updated = matches.map((m) =>
-          matchIds.includes(m.id) ? { ...m, eventTypeOverride: eventTypeOverride || undefined } : m
-        );
-        updateLeaderboardEntry(profile, updated).catch(() => {});
-      }
-      if (user) {
-        recountEditedMatches(user.uid, matches.filter((m) => matchIds.includes(m.id)), {
-          eventTypeOverride: eventTypeOverride || undefined,
-        }).catch(() => {});
-      }
-    },
-    [batchUpdateEventType, profile, matches, user]
-  );
-
   const handleSetDecklist = useCallback(
     async (event: EventStats, decklistUrl: string | null) => {
-      if (!batchUpdateDecklist) return;
-      // Stamp the URL on every match of the event (durable + editor source of
-      // truth), then reflect it onto the placement feed card if one exists.
-      await batchUpdateDecklist(event.matches.map((m) => m.id), decklistUrl);
+      // On every match of the event, which keeps it, and on the placement's feed card if there is one
+      await updateMatches(event.matches.map((m) => m.id), { decklistUrl: decklistUrl || undefined });
       if (user) {
         setPlacementDecklistUrl(user.uid, event.eventName, event.eventDate, decklistUrl).catch(console.error);
       }
     },
-    [batchUpdateDecklist, user]
+    [updateMatches, user]
   );
 
   const handleDeleteEvent = useCallback(
     async (matchIds: string[], eventName: string, eventDate: string) => {
-      await batchDeleteMatches(matchIds);
-      if (profile && matches.length > 0) {
-        const idSet = new Set(matchIds);
-        const remaining = matches.filter((m) => !idSet.has(m.id));
-        updateLeaderboardEntry(profile, remaining).catch(() => {});
-      }
+      await deleteMatches(matchIds);
       if (user) {
         deleteFeedEventsForEvent(user.uid, eventName, eventDate).catch(console.error);
       }
     },
-    [batchDeleteMatches, profile, matches, user]
-  );
-
-  const handleUpdateMatch = useCallback(
-    async (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => {
-      await updateMatch(id, updates);
-      const isOpponentHeroOnly = Object.keys(updates).length === 1 && "opponentHero" in updates;
-      if (!isOpponentHeroOnly && profile && matches.length > 0) {
-        const updated = matches.map((m) => m.id === id ? { ...m, ...updates } : m);
-        updateLeaderboardEntry(profile, updated).catch(() => {});
-      }
-      const match = matches.find((m) => m.id === id);
-      if (user && match) {
-        if (updates.heroPlayed) propagateHeroToOpponent(user.uid, match, updates.heroPlayed).catch(() => {});
-        recountEditedMatches(user.uid, [match], updates).catch(() => {});
-      }
-    },
-    [updateMatch, profile, matches, user]
-  );
-
-  const handleDeleteMatch = useCallback(
-    async (id: string) => {
-      if (!deleteMatch) return;
-      await deleteMatch(id);
-      // useMatches.deleteMatch already decrements community hero matchups.
-      // Recompute the user's own leaderboard against the post-delete set.
-      if (profile) {
-        const remaining = matches.filter((m) => m.id !== id);
-        updateLeaderboardEntry(profile, remaining).catch(() => {});
-      }
-    },
-    [deleteMatch, profile, matches],
+    [deleteMatches, user]
   );
 
   // Refresh match cache on mount to pick up opponent hero updates written to Firestore
@@ -175,7 +68,7 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
   useEffect(() => {
     if (!user || didRefreshRef.current) return;
     didRefreshRef.current = true;
-    refreshMatches();
+    refreshMatches().catch(() => {});
   }, [user, refreshMatches]);
 
   // Auto-open import modal from ?import=1 (e.g. from navbar "Log Event")
@@ -187,9 +80,11 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
     const urlFormat = searchParams.get("format");
     const urlType = searchParams.get("type");
     const urlHero = searchParams.get("hero");
+    const urlVenue = searchParams.get("venue");
     if (urlFormat) setFilterFormat(urlFormat);
     if (urlType) setFilterEventType(urlType);
     if (urlHero) setFilterHero(urlHero);
+    if (urlVenue) setFilterVenue(urlVenue);
   }, [searchParams]);
 
   // Reset to page 1 when filters/search/sort change
@@ -213,9 +108,9 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
   }, []);
 
   const allHeroes = useMemo(() => {
-    const heroes = new Set(eventStats.map(getEventHero).filter(Boolean)) as Set<string>;
-    return [...heroes].sort();
-  }, [eventStats, getEventHero]);
+    const heroes = new Set(eventStats.flatMap((e) => e.matches.map((m) => m.heroPlayed)));
+    return [...heroes].filter((h) => h && h !== "Unknown").sort();
+  }, [eventStats]);
 
   const hasUnsetHeroes = useMemo(() => {
     return eventStats.some((e) => !getEventHero(e));
@@ -247,7 +142,7 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
     if (filterHero === "none") {
       result = result.filter((e) => !getEventHero(e));
     } else if (filterHero !== "all") {
-      result = result.filter((e) => getEventHero(e) === filterHero);
+      result = result.filter((e) => e.matches.some((m) => m.heroPlayed === filterHero));
     }
     if (filterTop8) {
       result = result.filter((e) => playoffEventKeys.has(`${e.eventName}|${e.eventDate}`));
@@ -562,7 +457,7 @@ export function EventsTab({ matches, user, profile, updateMatch, deleteMatch, re
           </p>
           <div className="space-y-2">
             {pageEvents.map((event) => (
-              <EventCard key={`${event.eventName}-${event.eventDate}`} event={event} playerName={profile?.displayName || profile?.username} editable={!!user} onBatchUpdateHero={handleBatchUpdateHero} onBatchUpdateFormat={handleBatchUpdateFormat} onBatchUpdateEventType={handleBatchUpdateEventType} onBatchUpdateDay2={batchUpdateDay2 ? handleBatchUpdateDay2 : undefined} onSetDecklist={batchUpdateDecklist ? handleSetDecklist : undefined} onDeleteEvent={handleDeleteEvent} onUpdateMatch={handleUpdateMatch} onDeleteMatch={deleteMatch ? handleDeleteMatch : undefined} missingGemId={!!user && !profile?.gemId} obfuscateOpponents={hideOpponentNames} />
+              <EventCard key={`${event.eventName}-${event.eventDate}`} event={event} playerName={profile?.displayName || profile?.username} editable={!!user} venues={allVenues} onUpdateMatches={updateMatches} onSetDecklist={handleSetDecklist} onDeleteEvent={handleDeleteEvent} onDeleteMatch={deleteMatch} missingGemId={!!user && !profile?.gemId} obfuscateOpponents={hideOpponentNames} />
             ))}
           </div>
         </>

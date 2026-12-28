@@ -117,12 +117,29 @@ export async function getLeaguesByIds(ids: string[]): Promise<League[]> {
   return out;
 }
 
+/** A league's address from its name: plain letters and numbers, at most 50 characters. */
 export function slugifyLeague(name: string): string {
   return name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
-    .trim()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-/, "")
+    .slice(0, 50)
+    .replace(/-$/, "");
+}
+
+/** A free address for a new league. The form doesn't ask for one, so a name that is
+ *  taken gets a number, and a name without Latin letters gets part of the league's id. */
+async function freeLeagueSlug(name: string, leagueId: string): Promise<string> {
+  const base = slugifyLeague(name);
+  if (base.length >= 2) {
+    for (const slug of [base, `${base}-2`, `${base}-3`, `${base}-4`, `${base}-5`]) {
+      const taken = await getDoc(doc(db, "leaguenames", slug));
+      if (!taken.exists()) return slug;
+    }
+  }
+  return `league-${leagueId.slice(0, 10).toLowerCase()}`;
 }
 
 export const DEFAULT_SCORING_RULES: LeagueScoringRules = {
@@ -139,7 +156,6 @@ export async function createLeague(
   profile: UserProfile,
   opts: {
     name: string;
-    slug?: string;
     description?: string;
     city?: string;
     region?: string;
@@ -191,28 +207,18 @@ export async function createLeague(
   // De-dupe and ensure slug shape
   opts.storeSlugs = Array.from(new Set(opts.storeSlugs.filter(Boolean)));
 
-  const slugBase = opts.slug ? slugifyLeague(opts.slug) : slugifyLeague(trimmedName);
-  if (!slugBase || slugBase.length < 2) {
-    throw new Error("URL slug must be at least 2 characters.");
-  }
-  if (slugBase.length > 50) {
-    throw new Error("URL slug must be 50 characters or less.");
-  }
-  const slugTaken = await getDoc(doc(db, "leaguenames", slugBase));
-  if (slugTaken.exists()) {
-    throw new Error("This league URL slug is already taken.");
-  }
 
   const now = new Date().toISOString();
   const leagueRef = doc(leaguesCollection());
   const leagueId = leagueRef.id;
+  const slug = await freeLeagueSlug(trimmedName, leagueId);
 
   const scoringRules: LeagueScoringRules = opts.scoringRules || DEFAULT_SCORING_RULES;
 
   const leagueData: Record<string, unknown> = {
     id: leagueId,
     name: trimmedName,
-    slug: slugBase,
+    slug,
     organizerUid: profile.uid,
     organizerName: profile.displayName,
     startDate: opts.startDate,
@@ -251,7 +257,7 @@ export async function createLeague(
 
   const batch = writeBatch(db);
   batch.set(doc(leagueMembersCollection(leagueId), profile.uid), memberData);
-  batch.set(doc(db, "leaguenames", slugBase), { leagueId, name: trimmedName });
+  batch.set(doc(db, "leaguenames", slug), { leagueId, name: trimmedName });
   await batch.commit();
 
   return leagueId;

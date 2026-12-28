@@ -22,7 +22,7 @@ interface StatsHubProps {
 export function StatsHub({ defaultTab, showTabs = true }: StatsHubProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { matches, isLoaded, error: matchesError, updateMatch, deleteMatch, refreshMatches, batchUpdateHero, batchUpdateFormat, batchUpdateEventType, batchUpdateDay2, batchUpdateDecklist, batchDeleteMatches } = useMatches();
+  const { matches, isLoaded, error: matchesError, updateMatch, updateMatches, deleteMatch, deleteMatches, refreshMatches } = useMatches();
   const { user, profile } = useAuth();
   const [hideOpponentNames, setHideOpponentNames] = useState(false);
   const [privacyPrefLoaded, setPrivacyPrefLoaded] = useState(false);
@@ -104,15 +104,10 @@ export function StatsHub({ defaultTab, showTabs = true }: StatsHubProps) {
           matches={matches}
           user={user}
           profile={profile}
-          updateMatch={updateMatch}
+          updateMatches={updateMatches}
           deleteMatch={deleteMatch}
+          deleteMatches={deleteMatches}
           refreshMatches={refreshMatches}
-          batchUpdateHero={batchUpdateHero}
-          batchUpdateFormat={batchUpdateFormat}
-          batchUpdateEventType={batchUpdateEventType}
-          batchUpdateDay2={batchUpdateDay2}
-          batchUpdateDecklist={batchUpdateDecklist}
-          batchDeleteMatches={batchDeleteMatches}
           hideOpponentNames={hideOpponentNames}
           privacyControl={privacyControl}
         />

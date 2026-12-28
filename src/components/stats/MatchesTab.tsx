@@ -1,20 +1,16 @@
 "use client";
-import { useCallback } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { MatchList } from "@/components/matches/MatchList";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { updateLeaderboardEntry } from "@/lib/leaderboard";
-import { propagateHeroToOpponent } from "@/lib/match-linking";
-import { recountEditedMatches } from "@/lib/hero-matchups";
-import type { MatchRecord, UserProfile } from "@/types";
+import type { MatchRecord, MatchUpdates, UserProfile } from "@/types";
 import type { User } from "firebase/auth";
 
 interface MatchesTabProps {
   matches: MatchRecord[];
   user: User | null;
   profile: UserProfile | null;
-  updateMatch: (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => Promise<void>;
+  updateMatch: (id: string, updates: MatchUpdates) => Promise<void>;
   deleteMatch?: (id: string) => Promise<void>;
   hideOpponentNames?: boolean;
   privacyControl?: ReactNode;
@@ -25,37 +21,6 @@ interface MatchesTabProps {
 }
 
 export function MatchesTab({ matches, user, profile, updateMatch, deleteMatch, hideOpponentNames = false, privacyControl, loadError, onRetryLoad }: MatchesTabProps) {
-  const handleUpdateMatch = useCallback(
-    async (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => {
-      await updateMatch(id, updates);
-      const isOpponentHeroOnly = Object.keys(updates).length === 1 && "opponentHero" in updates;
-      if (!isOpponentHeroOnly && profile && matches.length > 0) {
-        const updated = matches.map((m) => m.id === id ? { ...m, ...updates } : m);
-        updateLeaderboardEntry(profile, updated).catch(() => {});
-      }
-      const match = matches.find((m) => m.id === id);
-      if (user && match) {
-        if (updates.heroPlayed) propagateHeroToOpponent(user.uid, match, updates.heroPlayed).catch(() => {});
-        recountEditedMatches(user.uid, [match], updates).catch(() => {});
-      }
-    },
-    [updateMatch, profile, matches, user]
-  );
-
-  const handleDeleteMatch = useCallback(
-    async (id: string) => {
-      if (!deleteMatch) return;
-      await deleteMatch(id);
-      // useMatches.deleteMatch already handles community-hero-matchup decrement.
-      // Recompute the user's leaderboard entry against the post-delete match set.
-      if (profile) {
-        const remaining = matches.filter((m) => m.id !== id);
-        updateLeaderboardEntry(profile, remaining).catch(() => {});
-      }
-    },
-    [deleteMatch, profile, matches],
-  );
-
   return (
     <div>
       {matches.length > 0 && (user || privacyControl) && (
@@ -114,7 +79,7 @@ export function MatchesTab({ matches, user, profile, updateMatch, deleteMatch, h
           </div>
         </div>
       ) : (
-        <MatchList matches={matches} matchOwnerUid={user?.uid} enableComments editable={!!user} onUpdateMatch={handleUpdateMatch} onDeleteMatch={deleteMatch ? handleDeleteMatch : undefined} missingGemId={!!user && !profile?.gemId} obfuscateOpponents={hideOpponentNames} />
+        <MatchList matches={matches} matchOwnerUid={user?.uid} enableComments editable={!!user} onUpdateMatch={updateMatch} onDeleteMatch={deleteMatch} missingGemId={!!user && !profile?.gemId} obfuscateOpponents={hideOpponentNames} />
       )}
     </div>
   );

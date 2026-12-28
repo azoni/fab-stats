@@ -37,6 +37,9 @@ export interface MatchRecord {
   createdAt: string;
 }
 
+/** What a player can change about a stored match. undefined takes the field out. */
+export type MatchUpdates = Partial<Omit<MatchRecord, "id" | "createdAt">>;
+
 export interface VenueStats {
   venue: string;
   totalMatches: number;

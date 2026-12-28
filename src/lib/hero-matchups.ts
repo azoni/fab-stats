@@ -99,17 +99,9 @@ export function decrementCommunityHeroMatchups(userId: string, matches: MatchRec
   return countMatchups(userId, [], matches);
 }
 
-/** After an edit: `matches` as they were, `updates` as the player changed them. */
-export function recountEditedMatches(
-  userId: string,
-  matches: MatchRecord[],
-  updates: Partial<MatchRecord>,
-): Promise<void> {
-  return countMatchups(
-    userId,
-    matches.map((m) => ({ ...m, ...updates })),
-    matches,
-  );
+/** After an edit: the matches as they were, and as they are now. */
+export function recountEditedMatches(userId: string, before: MatchRecord[], after: MatchRecord[]): Promise<void> {
+  return countMatchups(userId, after, before);
 }
 
 // ── Read: Fetch community matchup data ──

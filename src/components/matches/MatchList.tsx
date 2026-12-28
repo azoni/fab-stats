@@ -1,7 +1,7 @@
 "use client";
 import { useState, useMemo, useEffect } from "react";
 import { MatchCard } from "./MatchCard";
-import { MatchResult, type MatchRecord } from "@/types";
+import { MatchResult, type MatchRecord, type MatchUpdates } from "@/types";
 import { allHeroes as knownHeroes } from "@/lib/heroes";
 import { getEventType, inOrderPlayed, getMatchVenue, getVenueOptions } from "@/lib/stats";
 import { localDate } from "@/lib/constants";
@@ -26,7 +26,7 @@ interface MatchListProps {
   matchOwnerUid?: string;
   enableComments?: boolean;
   editable?: boolean;
-  onUpdateMatch?: (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => Promise<void>;
+  onUpdateMatch?: (id: string, updates: MatchUpdates) => Promise<void>;
   onDeleteMatch?: (id: string) => Promise<void>;
   missingGemId?: boolean;
   obfuscateOpponents?: boolean;

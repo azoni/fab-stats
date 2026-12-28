@@ -167,6 +167,18 @@ function LeagueCardBg({ url, position }: { url: string; position: string }) {
   );
 }
 
+/** The way into a league you belong to. */
+function OpenLeagueLink({ league, uid }: { league: League; uid?: string }) {
+  return (
+    <Link
+      href={`/leagues/${league.slug}`}
+      className="rounded-md border border-fab-border bg-fab-bg px-2.5 py-1 text-xs font-bold text-fab-text hover:border-fab-gold/40 hover:text-fab-gold"
+    >
+      {league.organizerUid === uid ? "Manage" : "Open"}
+    </Link>
+  );
+}
+
 export default function LeagueHub() {
   const { user, profile } = useAuth();
 
@@ -368,7 +380,7 @@ export default function LeagueHub() {
           form.eligibleEventTypes.length > 0 ? form.eligibleEventTypes : undefined,
         eligibleFormats: form.eligibleFormats.length > 0 ? form.eligibleFormats : undefined,
       };
-      await createLeague(profile, {
+      const id = await createLeague(profile, {
         name: form.name.trim(),
         description: form.description.trim() || undefined,
         city: form.city.trim() || undefined,
@@ -385,9 +397,11 @@ export default function LeagueHub() {
       toast.success("League created!");
       setForm(INITIAL_FORM);
       setSubmitAttempted(false);
-      const refreshed = await getAllLeagues();
-      setLeagues(refreshed);
-      setActiveTab("browse");
+      setMyLeagueIds((prev) => new Set(prev).add(id));
+      setActiveTab("my");
+      const [mine, all] = await Promise.all([getLeaguesByIds([id]), getAllLeagues()]);
+      setMyLeagues((prev) => [...prev, ...mine]);
+      setLeagues(all);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create league.");
     }
@@ -608,20 +622,24 @@ export default function LeagueHub() {
                                 <StoreIcon className="h-3 w-3" /> {l.storeSlugs.length}
                               </Badge>
                             </div>
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              disabled={joiningId === l.id || !user || requestedIds.has(l.id)}
-                              onClick={() => handleJoin(l)}
-                            >
-                              {requestedIds.has(l.id)
-                                ? "Requested"
-                                : joiningId === l.id
-                                  ? "…"
-                                  : leagueRequiresApproval(l)
-                                    ? "Request"
-                                    : "Join"}
-                            </Button>
+                            {myLeagueIds.has(l.id) ? (
+                              <OpenLeagueLink league={l} uid={user?.uid} />
+                            ) : (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                disabled={joiningId === l.id || !user || requestedIds.has(l.id)}
+                                onClick={() => handleJoin(l)}
+                              >
+                                {requestedIds.has(l.id)
+                                  ? "Requested"
+                                  : joiningId === l.id
+                                    ? "…"
+                                    : leagueRequiresApproval(l)
+                                      ? "Request"
+                                      : "Join"}
+                              </Button>
+                            )}
                           </div>
                         </div>
                       </Card>
@@ -707,12 +725,7 @@ export default function LeagueHub() {
                             <Badge size="xs" variant="muted">
                               <Users className="h-3 w-3" /> {l.memberCount}
                             </Badge>
-                            <Link
-                              href={`/leagues/${l.slug}`}
-                              className="rounded-md border border-fab-border bg-fab-bg px-2.5 py-1 text-xs font-bold text-fab-text hover:border-fab-gold/40 hover:text-fab-gold"
-                            >
-                              {organizer ? "Manage" : "Open"}
-                            </Link>
+                            <OpenLeagueLink league={l} uid={user?.uid} />
                           </div>
                         </div>
                       </Card>

@@ -8,7 +8,7 @@ import { computeEventStats } from "@/lib/stats";
 import { EventCard } from "@/components/events/EventCard";
 import { parseGemPaste } from "@/lib/gem-paste-import";
 import { getMatchesByUserId } from "@/lib/firestore-storage";
-import { MatchResult, GameFormat, type MatchRecord } from "@/types";
+import { MatchResult, GameFormat, type MatchRecord, type MatchUpdates } from "@/types";
 import { PageHero } from "@/components/ui/PageHero";
 import { FlaskConical } from "lucide-react";
 import {
@@ -17,7 +17,6 @@ import {
   importSandboxMatches,
   seedSandboxMatches,
   clearSandboxMatches,
-  updateSandboxMatch,
   batchUpdateSandboxMatches,
   deleteSandboxMatch,
   batchDeleteSandboxMatches,
@@ -95,28 +94,12 @@ function SandboxInner({ user }: { user: User }) {
   const eventStats = useMemo(() => computeEventStats(matches), [matches]);
 
   // ── Sandbox CRUD wired into EventCard (all isolated, no Firestore) ──
-  const onBatchUpdateHero = useCallback(async (ids: string[], hero: string) => {
-    batchUpdateSandboxMatches(ids, { heroPlayed: hero });
-    refresh();
-  }, [refresh]);
-  const onBatchUpdateFormat = useCallback(async (ids: string[], format: GameFormat) => {
-    batchUpdateSandboxMatches(ids, { format });
-    refresh();
-  }, [refresh]);
-  const onBatchUpdateEventType = useCallback(async (ids: string[], override: string) => {
-    batchUpdateSandboxMatches(ids, { eventTypeOverride: override || undefined });
-    refresh();
-  }, [refresh]);
-  const onBatchUpdateDay2 = useCallback(async (ids: string[], day2: boolean) => {
-    batchUpdateSandboxMatches(ids, { day2 });
+  const onUpdateMatches = useCallback(async (ids: string[], updates: MatchUpdates) => {
+    batchUpdateSandboxMatches(ids, updates);
     refresh();
   }, [refresh]);
   const onDeleteEvent = useCallback(async (ids: string[]) => {
     batchDeleteSandboxMatches(ids);
-    refresh();
-  }, [refresh]);
-  const onUpdateMatch = useCallback(async (id: string, updates: Partial<Draft>) => {
-    updateSandboxMatch(id, updates);
     refresh();
   }, [refresh]);
   const onDeleteMatch = useCallback(async (id: string) => {
@@ -290,12 +273,8 @@ function SandboxInner({ user }: { user: User }) {
                  EventShareModal calls logActivity() — a real Firestore write. Sandbox
                  events must not pollute production analytics. */
               editable
-              onBatchUpdateHero={onBatchUpdateHero}
-              onBatchUpdateFormat={onBatchUpdateFormat}
-              onBatchUpdateEventType={onBatchUpdateEventType}
-              onBatchUpdateDay2={onBatchUpdateDay2}
+              onUpdateMatches={onUpdateMatches}
               onDeleteEvent={onDeleteEvent}
-              onUpdateMatch={onUpdateMatch}
               onDeleteMatch={onDeleteMatch}
               missingGemId={false}
             />

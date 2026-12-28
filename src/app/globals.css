@@ -1914,19 +1914,59 @@ button:active:not(:disabled) {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
 }
 
-/* Tailwind color overrides — bump saturation for light bg readability */
-[data-theme="daylight"] .text-red-400 { color: #dc2626; }
-[data-theme="daylight"] .text-teal-400 { color: #0d9488; }
-[data-theme="daylight"] .text-amber-400 { color: #b45309; }
-[data-theme="daylight"] .text-indigo-400 { color: #4338ca; }
-[data-theme="daylight"] .text-pink-400 { color: #be185d; }
-[data-theme="daylight"] .text-blue-400 { color: #2563eb; }
-[data-theme="daylight"] .text-sky-400 { color: #0369a1; }
-[data-theme="daylight"] .text-yellow-400 { color: #a16207; }
-[data-theme="daylight"] .text-green-400 { color: #15803d; }
-[data-theme="daylight"] .text-purple-400 { color: #7c3aed; }
-[data-theme="daylight"] .text-violet-400 { color: #6d28d9; }
-[data-theme="daylight"] .text-rose-400 { color: #be123c; }
+/* Share cards, game boards and banners are dark in every theme, so they keep light text */
+[data-theme="daylight"] :is([class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-[#2a"], .bg-zinc-950, .bg-red-950) {
+  --color-fab-surface: #12110f;
+  --color-fab-surface-hover: #1b1813;
+  --color-fab-border: #3c3020;
+  --color-fab-gold: #f0bd55;
+  --color-fab-win: #60f094;
+  --color-fab-loss: #ff8888;
+  --color-fab-draw: #facc15;
+  --color-fab-text: #f8f1e6;
+  --color-fab-muted: #cdbb9e;
+  --color-fab-dim: #8e7d65;
+}
+
+/* Everywhere else: the pastel text colors are made for dark backgrounds, so each gets
+   one readable tone here, and the dark tint behind it a light one of the same color. */
+[data-theme="daylight"] :not(:is([class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-[#2a"], .bg-zinc-950, .bg-red-950), :is([class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-[#2a"], .bg-zinc-950, .bg-red-950) *) {
+  &:is(.text-red-100, .text-red-200, .text-red-300, .text-red-400, [class*="text-red-400/"]) { color: #dc2626; }
+  &:is(.text-rose-200, .text-rose-300, .text-rose-400, [class*="text-rose-400/"]) { color: #be123c; }
+  &:is(.text-orange-200, .text-orange-300, .text-orange-400, [class*="text-orange-400/"]) { color: #c2410c; }
+  &:is(.text-amber-200, .text-amber-300, .text-amber-400, [class*="text-amber-400/"], .text-amber-500, .text-amber-600) { color: #b45309; }
+  &:is(.text-yellow-200, .text-yellow-300, .text-yellow-400, [class*="text-yellow-400/"]) { color: #a16207; }
+  &:is(.text-lime-200, .text-lime-300, .text-lime-400, [class*="text-lime-400/"]) { color: #4d7c0f; }
+  &:is(.text-green-200, .text-green-300, .text-green-400, [class*="text-green-400/"]) { color: #15803d; }
+  &:is(.text-emerald-200, .text-emerald-300, .text-emerald-400, [class*="text-emerald-400/"]) { color: #047857; }
+  &:is(.text-teal-200, .text-teal-300, .text-teal-400, [class*="text-teal-400/"]) { color: #0f766e; }
+  &:is(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400, [class*="text-cyan-400/"]) { color: #0e7490; }
+  &:is(.text-sky-200, .text-sky-300, .text-sky-400, [class*="text-sky-400/"]) { color: #0369a1; }
+  &:is(.text-blue-200, .text-blue-300, .text-blue-400, [class*="text-blue-400/"]) { color: #2563eb; }
+  &:is(.text-indigo-200, .text-indigo-300, .text-indigo-400, [class*="text-indigo-400/"]) { color: #4338ca; }
+  &:is(.text-violet-200, .text-violet-300, .text-violet-400, [class*="text-violet-400/"]) { color: #6d28d9; }
+  &:is(.text-purple-200, .text-purple-300, .text-purple-400, [class*="text-purple-400/"]) { color: #7c3aed; }
+  &:is(.text-fuchsia-200, .text-fuchsia-300, .text-fuchsia-400, [class*="text-fuchsia-400/"]) { color: #a21caf; }
+  &:is(.text-pink-200, .text-pink-300, .text-pink-400, [class*="text-pink-400/"]) { color: #be185d; }
+  &:is(.text-gray-200, .text-gray-300, .text-gray-400, [class*="text-gray-400/"]) { color: #4b5563; }
+  &:is(.text-zinc-200, .text-zinc-300, .text-zinc-400, [class*="text-zinc-400/"]) { color: #4b5563; }
+  &:is(.text-slate-200, .text-slate-300, .text-slate-400, [class*="text-slate-400/"]) { color: #4b5563; }
+  &:is(
+    [class*="bg-amber-900/"], [class*="bg-blue-900/"], [class*="bg-cyan-900/"], [class*="bg-emerald-900/"], [class*="bg-fuchsia-900/"],
+    [class*="bg-green-900/"], [class*="bg-indigo-900/"], [class*="bg-orange-900/"], [class*="bg-pink-900/"], [class*="bg-purple-900/"],
+    [class*="bg-red-900/"], [class*="bg-rose-900/"], [class*="bg-sky-900/"], [class*="bg-teal-900/"], [class*="bg-violet-900/"],
+    [class*="bg-yellow-900/"], [class*="bg-zinc-700/"], [class*="bg-slate-700/"], [class*="bg-gray-800/"]
+  ) {
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
+  }
+}
+
+/* Colors set in the code (tiers, finishes, event types) are pastel as well */
+[data-theme="daylight"] [style^="color:"]:not([style*="background"], [style*="background"] *, :is([class*="bg-[#0"], [class*="bg-[#1"], [class*="bg-[#2a"], .bg-zinc-950, .bg-red-950) *) {
+  filter: brightness(0.6) saturate(1.4);
+}
+[data-theme="daylight"] .recharts-legend-item-text { filter: brightness(0.6) saturate(1.4); }
+[data-theme="daylight"] .text-fab-gold\/60 { color: var(--color-fab-gold); }
 
 /* bg-*-400/10 tints — make visible on white */
 [data-theme="daylight"] .bg-red-400\/10 { background-color: rgba(220, 38, 38, 0.08); }

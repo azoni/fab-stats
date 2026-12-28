@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/hooks/useNotifications";
-import { getProfile, updateProfile, updateMatchFirestore } from "@/lib/firestore-storage";
+import { batchUpdateMatchesFirestore, getProfile, updateProfile } from "@/lib/firestore-storage";
+import { recountEditedMatches } from "@/lib/hero-matchups";
 import { propagateHeroToOpponent } from "@/lib/match-linking";
+import { forgetMatches } from "@/lib/match-store";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import type { UserNotification, MatchRecord } from "@/types";
@@ -379,18 +381,19 @@ export default function NotificationsPage() {
 
   async function handleAcceptCorrection(n: UserNotification) {
     if (!user || !n.targetMatchId || !n.suggestedHero) return;
+    const heroPlayed = n.suggestedHero;
 
-    // Update heroPlayed on the user's own match
-    await updateMatchFirestore(user.uid, n.targetMatchId, { heroPlayed: n.suggestedHero });
-
-    // Read the updated match to propagate the change back to the requester
+    // Not through useMatches: that would read the whole history for this one match
     const matchSnap = await getDoc(doc(db, "users", user.uid, "matches", n.targetMatchId));
     if (matchSnap.exists()) {
       const match = { ...matchSnap.data(), id: matchSnap.id } as MatchRecord;
-      propagateHeroToOpponent(user.uid, match, n.suggestedHero).catch(() => {});
+      await batchUpdateMatchesFirestore(user.uid, [match.id], { heroPlayed });
+      forgetMatches(user.uid);
+      recountEditedMatches(user.uid, [match], [{ ...match, heroPlayed }]).catch(() => {});
+      propagateHeroToOpponent(user.uid, match, heroPlayed).catch(() => {});
     }
 
-    // Delete the notification
+    // Also when the match was deleted since: there's nothing left to answer
     await deleteNotification(n.id);
   }
 

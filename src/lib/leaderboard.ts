@@ -4,6 +4,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
   getDocs,
   query,
   where,
@@ -20,6 +21,7 @@ import { readCompactLeaderboard } from "./leaderboard-compact";
 import type { LeaderboardEntry, MatchRecord, UserProfile } from "@/types";
 import { MatchResult } from "@/types";
 import { splitNotes } from "./match-notes";
+import { countOpponents } from "./opponent-groups";
 
 function isValidHeroName(name: string): boolean {
   if (!name || name.length < 2) return false;
@@ -60,6 +62,12 @@ export async function syncLeaderboardProfile(profile: UserProfile): Promise<void
   if (!(await getDoc(ref)).exists()) return; // no matches yet
   await updateDoc(ref, { ...profileFields(profile), updatedAt: new Date().toISOString() });
   kept.delete(`own|${profile.uid}`);
+}
+
+/** Without matches there is nothing to rank. The next import makes a new entry. */
+export async function removeLeaderboardEntry(userId: string): Promise<void> {
+  await deleteDoc(doc(leaderboardCollection(), userId));
+  kept.delete(`own|${userId}`);
 }
 
 export async function updateLeaderboardEntry(
@@ -251,16 +259,6 @@ export async function updateLeaderboardEntry(
       eventName: f.eventName,
     }));
 
-  // Unique opponents (exclude byes and "Unknown")
-  const opponentNames = new Set<string>();
-  for (const m of matches) {
-    if (m.result === MatchResult.Bye) continue;
-    const name = m.opponentName?.trim();
-    if (name && name.toLowerCase() !== "unknown" && !/^bye$/i.test(name)) {
-      opponentNames.add(name.toLowerCase());
-    }
-  }
-
   // Longest loss streak
   const sortedForStreaks = inOrderPlayed(matches);
   let longestLossStreak = 0;
@@ -374,7 +372,7 @@ export async function updateLeaderboardEntry(
     minorTop8sByEventType,
     top8Heroes,
     totalFinalists,
-    uniqueOpponents: opponentNames.size,
+    uniqueOpponents: countOpponents(matches),
     longestLossStreak,
     uniqueVenues: venueNames.size,
     venueBreakdown,
@@ -469,6 +467,7 @@ function sanitizeEntries(docs: LeaderboardEntry[]): LeaderboardEntry[] {
   const monthlyCutoff = localDateStr(60); // 30-day window written >30 days before current start → no overlap
 
   return docs.filter((entry) => !isBlockedUser(entry.userId)).map((entry) => {
+    entry.totalByes ??= 0; // Missing in the oldest entries
     // Backfill heroCompletionPct for entries that predate the field
     if (entry.heroCompletionPct === undefined) {
       // Estimate from hero breakdown: matches with known heroes vs total

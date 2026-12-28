@@ -1,6 +1,6 @@
 import { STORAGE_KEY, CURRENT_VERSION } from "./constants";
 import { importIntoList } from "./match-dedup";
-import type { AppData, MatchRecord } from "@/types";
+import type { AppData, MatchRecord, MatchUpdates } from "@/types";
 
 function getAppData(): AppData {
   if (typeof window === "undefined") {
@@ -41,7 +41,7 @@ export function addMatch(match: Omit<MatchRecord, "id" | "createdAt">): MatchRec
   return newMatch;
 }
 
-export function updateMatch(id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>): MatchRecord | null {
+export function updateMatch(id: string, updates: MatchUpdates): MatchRecord | null {
   const data = getAppData();
   const index = data.matches.findIndex((m) => m.id === id);
   if (index === -1) return null;

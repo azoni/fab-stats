@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { HeroSelect } from "@/components/heroes/HeroSelect";
 import { useMatches } from "@/hooks/useMatches";
-import { normalizeOpponentName } from "@/lib/stats";
+import { groupByOpponent, normalizeOpponentName } from "@/lib/opponent-groups";
 import { MatchResult, GameFormat } from "@/types";
 import { EVENT_TYPES } from "@/lib/event-types";
 import { localDateStr } from "@/lib/rolling-windows";
@@ -38,6 +38,19 @@ export function MatchForm() {
     }
     return map;
   }, [matches]);
+
+  // Everyone played before, the most frequent first
+  const earlierOpponents = useMemo(
+    () => [
+      ...new Set(
+        groupByOpponent(matches)
+          .filter((g) => g.name !== "Unknown")
+          .sort((a, b) => b.matches.length - a.matches.length)
+          .map((g) => g.name)
+      ),
+    ],
+    [matches]
+  );
 
   // Track whether the user has manually picked a hero
   const userPickedHero = useRef(false);
@@ -170,16 +183,22 @@ export function MatchForm() {
         </div>
 
         <div className="mt-4">
-          <label className="block text-sm font-medium text-fab-muted mb-1">
+          <label className="block text-sm font-medium text-fab-muted mb-1" htmlFor="opponent-name">
             Opponent Name (optional)
           </label>
           <input
+            id="opponent-name"
             type="text"
+            list="earlier-opponents"
+            autoComplete="off"
             value={opponentName}
             onChange={(e) => setOpponentName(e.target.value)}
             placeholder="e.g. John, Player123"
             className="w-full bg-fab-bg border border-fab-border rounded-md px-3 py-2 text-fab-text text-sm outline-none focus:border-fab-gold/50 placeholder:text-fab-dim"
           />
+          <datalist id="earlier-opponents">
+            {earlierOpponents.map((name) => <option key={name} value={name} />)}
+          </datalist>
           {heroAutoFilled && opponentHero && (
             <p className="text-xs text-fab-dim mt-1">
               Auto-filled hero: {opponentHero}

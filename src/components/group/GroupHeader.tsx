@@ -29,7 +29,7 @@ export function GroupHeader({ group, members, viewerRole, onJoin, onLeave, onSha
   const accent = group.accentColor || "#d4a843";
 
   return (
-    <div className="relative rounded-2xl overflow-hidden border border-fab-border">
+    <div className="relative rounded-2xl overflow-hidden border border-fab-border bg-zinc-950">
       {/* Background — simple gradient, no image */}
       <div className="absolute inset-0">
         <div

@@ -48,7 +48,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await resetPassword(email);
-      setSuccess("Password reset email sent. Check your inbox.");
+      setSuccess("Password reset email sent. Check your inbox and your spam folder.");
     } catch (err) {
       setError(friendlyError(err));
     } finally {

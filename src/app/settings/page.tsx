@@ -237,7 +237,6 @@ const PRIVACY_SWITCHES = [
 
 export default function SettingsPage() {
   const { user, profile, signOut, isGuest, refreshProfile } = useAuth();
-  const { refreshMatches } = useMatches();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [displayName, setDisplayName] = useState(profile?.displayName || "");
@@ -288,7 +287,6 @@ export default function SettingsPage() {
     setError("");
     try {
       const { restored, skipped } = await restoreDeletedMatches(user.uid, profile, batchId);
-      await refreshMatches();
       await reloadDeletedBatches();
       toast.success(
         restored > 0
@@ -962,7 +960,6 @@ export default function SettingsPage() {
                       try {
                         await softClearAllMatches(user.uid, "clear-all-settings");
                         await deleteAllFeedEventsForUser(user.uid);
-                        await refreshMatches();
                         await reloadDeletedBatches();
                         setConfirmClear(false);
                         setClearConfirmText("");

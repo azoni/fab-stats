@@ -76,3 +76,8 @@ export function groupByOpponent<T extends OpponentFields>(all: T[]): OpponentGro
     matches: grouped,
   }));
 }
+
+/** How many different people somebody played. Unnamed opponents can't be told apart, so they don't count. */
+export function countOpponents(matches: OpponentFields[]): number {
+  return groupByOpponent(matches).filter((g) => g.name.toLowerCase() !== "unknown").length;
+}

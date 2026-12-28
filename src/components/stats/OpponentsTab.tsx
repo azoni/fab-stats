@@ -1,6 +1,5 @@
 "use client";
-import { useCallback, useState, useMemo, useEffect, useRef } from "react";
-import { updateLeaderboardEntry } from "@/lib/leaderboard";
+import { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { logActivity } from "@/lib/activity-log";
@@ -8,7 +7,7 @@ import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 import { inOrderPlayed, computeEventStats, computeOpponentStats } from "@/lib/stats";
 import { MatchCard } from "@/components/matches/MatchCard";
 import { ChevronUpIcon, ChevronDownIcon } from "@/components/icons/NavIcons";
-import { MatchResult, type MatchRecord, type OpponentStats, type UserProfile } from "@/types";
+import { MatchResult, type MatchRecord, type MatchUpdates, type OpponentStats, type UserProfile } from "@/types";
 import { localDate } from "@/lib/constants";
 import { allHeroes as knownHeroes } from "@/lib/heroes";
 import { getEventType, getMatchVenue, getVenueOptions, isRatedMatch } from "@/lib/stats";
@@ -40,24 +39,12 @@ interface OpponentsTabProps {
   matches: MatchRecord[];
   user: User | null;
   profile: UserProfile | null;
-  updateMatch?: (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => Promise<void>;
+  updateMatch?: (id: string, updates: MatchUpdates) => Promise<void>;
   deleteMatch?: (id: string) => Promise<void>;
 }
 
 export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch }: OpponentsTabProps) {
   const searchParams = useSearchParams();
-
-  const handleDeleteMatch = useCallback(
-    async (id: string) => {
-      if (!deleteMatch) return;
-      await deleteMatch(id);
-      if (profile) {
-        const remaining = matches.filter((m) => m.id !== id);
-        updateLeaderboardEntry(profile, remaining).catch(() => {});
-      }
-    },
-    [deleteMatch, profile, matches],
-  );
 
   const [expanded, setExpanded] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<"matches" | "winRate" | "name" | "recent">("matches");
@@ -136,8 +123,9 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
     }
 
     if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter((o) => o.opponentName.toLowerCase().includes(q));
+      // By earlier names too: players can rename themselves in GEM, and links carry the name of the match
+      const q = search.trim().toLowerCase();
+      list = list.filter((o) => o.matches.some((m) => m.opponentName?.toLowerCase().includes(q)));
     }
 
     list.sort((a, b) => {
@@ -173,6 +161,10 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
     if (!nemesis && !bestMatchup && !mostPlayed) return null;
     return { nemesis, bestMatchup, mostPlayed };
   }, [opponentStats]);
+
+  /** A link from an old match can carry a name the opponent had before */
+  const isExpanded = (o: OpponentStats) =>
+    expanded !== null && (o.opponentName === expanded || o.matches.some((m) => m.opponentName === expanded));
 
   const totalPages = Math.max(1, Math.ceil(displayList.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -483,12 +475,12 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
               <OpponentRow
                 key={opp.opponentName}
                 opp={opp}
-                isExpanded={expanded === opp.opponentName}
-                onToggle={() => setExpanded(expanded === opp.opponentName ? null : opp.opponentName)}
+                isExpanded={isExpanded(opp)}
+                onToggle={() => setExpanded(isExpanded(opp) ? null : opp.opponentName)}
                 matchOwnerUid={user?.uid}
                 playerName={profile?.displayName}
                 updateMatch={updateMatch}
-                deleteMatch={deleteMatch ? handleDeleteMatch : undefined}
+                deleteMatch={deleteMatch}
               />
             ))}
           </div>
@@ -521,7 +513,7 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
   );
 }
 
-function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, updateMatch, deleteMatch }: { opp: OpponentStats; isExpanded: boolean; onToggle: () => void; matchOwnerUid?: string; playerName?: string; updateMatch?: (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => Promise<void>; deleteMatch?: (id: string) => Promise<void> }) {
+function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, updateMatch, deleteMatch }: { opp: OpponentStats; isExpanded: boolean; onToggle: () => void; matchOwnerUid?: string; playerName?: string; updateMatch?: (id: string, updates: MatchUpdates) => Promise<void>; deleteMatch?: (id: string) => Promise<void> }) {
   const [shareStatus, setShareStatus] = useState<"idle" | "copied" | "text-copied" | "sharing">("idle");
   const [showShareModal, setShowShareModal] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);

@@ -22,7 +22,8 @@ import { logActivity } from "./activity-log";
 import { logToEcosystem } from "./mcp-webhook";
 import { sanitizeVenueForWrite } from "./venue-normalize";
 import { completesHeroes, isNoticeable, planImport } from "./match-dedup";
-import type { MatchRecord, UserProfile } from "@/types";
+import { forgetMatches } from "./match-store";
+import type { MatchRecord, MatchUpdates, UserProfile } from "@/types";
 
 function matchesCollection(userId: string) {
   return collection(db, "users", userId, "matches");
@@ -44,20 +45,6 @@ function toMatchDoc(match: Partial<MatchRecord>, createdAt: string): Record<stri
   return clean;
 }
 
-export function subscribeToMatches(
-  userId: string,
-  callback: (matches: MatchRecord[]) => void
-): Unsubscribe {
-  const q = query(matchesCollection(userId), orderBy("createdAt", "desc"), limit(1000));
-  return onSnapshot(q, (snapshot) => {
-    const matches = snapshot.docs.map((d) => ({
-      ...d.data(),
-      id: d.id,
-    })) as MatchRecord[];
-    callback(matches);
-  });
-}
-
 export async function addMatchFirestore(
   userId: string,
   match: Omit<MatchRecord, "id" | "createdAt">
@@ -66,34 +53,6 @@ export async function addMatchFirestore(
   const docRef = await addDoc(matchesCollection(userId), toMatchDoc(match, now));
   logToEcosystem("match_logged");
   return { ...match, id: docRef.id, createdAt: now };
-}
-
-export async function updateMatchFirestore(
-  userId: string,
-  matchId: string,
-  updates: Partial<Omit<MatchRecord, "id" | "createdAt">>
-): Promise<void> {
-  const docRef = doc(db, "users", userId, "matches", matchId);
-  const clean: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(updates)) {
-    if (v !== undefined) clean[k] = v;
-    else clean[k] = deleteField(); // Remove field from Firestore document
-  }
-  // Drop junk venue strings if this edit sets one.
-  if (typeof clean.venue === "string") {
-    const cv = sanitizeVenueForWrite(clean.venue);
-    if (cv) clean.venue = cv;
-    else clean.venue = deleteField();
-  }
-  await updateDoc(docRef, clean);
-}
-
-export async function deleteMatchFirestore(
-  userId: string,
-  matchId: string
-): Promise<void> {
-  const docRef = doc(db, "users", userId, "matches", matchId);
-  await deleteDoc(docRef);
 }
 
 export interface ImportOutcome {
@@ -113,27 +72,32 @@ export async function importMatchesFirestore(
   const existing = await getDocs(query(matchesCollection(userId)));
   const stored = existing.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
   const { fresh, completions } = planImport(stored, matches);
-
-  const batchSize = 500;
-  for (let i = 0; i < completions.length; i += batchSize) {
-    const batch = writeBatch(db);
-    for (const { stored: m, details } of completions.slice(i, i + batchSize)) {
-      batch.update(doc(matchesCollection(userId), m.id), { ...details });
-    }
-    await batch.commit();
-  }
-
   const toCount = completions.filter(completesHeroes).map((c) => ({ ...c.stored, ...c.details }));
-  for (let i = 0; i < fresh.length; i += batchSize) {
-    const batch = writeBatch(db);
-    const now = new Date().toISOString();
-    for (const match of fresh.slice(i, i + batchSize)) {
-      const docRef = doc(matchesCollection(userId));
-      const clean = toMatchDoc(match, now);
-      batch.set(docRef, clean);
-      toCount.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
+
+  try {
+    const batchSize = 500;
+    for (let i = 0; i < completions.length; i += batchSize) {
+      const batch = writeBatch(db);
+      for (const { stored: m, details } of completions.slice(i, i + batchSize)) {
+        batch.update(doc(matchesCollection(userId), m.id), { ...details });
+      }
+      await batch.commit();
     }
-    await batch.commit();
+
+    for (let i = 0; i < fresh.length; i += batchSize) {
+      const batch = writeBatch(db);
+      const now = new Date().toISOString();
+      for (const match of fresh.slice(i, i + batchSize)) {
+        const docRef = doc(matchesCollection(userId));
+        const clean = toMatchDoc(match, now);
+        batch.set(docRef, clean);
+        toCount.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
+      }
+      await batch.commit();
+    }
+  } finally {
+    // Also when it stopped halfway: the pages must read the list again
+    forgetMatches(userId);
   }
 
   const completed = completions.filter(isNoticeable).length;
@@ -147,7 +111,7 @@ export async function importMatchesFirestore(
 export async function batchUpdateMatchesFirestore(
   userId: string,
   matchIds: string[],
-  changes: Partial<Omit<MatchRecord, "id" | "createdAt">>
+  changes: MatchUpdates
 ): Promise<void> {
   const clean: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(changes)) {
@@ -179,19 +143,6 @@ export async function batchDeleteMatchesFirestore(
   for (let i = 0; i < matchIds.length; i += batchSize) {
     const batch = writeBatch(db);
     matchIds.slice(i, i + batchSize).forEach((id) => batch.delete(doc(db, "users", userId, "matches", id)));
-    await batch.commit();
-  }
-}
-
-export async function clearAllMatchesFirestore(
-  userId: string
-): Promise<void> {
-  const snapshot = await getDocs(query(matchesCollection(userId)));
-  const batchSize = 500;
-
-  for (let i = 0; i < snapshot.docs.length; i += batchSize) {
-    const batch = writeBatch(db);
-    snapshot.docs.slice(i, i + batchSize).forEach((d) => batch.delete(d.ref));
     await batch.commit();
   }
 }

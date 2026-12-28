@@ -4,8 +4,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import {
   getMatchesByUserId,
   addMatchFirestore,
-  updateMatchFirestore,
-  deleteMatchFirestore,
   batchUpdateMatchesFirestore,
   batchDeleteMatchesFirestore,
 } from "@/lib/firestore-storage";
@@ -15,342 +13,164 @@ import {
   updateMatch as storageUpdateMatch,
   deleteMatch as storageDeleteMatch,
 } from "@/lib/storage";
-import type { MatchRecord, GameFormat } from "@/types";
-import { softDeleteMatches } from "@/lib/match-recycle-bin";
+import type { MatchRecord, MatchUpdates } from "@/types";
+import { forgetMatches, getStoredMatches, loadMatches, storeMatches, subscribeToMatches } from "@/lib/match-store";
+import { softDeleteMatches, type DeleteOrigin } from "@/lib/match-recycle-bin";
+import { removeLeaderboardEntry, updateLeaderboardEntry } from "@/lib/leaderboard";
+import { propagateHeroToOpponent } from "@/lib/match-linking";
+import { recountEditedMatches, updateCommunityHeroMatchups } from "@/lib/hero-matchups";
 
-// Module-level cache shared across all hook instances
-let cachedMatches: MatchRecord[] | null = null;
-let cachedForUid: string | null = null;
-let fetchPromise: Promise<MatchRecord[]> | null = null;
+/** Nothing on the leaderboard is worked out from these. (It keeps a share of matches with an
+ *  opponent hero, but those are often filled in one by one; the dashboard brings it up to date.) */
+const OFF_LEADERBOARD = new Set(["opponentHero", "matchNotes", "heroSuggestionSent", "editedAt", "day2", "decklistUrl"]);
 
-function updateCache(uid: string, matches: MatchRecord[]) {
-  cachedMatches = matches;
-  cachedForUid = uid;
-}
-
+/**
+ * The player's own matches, and the only way pages change them: besides saving, every
+ * change brings the community matchups, the opponent's record and the leaderboard along.
+ * Nobody waits for those, and a change stays saved when one of them fails.
+ */
 export function useMatches() {
-  const { user, isGuest } = useAuth();
-  const [matches, setMatches] = useState<MatchRecord[]>(
-    () => (user && cachedForUid === user.uid && cachedMatches) ? cachedMatches : []
-  );
-  const [isLoaded, setIsLoaded] = useState(
-    () => (user && cachedForUid === user.uid && cachedMatches != null)
-  );
+  const { user, profile, isGuest } = useAuth();
+  const uid = user?.uid;
+  const [matches, setMatches] = useState<MatchRecord[]>(() => getStoredMatches(uid) ?? []);
+  const [isLoaded, setIsLoaded] = useState(() => getStoredMatches(uid) !== null);
   const [error, setError] = useState<string | null>(null);
 
-  // One-time Firestore fetch for authenticated users (with shared cache)
   useEffect(() => {
-    if (isGuest || !user) {
-      if (!isGuest) {
-        setMatches([]);
-        setIsLoaded(true);
-      }
-      return;
-    }
-
-    // Serve from cache if available for this user
-    if (cachedForUid === user.uid && cachedMatches) {
-      setMatches(cachedMatches);
+    if (isGuest || !uid) {
+      setMatches(isGuest ? getAllMatches() : []);
       setIsLoaded(true);
       return;
     }
-
-    // Deduplicate concurrent fetches
-    if (!fetchPromise || cachedForUid !== user.uid) {
-      fetchPromise = getMatchesByUserId(user.uid);
-    }
-
-    setIsLoaded(false);
-    fetchPromise
-      .then((data) => {
-        updateCache(user.uid, data);
-        fetchPromise = null;
-        setMatches(data);
+    let shown = false;
+    let left = false;
+    const show = () => {
+      const stored = getStoredMatches(uid);
+      if (stored) {
+        shown = true;
+        setMatches(stored);
         setIsLoaded(true);
-      })
-      .catch((e) => {
+        setError(null);
+        return;
+      }
+      // A list that is only out of date stays on screen until the new one is there
+      if (!shown) setIsLoaded(false);
+      loadMatches(uid, getMatchesByUserId).catch((e) => {
         console.error("Failed to load matches:", e);
-        fetchPromise = null;
+        if (left) return;
         setError(e instanceof Error ? e.message : "Failed to load matches");
         setIsLoaded(true);
       });
-  }, [user, isGuest]);
+    };
+    show();
+    const unsubscribe = subscribeToMatches(show);
+    return () => {
+      left = true;
+      unsubscribe();
+    };
+  }, [uid, isGuest]);
 
-  // localStorage read for guest users
-  useEffect(() => {
-    if (!isGuest) return;
-    setMatches(getAllMatches());
-    setIsLoaded(true);
-  }, [isGuest]);
-
-  const addMatch = useCallback(
-    async (match: Omit<MatchRecord, "id" | "createdAt">) => {
-      if (isGuest) {
-        storageAddMatch(match);
-        setMatches(getAllMatches());
-        return;
-      }
-      if (!user) return;
-      try {
-        setError(null);
-        const saved = await addMatchFirestore(user.uid, match);
-        // Logged while the list was still loading: wait for it, or this one match would pass for the whole list
-        await fetchPromise?.catch(() => {});
-        if (cachedForUid !== user.uid || !cachedMatches) return;
-        const updated = [saved, ...cachedMatches.filter((m) => m.id !== saved.id)];
-        updateCache(user.uid, updated);
-        setMatches(updated);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Failed to save match";
-        console.error("addMatch failed:", e);
-        setError(msg);
-        throw e;
-      }
-    },
-    [user, isGuest]
-  );
-
-  const deleteMatch = useCallback(
-    async (id: string) => {
-      if (isGuest) {
-        storageDeleteMatch(id);
-        setMatches(getAllMatches());
-        return;
-      }
-      if (!user) return;
-      try {
-        setError(null);
-        const match = (cachedMatches || []).find((m) => m.id === id);
-        if (match) {
-          // Soft delete: bin copy first, then live delete + community decrement.
-          await softDeleteMatches(user.uid, [match], "single-delete");
-        } else {
-          // Not in cache (shouldn't happen) — fall back to a hard delete.
-          await deleteMatchFirestore(user.uid, id);
-        }
-        const updated = (cachedMatches || []).filter((m) => m.id !== id);
-        updateCache(user.uid, updated);
-        setMatches(updated);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Failed to delete match";
-        console.error("deleteMatch failed:", e);
-        setError(msg);
-        throw e;
-      }
-    },
-    [user, isGuest]
-  );
-
-  const updateMatch = useCallback(
-    async (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => {
-      if (isGuest) {
-        storageUpdateMatch(id, updates);
-        setMatches(getAllMatches());
-        return;
-      }
-      if (!user) return;
-      try {
-        setError(null);
-        await updateMatchFirestore(user.uid, id, updates);
-        const updated = (cachedMatches || []).map((m) => (m.id === id ? { ...m, ...updates } : m));
-        updateCache(user.uid, updated);
-        setMatches(updated);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Failed to update match";
-        console.error("updateMatch failed:", e);
-        setError(msg);
-        throw e;
-      }
-    },
-    [user, isGuest]
-  );
-
-  const batchUpdateHero = useCallback(
-    async (matchIds: string[], heroPlayed: string) => {
-      if (isGuest) {
-        for (const id of matchIds) {
-          storageUpdateMatch(id, { heroPlayed });
-        }
-        setMatches(getAllMatches());
-        return;
-      }
-      if (!user) return;
-      try {
-        setError(null);
-        await batchUpdateMatchesFirestore(user.uid, matchIds, { heroPlayed });
-        const idSet = new Set(matchIds);
-        const updated = (cachedMatches || []).map((m) => (idSet.has(m.id) ? { ...m, heroPlayed } : m));
-        updateCache(user.uid, updated);
-        setMatches(updated);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Failed to update hero";
-        console.error("batchUpdateHero failed:", e);
-        setError(msg);
-        throw e;
-      }
-    },
-    [user, isGuest]
-  );
-
-  const batchUpdateFormat = useCallback(
-    async (matchIds: string[], format: GameFormat) => {
-      if (isGuest) {
-        for (const id of matchIds) {
-          storageUpdateMatch(id, { format });
-        }
-        setMatches(getAllMatches());
-        return;
-      }
-      if (!user) return;
-      try {
-        setError(null);
-        await batchUpdateMatchesFirestore(user.uid, matchIds, { format });
-        const idSet = new Set(matchIds);
-        const updated = (cachedMatches || []).map((m) => (idSet.has(m.id) ? { ...m, format } : m));
-        updateCache(user.uid, updated);
-        setMatches(updated);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Failed to update format";
-        console.error("batchUpdateFormat failed:", e);
-        setError(msg);
-        throw e;
-      }
-    },
-    [user, isGuest]
-  );
-
-  const batchUpdateEventType = useCallback(
-    async (matchIds: string[], eventTypeOverride: string) => {
-      if (isGuest) {
-        for (const id of matchIds) {
-          storageUpdateMatch(id, { eventTypeOverride: eventTypeOverride || undefined });
-        }
-        setMatches(getAllMatches());
-        return;
-      }
-      if (!user) return;
-      try {
-        setError(null);
-        await batchUpdateMatchesFirestore(user.uid, matchIds, { eventTypeOverride: eventTypeOverride || undefined });
-        const idSet = new Set(matchIds);
-        const updated = (cachedMatches || []).map((m) => (idSet.has(m.id) ? { ...m, eventTypeOverride: eventTypeOverride || undefined } : m));
-        updateCache(user.uid, updated);
-        setMatches(updated);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Failed to update event type";
-        console.error("batchUpdateEventType failed:", e);
-        setError(msg);
-        throw e;
-      }
-    },
-    [user, isGuest]
-  );
-
-  const batchUpdateDay2 = useCallback(
-    async (matchIds: string[], day2: boolean) => {
-      // `false` is kept: without it day two would be worked out from the rounds again.
-      if (isGuest) {
-        for (const id of matchIds) storageUpdateMatch(id, { day2 });
-        setMatches(getAllMatches());
-        return;
-      }
-      if (!user) return;
-      try {
-        setError(null);
-        await batchUpdateMatchesFirestore(user.uid, matchIds, { day2 });
-        const idSet = new Set(matchIds);
-        const updated = (cachedMatches || []).map((m) => (idSet.has(m.id) ? { ...m, day2 } : m));
-        updateCache(user.uid, updated);
-        setMatches(updated);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Failed to update Day 2";
-        console.error("batchUpdateDay2 failed:", e);
-        setError(msg);
-        throw e;
-      }
-    },
-    [user, isGuest]
-  );
-
-  const batchUpdateDecklist = useCallback(
-    async (matchIds: string[], decklistUrl: string | null) => {
-      // null/"" → undefined so batchUpdateMatchesFirestore clears the field.
-      const value = decklistUrl || undefined;
-      if (isGuest) {
-        for (const id of matchIds) storageUpdateMatch(id, { decklistUrl: value });
-        setMatches(getAllMatches());
-        return;
-      }
-      if (!user) return;
-      try {
-        setError(null);
-        await batchUpdateMatchesFirestore(user.uid, matchIds, { decklistUrl: value });
-        const idSet = new Set(matchIds);
-        const updated = (cachedMatches || []).map((m) => (idSet.has(m.id) ? { ...m, decklistUrl: value } : m));
-        updateCache(user.uid, updated);
-        setMatches(updated);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Failed to update decklist link";
-        console.error("batchUpdateDecklist failed:", e);
-        setError(msg);
-        throw e;
-      }
-    },
-    [user, isGuest]
-  );
-
-  const batchDeleteMatches = useCallback(
-    async (matchIds: string[]) => {
-      if (isGuest) {
-        for (const id of matchIds) storageDeleteMatch(id);
-        setMatches(getAllMatches());
-        return;
-      }
-      if (!user) return;
-      try {
-        setError(null);
-        const idSet = new Set(matchIds);
-        const deletedMatches = (cachedMatches || []).filter((m) => idSet.has(m.id));
-        if (deletedMatches.length > 0) {
-          // Soft delete: bin copies first, then live deletes + community decrement.
-          await softDeleteMatches(user.uid, deletedMatches, "event-delete");
-        }
-        // Any ids missing from the cache (shouldn't happen) still get removed.
-        const uncached = matchIds.filter((id) => !deletedMatches.some((m) => m.id === id));
-        if (uncached.length > 0) {
-          await batchDeleteMatchesFirestore(user.uid, uncached);
-        }
-        const updated = (cachedMatches || []).filter((m) => !idSet.has(m.id));
-        updateCache(user.uid, updated);
-        setMatches(updated);
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : "Failed to delete matches";
-        console.error("batchDeleteMatches failed:", e);
-        setError(msg);
-        throw e;
-      }
-    },
-    [user, isGuest]
-  );
-
-  const refreshMatches = useCallback(async () => {
-    if (isGuest) {
-      setMatches(getAllMatches());
-      return;
-    }
-    if (!user) return;
+  /** Runs a change. If it fails, the caller hears about it too. */
+  const attempt = useCallback(async (change: () => Promise<void>) => {
     try {
-      const data = await getMatchesByUserId(user.uid);
-      updateCache(user.uid, data);
-      setMatches(data);
       setError(null);
+      await change();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load matches");
+      console.error("Couldn't change the matches:", e);
+      setError(e instanceof Error ? e.message : "Couldn't save the change");
       throw e;
     }
-  }, [user, isGuest]);
+  }, []);
 
-  const clearError = useCallback(() => setError(null), []);
+  /** The list after a change that is saved already. */
+  const keep = useCallback(
+    (owner: string, list: MatchRecord[], onLeaderboard = true) => {
+      storeMatches(owner, list);
+      if (list.length === 0) removeLeaderboardEntry(owner).catch(() => {});
+      else if (profile && onLeaderboard) updateLeaderboardEntry(profile, list).catch(() => {});
+    },
+    [profile]
+  );
 
-  return { matches, isLoaded, error, clearError, addMatch, deleteMatch, updateMatch, batchUpdateHero, batchUpdateFormat, batchUpdateEventType, batchUpdateDay2, batchUpdateDecklist, batchDeleteMatches, refreshMatches };
+  const addMatch = useCallback(
+    (match: Omit<MatchRecord, "id" | "createdAt">) =>
+      attempt(async () => {
+        if (isGuest) {
+          storageAddMatch(match);
+          setMatches(getAllMatches());
+          return;
+        }
+        if (!uid) return;
+        const saved = await addMatchFirestore(uid, match);
+        const list = getStoredMatches(uid);
+        // Logged while the list was still loading: that has to start over, or it lacks this one
+        if (list) keep(uid, [saved, ...list]);
+        else forgetMatches(uid);
+        updateCommunityHeroMatchups(uid, [saved]).catch(() => {});
+      }),
+    [uid, isGuest, attempt, keep]
+  );
+
+  /** The same change for one or more matches. A field set to undefined is removed. */
+  const updateMatches = useCallback(
+    (ids: string[], updates: MatchUpdates) =>
+      attempt(async () => {
+        if (isGuest) {
+          for (const id of ids) storageUpdateMatch(id, updates);
+          setMatches(getAllMatches());
+          return;
+        }
+        if (!uid) return;
+        await batchUpdateMatchesFirestore(uid, ids, updates);
+        const list = getStoredMatches(uid);
+        if (!list) return forgetMatches(uid);
+        const edited = new Set(ids);
+        const before = list.filter((m) => edited.has(m.id));
+        keep(
+          uid,
+          list.map((m) => (edited.has(m.id) ? { ...m, ...updates } : m)),
+          Object.keys(updates).some((field) => !OFF_LEADERBOARD.has(field))
+        );
+        recountEditedMatches(uid, before, before.map((m) => ({ ...m, ...updates }))).catch(() => {});
+        const hero = updates.heroPlayed;
+        if (hero) for (const m of before) propagateHeroToOpponent(uid, m, hero).catch(() => {});
+      }),
+    [uid, isGuest, attempt, keep]
+  );
+
+  /** Deleted matches stay in the recycle bin for a while. */
+  const deleteMatches = useCallback(
+    (ids: string[], origin: DeleteOrigin = "event-delete") =>
+      attempt(async () => {
+        if (isGuest) {
+          for (const id of ids) storageDeleteMatch(id);
+          setMatches(getAllMatches());
+          return;
+        }
+        if (!uid) return;
+        const known = (getStoredMatches(uid) ?? []).filter((m) => ids.includes(m.id));
+        // Copies to the bin first, then the deletion and the community's numbers
+        await softDeleteMatches(uid, known, origin);
+        // Any ids missing from the list (shouldn't happen) still get removed.
+        await batchDeleteMatchesFirestore(uid, ids.filter((id) => !known.some((m) => m.id === id)));
+        const list = getStoredMatches(uid);
+        if (list) keep(uid, list.filter((m) => !ids.includes(m.id)));
+        else forgetMatches(uid);
+      }),
+    [uid, isGuest, attempt, keep]
+  );
+
+  const updateMatch = useCallback((id: string, updates: MatchUpdates) => updateMatches([id], updates), [updateMatches]);
+  const deleteMatch = useCallback((id: string) => deleteMatches([id], "single-delete"), [deleteMatches]);
+
+  const refreshMatches = useCallback(
+    () =>
+      attempt(async () => {
+        if (isGuest) setMatches(getAllMatches());
+        else if (uid) await loadMatches(uid, getMatchesByUserId);
+      }),
+    [uid, isGuest, attempt]
+  );
+
+  return { matches, isLoaded, error, addMatch, updateMatch, updateMatches, deleteMatch, deleteMatches, refreshMatches };
 }

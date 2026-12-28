@@ -517,7 +517,7 @@ export default function Dashboard() {
           {/* Recent Events + Opponents */}
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.75fr)] section-reveal" style={{ '--stagger': 2 } as React.CSSProperties}>
             <RecentEvents eventStats={filteredEventStats} playerName={profile?.displayName} />
-            <DashboardInsights heroStats={heroStats} opponentStats={opponentStats} matches={filteredMatches} />
+            <DashboardInsights opponentStats={opponentStats} />
           </div>
 
           {/* Tournament Stats Card */}

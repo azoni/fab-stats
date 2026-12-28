@@ -580,13 +580,15 @@ service cloud.firestore {
         || (request.auth != null && request.auth.uid == userId)
         || isAdmin();
       // Only allow owner to write their own entry, or admin
-      allow write: if request.auth != null && (request.auth.uid == userId || isAdmin())
+      allow create, update: if request.auth != null && (request.auth.uid == userId || isAdmin())
         // Validate the userId field matches the doc ID (prevent spoofing another user's entry)
         && request.resource.data.userId == userId
         && request.resource.data.totalMatches is int
         && request.resource.data.totalWins is int
         && request.resource.data.totalLosses is int
         && request.resource.data.winRate is number;
+      // A player without matches has no entry
+      allow delete: if request.auth != null && (request.auth.uid == userId || isAdmin());
     }
 
     // ── Activity feed ──

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo, useEffect, Fragment } from "react";
+import { useState, useMemo, useEffect, useId, Fragment } from "react";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { ChevronDownIcon, ChevronUpIcon } from "@/components/icons/NavIcons";
@@ -8,14 +8,14 @@ import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { MatchResult, GameFormat } from "@/types";
 import { localDate } from "@/lib/constants";
-import type { EventStats, MatchRecord } from "@/types";
+import type { EventStats, MatchRecord, MatchUpdates } from "@/types";
 import { EventShareModal } from "@/components/events/EventShareCard";
 import { BracketView } from "@/components/events/BracketView";
 import { getAllowedEventTypes, getOriginalEventType } from "@/lib/event-types";
 import { getRoundNumber, computeDay2Boundary, suggestedManualDay2Round, isDay2Match, eventFinish } from "@/lib/stats";
 import { cutStages } from "@/lib/placements";
 import { FinishBadge } from "@/components/events/FinishBadge";
-import { slugifyStoreName, storeName } from "@/lib/venue-normalize";
+import { normalizeVenueName, slugifyStoreName, storeName } from "@/lib/venue-normalize";
 import { normalizeDecklistUrl, decklistLabel } from "@/lib/decklist";
 import { toast } from "sonner";
 import { splitNotes } from "@/lib/match-notes";
@@ -26,13 +26,11 @@ interface EventCardProps {
   obfuscateOpponents?: boolean;
   visibleOpponents?: Set<string>;
   editable?: boolean;
-  onBatchUpdateHero?: (matchIds: string[], hero: string) => Promise<void>;
-  onBatchUpdateFormat?: (matchIds: string[], format: GameFormat) => Promise<void>;
-  onBatchUpdateEventType?: (matchIds: string[], eventTypeOverride: string) => Promise<void>;
-  onBatchUpdateDay2?: (matchIds: string[], day2: boolean) => Promise<void>;
+  /** Venues to offer when the player adds or corrects this event's */
+  venues?: string[];
+  onUpdateMatches?: (matchIds: string[], updates: MatchUpdates) => Promise<void>;
   onSetDecklist?: (event: EventStats, decklistUrl: string | null) => Promise<void>;
   onDeleteEvent?: (matchIds: string[], eventName: string, eventDate: string) => Promise<void>;
-  onUpdateMatch?: (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => Promise<void>;
   onDeleteMatch?: (id: string) => Promise<void>;
   missingGemId?: boolean;
 }
@@ -105,7 +103,7 @@ interface HeroSegment {
   toRound: string;
 }
 
-export function EventCard({ event, playerName, obfuscateOpponents = false, visibleOpponents, editable = false, onBatchUpdateHero, onBatchUpdateFormat, onBatchUpdateEventType, onBatchUpdateDay2, onSetDecklist, onDeleteEvent, onUpdateMatch, onDeleteMatch, missingGemId }: EventCardProps) {
+export function EventCard({ event, playerName, obfuscateOpponents = false, visibleOpponents, editable = false, venues, onUpdateMatches, onSetDecklist, onDeleteEvent, onDeleteMatch, missingGemId }: EventCardProps) {
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -145,11 +143,59 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
   const [decklistEditing, setDecklistEditing] = useState(false);
   const [decklistInput, setDecklistInput] = useState("");
   const [savingDecklist, setSavingDecklist] = useState(false);
+  // What the player is typing as the venue. null = not editing.
+  const [venueInput, setVenueInput] = useState<string | null>(null);
+  const [savingVenue, setSavingVenue] = useState(false);
   const currentDecklist = event.matches.find((m) => m.decklistUrl)?.decklistUrl || "";
+  const venueId = useId();
+  const knownVenue = event.venue && event.venue !== "Unknown" ? event.venue : "";
   // A finish also makes a placement feed card, so the decklist editor goes with it.
   // An undefeated Skirmish has one without a cut, and then there's no bracket to show.
   const finish = useMemo(() => eventFinish(event), [event]);
   const hasCut = useMemo(() => cutStages(event.matches).length > 0, [event.matches]);
+
+  async function saveEventType(type: string) {
+    if (!onUpdateMatches) return;
+    setSavingEventType(true);
+    try {
+      // "Auto" takes the player's own choice out again
+      const eventTypeOverride = type === getOriginalEventType(event.matches[0]) ? undefined : type;
+      await onUpdateMatches(event.matches.map((m) => m.id), { eventTypeOverride });
+    } catch {
+      toast.error("Failed to update event type.");
+    }
+    setSavingEventType(false);
+  }
+
+  async function saveVenue() {
+    if (!onUpdateMatches || venueInput === null) return;
+    const venue = venueInput.trim();
+    if (venue && !normalizeVenueName(venue)) {
+      toast.error("That doesn't look like the name of a place.");
+      return;
+    }
+    setSavingVenue(true);
+    try {
+      await onUpdateMatches(event.matches.map((m) => m.id), { venue: venue || undefined });
+      setVenueInput(null);
+      toast.success(venue ? "Venue saved." : "Venue removed.");
+    } catch {
+      toast.error("Failed to save the venue.");
+    }
+    setSavingVenue(false);
+  }
+
+  async function saveOpponentHero(match: MatchRecord, hero: string) {
+    setEditingOppHeroId(null);
+    if (!onUpdateMatches) return;
+    setSavingOppHeroId(match.id);
+    try {
+      await onUpdateMatches([match.id], { opponentHero: hero || undefined });
+    } catch {
+      toast.error("Failed to save the hero.");
+    }
+    setSavingOppHeroId(null);
+  }
 
   async function saveDecklist(raw: string | null) {
     if (!onSetDecklist) return;
@@ -216,21 +262,16 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
     setSaving(true);
     try {
       for (const seg of segments) {
-        const heroToSave = seg.hero;
-        const formatToSave = seg.format;
-        if (!heroToSave && !formatToSave) continue;
+        const updates: MatchUpdates = {
+          ...(seg.hero && { heroPlayed: seg.hero }),
+          ...(seg.format && { format: seg.format as GameFormat }),
+        };
+        if (Object.keys(updates).length === 0) continue;
 
         const from = parseInt(seg.fromRound, 10) || 1;
         const to = parseInt(seg.toRound, 10) || event.matches.length;
         const ids = event.matches.slice(from - 1, to).map((m) => m.id);
-        if (ids.length === 0) continue;
-
-        if (heroToSave && onBatchUpdateHero) {
-          await onBatchUpdateHero(ids, heroToSave);
-        }
-        if (formatToSave && onBatchUpdateFormat) {
-          await onBatchUpdateFormat(ids, formatToSave as GameFormat);
-        }
+        if (ids.length > 0) await onUpdateMatches?.(ids, updates);
       }
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -322,24 +363,13 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                 </span>
               );
             })}
-            {editable && onBatchUpdateEventType && editingEventType ? (
+            {editable && onUpdateMatches && editingEventType ? (
               <select
                 value={event.matches[0]?.eventTypeOverride || getOriginalEventType(event.matches[0])}
-                onChange={async (e) => {
+                onChange={(e) => {
                   e.stopPropagation();
-                  if (!onBatchUpdateEventType) return;
-                  const newType = e.target.value;
-                  setSavingEventType(true);
                   setEditingEventType(false);
-                  try {
-                    const matchIds = event.matches.map((m) => m.id);
-                    const originalType = getOriginalEventType(event.matches[0]);
-                    // Empty string clears the override (reverts to auto)
-                    await onBatchUpdateEventType(matchIds, newType === originalType ? "" : newType);
-                  } catch {
-                    toast.error("Failed to update event type.");
-                  }
-                  setSavingEventType(false);
+                  saveEventType(e.target.value);
                 }}
                 onClick={(e) => e.stopPropagation()}
                 onBlur={() => setEditingEventType(false)}
@@ -363,17 +393,17 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
               <span className="hidden sm:inline px-2 py-0.5 rounded bg-fab-bg text-fab-dim text-xs">Saving...</span>
             ) : event.eventType && event.eventType !== "Other" ? (
               <span
-                className={`hidden sm:inline px-2 py-0.5 rounded bg-fab-bg text-fab-dim text-xs ${editable && onBatchUpdateEventType ? "group/et cursor-pointer hover:text-fab-muted" : ""}`}
-                onClick={editable && onBatchUpdateEventType ? (e) => { e.stopPropagation(); setEditingEventType(true); } : undefined}
+                className={`hidden sm:inline px-2 py-0.5 rounded bg-fab-bg text-fab-dim text-xs ${editable && onUpdateMatches ? "group/et cursor-pointer hover:text-fab-muted" : ""}`}
+                onClick={editable && onUpdateMatches ? (e) => { e.stopPropagation(); setEditingEventType(true); } : undefined}
               >
                 {event.eventType}
-                {editable && onBatchUpdateEventType && (
+                {editable && onUpdateMatches && (
                   <svg className="w-2.5 h-2.5 inline ml-1 opacity-0 group-hover/et:opacity-100 transition-opacity" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                   </svg>
                 )}
               </span>
-            ) : editable && onBatchUpdateEventType ? (
+            ) : editable && onUpdateMatches ? (
               <button
                 onClick={(e) => { e.stopPropagation(); setEditingEventType(true); }}
                 className="hidden sm:inline px-2 py-0.5 rounded bg-fab-bg text-fab-dim text-xs hover:text-fab-muted transition-colors"
@@ -427,35 +457,31 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
           )}
 
           {/* Batch hero + format edit */}
-          {editable && (onBatchUpdateHero || onBatchUpdateFormat) && (
+          {editable && onUpdateMatches && (
             <div className="px-4 py-3 bg-fab-bg/50 border-b border-fab-border/50">
               <label className="block text-xs font-medium text-fab-muted mb-2">Set hero &amp; format for rounds</label>
               <div className="space-y-2">
                 {segments.map((seg, idx) => (
                   <div key={idx} className="flex items-end gap-2 flex-wrap">
-                    {onBatchUpdateHero && (
-                      <div className="w-48">
-                        <HeroSelect
-                          value={seg.hero}
-                          onChange={(v) => updateSegment(idx, { hero: v })}
-                          label="Hero played"
-                          format={seg.format || event.format}
-                          allowClear
-                        />
-                      </div>
-                    )}
-                    {onBatchUpdateFormat && (
-                      <select
-                        value={seg.format}
-                        onChange={(e) => updateSegment(idx, { format: e.target.value })}
-                        className="bg-fab-surface border border-fab-border rounded-md px-2 py-1.5 text-fab-text text-xs outline-none focus:border-fab-gold/50"
-                      >
-                        <option value="">Format</option>
-                        {Object.values(GameFormat).map((f) => (
-                          <option key={f} value={f}>{f}</option>
-                        ))}
-                      </select>
-                    )}
+                    <div className="w-48">
+                      <HeroSelect
+                        value={seg.hero}
+                        onChange={(v) => updateSegment(idx, { hero: v })}
+                        label="Hero played"
+                        format={seg.format || event.format}
+                        allowClear
+                      />
+                    </div>
+                    <select
+                      value={seg.format}
+                      onChange={(e) => updateSegment(idx, { format: e.target.value })}
+                      className="bg-fab-surface border border-fab-border rounded-md px-2 py-1.5 text-fab-text text-xs outline-none focus:border-fab-gold/50"
+                    >
+                      <option value="">Format</option>
+                      {Object.values(GameFormat).map((f) => (
+                        <option key={f} value={f}>{f}</option>
+                      ))}
+                    </select>
                     <div className="flex items-center gap-1 text-xs text-fab-muted">
                       <span>rounds</span>
                       <input
@@ -600,24 +626,14 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                       {(() => {
                         const oppHero = match.opponentHero && match.opponentHero !== "Unknown" ? match.opponentHero : null;
                         const oppHeroInfo = oppHero ? getHeroByName(oppHero) : null;
-                        const isEditable = editable && onUpdateMatch;
+                        const isEditable = editable && onUpdateMatches;
                         return (
                           <div className="sm:hidden mt-0.5" onClick={isEditable ? (e) => e.stopPropagation() : undefined}>
                             {editingOppHeroId === match.id ? (
                               <div className="w-full">
                                 <HeroSelect
                                   value={match.opponentHero || ""}
-                                  onChange={async (hero) => {
-                                    setEditingOppHeroId(null);
-                                    if (!onUpdateMatch) return;
-                                    setSavingOppHeroId(match.id);
-                                    try {
-                                      await onUpdateMatch(match.id, { opponentHero: hero || undefined });
-                                    } catch {
-                                      toast.error("Failed to save the hero.");
-                                    }
-                                    setSavingOppHeroId(null);
-                                  }}
+                                  onChange={(hero) => saveOpponentHero(match, hero)}
                                   label="Opponent hero"
                                   format={match.format}
                                   allowClear
@@ -658,22 +674,12 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                         )}
                       </td>
                     )}
-                    <td className="px-4 py-2.5 hidden sm:table-cell" onClick={(e) => { if (editable && onUpdateMatch) e.stopPropagation(); }}>
+                    <td className="px-4 py-2.5 hidden sm:table-cell" onClick={(e) => { if (editable && onUpdateMatches) e.stopPropagation(); }}>
                       {editingOppHeroId === match.id ? (
                         <div className="w-40">
                           <HeroSelect
                             value={match.opponentHero || ""}
-                            onChange={async (hero) => {
-                              setEditingOppHeroId(null);
-                              if (!onUpdateMatch) return;
-                              setSavingOppHeroId(match.id);
-                              try {
-                                await onUpdateMatch(match.id, { opponentHero: hero || undefined });
-                              } catch {
-                                toast.error("Failed to save the hero.");
-                              }
-                              setSavingOppHeroId(null);
-                            }}
+                            onChange={(hero) => saveOpponentHero(match, hero)}
                             label="Opponent hero"
                             format={match.format}
                             allowClear
@@ -682,7 +688,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                       ) : (() => {
                         const oppHero = match.opponentHero && match.opponentHero !== "Unknown" ? match.opponentHero : null;
                         const oppHeroInfo = oppHero ? getHeroByName(oppHero) : null;
-                        const isEditable = editable && onUpdateMatch;
+                        const isEditable = editable && onUpdateMatches;
                         return (
                           <div
                             className={`flex items-center gap-1 ${isEditable ? "cursor-pointer group" : ""}`}
@@ -754,24 +760,13 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
           </table>
 
           {/* Edit event type */}
-          {editable && onBatchUpdateEventType && (
+          {editable && onUpdateMatches && (
             <div className="px-4 py-3 border-t border-fab-border/50">
               <div className="flex items-center gap-3">
                 <label className="text-xs font-medium text-fab-muted whitespace-nowrap">Event Type</label>
                 <select
                   value={event.matches[0]?.eventTypeOverride || getOriginalEventType(event.matches[0])}
-                  onChange={async (e) => {
-                    const newType = e.target.value;
-                    setSavingEventType(true);
-                    try {
-                      const matchIds = event.matches.map((m) => m.id);
-                      const originalType = getOriginalEventType(event.matches[0]);
-                      await onBatchUpdateEventType(matchIds, newType === originalType ? "" : newType);
-                    } catch {
-                      toast.error("Failed to update event type.");
-                    }
-                    setSavingEventType(false);
-                  }}
+                  onChange={(e) => saveEventType(e.target.value)}
                   disabled={savingEventType}
                   className="flex-1 bg-fab-surface border border-fab-border rounded-md px-2 py-1.5 text-fab-text text-xs outline-none focus:border-fab-gold/50 disabled:opacity-50"
                 >
@@ -789,6 +784,64 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                   })()}
                 </select>
                 {savingEventType && <span className="text-xs text-fab-dim">Saving...</span>}
+              </div>
+            </div>
+          )}
+
+          {/* Edit the venue. Some imports lack it, or name something that isn't a place. */}
+          {editable && onUpdateMatches && (
+            <div className="px-4 py-3 border-t border-fab-border/50">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-xs font-medium text-fab-muted whitespace-nowrap" htmlFor={`${venueId}-input`}>Venue</label>
+                {venueInput === null ? (
+                  <>
+                    <span className={`text-xs ${knownVenue ? "text-fab-text" : "text-fab-dim"}`}>{knownVenue || "Not known"}</span>
+                    <button
+                      type="button"
+                      onClick={() => setVenueInput(knownVenue)}
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold bg-fab-gold/15 text-fab-gold border border-fab-gold/30 hover:bg-fab-gold/25"
+                    >
+                      {knownVenue ? "Edit" : "Add"}
+                    </button>
+                  </>
+                ) : (
+                  <form
+                    className="flex flex-1 flex-wrap items-center gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      saveVenue();
+                    }}
+                  >
+                    <input
+                      id={`${venueId}-input`}
+                      type="text"
+                      list={`${venueId}-venues`}
+                      value={venueInput}
+                      onChange={(e) => setVenueInput(e.target.value)}
+                      maxLength={100}
+                      placeholder="e.g. Haven Card Hall"
+                      autoFocus
+                      className="min-w-[180px] flex-1 bg-fab-surface border border-fab-border rounded-md px-2 py-1.5 text-fab-text text-xs outline-none focus:border-fab-gold/50"
+                    />
+                    <datalist id={`${venueId}-venues`}>
+                      {venues?.map((v) => <option key={v} value={v} />)}
+                    </datalist>
+                    <button
+                      type="submit"
+                      disabled={savingVenue}
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold bg-fab-gold/15 text-fab-gold border border-fab-gold/30 hover:bg-fab-gold/25 disabled:opacity-50"
+                    >
+                      {savingVenue ? "Saving…" : "Save"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVenueInput(null)}
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold text-fab-dim hover:text-fab-text"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
           )}
@@ -865,7 +918,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
           {/* Edit Day 2 — mark or clear which rounds belong to day two. Available
               for every event so users can correct any tournament (the import
               heuristic only auto-detects >10-round events). */}
-          {editable && onBatchUpdateDay2 && (
+          {editable && onUpdateMatches && (
             <div className="px-4 py-3 border-t border-fab-border/50">
               <div className="flex flex-wrap items-center gap-2">
                 <label className="text-xs font-medium text-fab-muted whitespace-nowrap">Day 2 starts at round</label>
@@ -891,8 +944,9 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                     setSavingDay2(true);
                     try {
                       const dayOneIds = event.matches.filter((m) => !isDay2Match(m, n)).map((m) => m.id);
-                      await onBatchUpdateDay2(day2Ids, true);
-                      if (dayOneIds.length > 0) await onBatchUpdateDay2(dayOneIds, false);
+                      await onUpdateMatches(day2Ids, { day2: true });
+                      // false is kept: without it day two would be worked out from the rounds again
+                      if (dayOneIds.length > 0) await onUpdateMatches(dayOneIds, { day2: false });
                       setDay2RoundEdit(null); // snap back to the derived value
                       toast.success(`Day 2 set — ${day2Ids.length} match${day2Ids.length === 1 ? "" : "es"} from round ${n} on.`);
                     } catch {
@@ -911,7 +965,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                     onClick={async () => {
                       setSavingDay2(true);
                       try {
-                        await onBatchUpdateDay2(event.matches.map((m) => m.id), false);
+                        await onUpdateMatches(event.matches.map((m) => m.id), { day2: false });
                         setDay2RoundEdit(null);
                         toast.success("Day 2 cleared.");
                       } catch {

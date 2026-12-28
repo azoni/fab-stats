@@ -6,7 +6,7 @@ import { HeroSelect } from "@/components/heroes/HeroSelect";
 import { getHeroByName } from "@/lib/heroes";
 import { HeroAvatar } from "@/components/heroes/HeroAvatar";
 import { HeroImg } from "@/components/heroes/HeroImg";
-import { MatchResult, GameFormat, type MatchRecord } from "@/types";
+import { MatchResult, GameFormat, type MatchRecord, type MatchUpdates } from "@/types";
 import { localDate } from "@/lib/constants";
 import { lookupGemId, sendHeroCorrectionNotification } from "@/lib/firestore-storage";
 import { findLinkedMatch } from "@/lib/match-linking";
@@ -21,7 +21,7 @@ interface MatchCardProps {
   obfuscateOpponents?: boolean;
   visibleOpponents?: Set<string>;
   editable?: boolean;
-  onUpdateMatch?: (id: string, updates: Partial<Omit<MatchRecord, "id" | "createdAt">>) => Promise<void>;
+  onUpdateMatch?: (id: string, updates: MatchUpdates) => Promise<void>;
   onDeleteMatch?: (id: string) => Promise<void>;
   missingGemId?: boolean;
 }
@@ -47,6 +47,12 @@ function getPlayoffBadge(roundInfo: string): { label: string; bg: string; text: 
   if (numbered) return { label: numbered[1], ...playoffBadgeStyles["Playoff"] };
   const style = playoffBadgeStyles[roundInfo];
   return style ? { label: roundInfo, ...style } : null;
+}
+
+/** Logged with the form, not imported. Those from before May 2026 have no source, but no round either.
+ *  Imported matches keep the name GEM gave: the next import recognises them by it. */
+function isLoggedByHand(match: MatchRecord): boolean {
+  return match.source === "manual" || (!match.source && !match.opponentGemId && !splitNotes(match.notes).round);
 }
 
 /** Compact relative-time label used only for the "edited" tooltip. Avoids
@@ -79,6 +85,7 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
   const [editing, setEditing] = useState(false);
   const [editHero, setEditHero] = useState(match.heroPlayed || "");
   const [editOppHero, setEditOppHero] = useState(match.opponentHero || "");
+  const [editOppName, setEditOppName] = useState(match.opponentName || "");
   const [editResult, setEditResult] = useState<MatchResult>(match.result);
   const [editWinCondition, setEditWinCondition] = useState<MatchRecord["winCondition"]>(match.winCondition);
   const [editGoingFirst, setEditGoingFirst] = useState<boolean | undefined>(match.goingFirst);
@@ -103,6 +110,7 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
   const oppHeroInfo = hasOppHero ? getHeroByName(match.opponentHero!) : null;
   const hideOpponentName = obfuscateOpponents && !(match.opponentName && visibleOpponents?.has(match.opponentName));
   const opponentDisplayName = hideOpponentName ? "opponent" : match.opponentName || "opponent";
+  const canEditName = isLoggedByHand(match) && !hideOpponentName;
 
   const dateStr = localDate(match.date).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -118,7 +126,8 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
     if (!onUpdateMatch) return;
     setSaving(true);
     try {
-      const updates: Partial<MatchRecord> = {};
+      const updates: MatchUpdates = {};
+      if (canEditName && editOppName.trim() !== (match.opponentName || "")) updates.opponentName = editOppName.trim() || undefined;
       if (editHero !== (match.heroPlayed || "")) updates.heroPlayed = editHero || "Unknown";
       if (editOppHero !== (match.opponentHero || "")) updates.opponentHero = editOppHero || undefined;
       if (editResult !== match.result) updates.result = editResult;
@@ -129,9 +138,11 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
         // Stamp the edit timestamp so the UI can show a transparency badge.
         updates.editedAt = new Date().toISOString();
         await onUpdateMatch(match.id, updates);
-        if (missingGemId) setShowGemNudge(true);
+        if (missingGemId && updates.heroPlayed) setShowGemNudge(true);
       }
       setEditing(false);
+    } catch {
+      toast.error("That didn't save. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -145,14 +156,30 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
     try {
       await onDeleteMatch(match.id);
       // The parent will re-fetch / remove the row from the list; nothing else to do here.
+    } catch {
+      toast.error("Failed to delete match.");
     } finally {
       setDeleting(false);
     }
   }
 
+  async function saveNote(text: string) {
+    if (!onUpdateMatch) return;
+    setSavingNote(true);
+    try {
+      await onUpdateMatch(match.id, { matchNotes: text || undefined });
+      setNoteText(text);
+      setShowNotes(false);
+    } catch {
+      toast.error("That didn't save. Please try again.");
+    }
+    setSavingNote(false);
+  }
+
   function startEditing() {
     setEditHero(match.heroPlayed || "");
     setEditOppHero(match.opponentHero || "");
+    setEditOppName(match.opponentName || "");
     setEditResult(match.result);
     setEditWinCondition(match.winCondition);
     setEditGoingFirst(match.goingFirst);
@@ -248,7 +275,7 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
                 </span>
               )}
               {editable && onUpdateMatch && (
-                <button onClick={startEditing} className="ml-0.5 text-fab-dim hover:text-fab-gold transition-colors" title="Edit heroes" aria-label="Edit heroes">
+                <button onClick={startEditing} className="ml-0.5 text-fab-dim hover:text-fab-gold transition-colors" title="Edit match" aria-label="Edit match">
                   <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                   </svg>
@@ -277,7 +304,7 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
               </span>
             )}
             {editable && onUpdateMatch && (
-              <button onClick={startEditing} className="ml-1 text-fab-dim hover:text-fab-gold transition-colors" title="Edit heroes" aria-label="Edit heroes">
+              <button onClick={startEditing} className="ml-1 text-fab-dim hover:text-fab-gold transition-colors" title="Edit match" aria-label="Edit match">
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                 </svg>
@@ -421,6 +448,19 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
               ))}
             </div>
           </div>
+          {canEditName && (
+            <div>
+              <label className="text-[11px] text-fab-dim mb-1 block" htmlFor={`opponent-${match.id}`}>Opponent Name</label>
+              <input
+                id={`opponent-${match.id}`}
+                type="text"
+                value={editOppName}
+                onChange={(e) => setEditOppName(e.target.value)}
+                maxLength={100}
+                className="w-full bg-fab-bg border border-fab-border/50 rounded px-2 py-1 text-xs text-fab-text focus:outline-none focus:border-fab-gold"
+              />
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <HeroSelect value={editHero} onChange={setEditHero} label="Your Hero" format={editFormat} />
             <HeroSelect value={editOppHero} onChange={setEditOppHero} label="Opponent's Hero" format={editFormat} />
@@ -556,13 +596,10 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
               />
               <div className="flex items-center gap-2">
                 <button
-                  onClick={async () => {
+                  onClick={() => {
                     const trimmed = noteText.trim();
-                    if (trimmed === (match.matchNotes || "")) { setShowNotes(false); return; }
-                    setSavingNote(true);
-                    await onUpdateMatch(match.id, { matchNotes: trimmed || undefined });
-                    setSavingNote(false);
-                    setShowNotes(false);
+                    if (trimmed === (match.matchNotes || "")) setShowNotes(false);
+                    else saveNote(trimmed);
                   }}
                   disabled={savingNote}
                   className="px-2.5 py-1 rounded text-[11px] font-medium bg-fab-gold text-fab-bg hover:bg-fab-gold-light disabled:opacity-50 transition-colors"
@@ -578,13 +615,7 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
                 </button>
                 {match.matchNotes && (
                   <button
-                    onClick={async () => {
-                      setSavingNote(true);
-                      await onUpdateMatch(match.id, { matchNotes: undefined });
-                      setNoteText("");
-                      setSavingNote(false);
-                      setShowNotes(false);
-                    }}
+                    onClick={() => saveNote("")}
                     disabled={savingNote}
                     className="ml-auto px-2.5 py-1 rounded text-[11px] font-medium text-fab-loss/70 hover:text-fab-loss transition-colors"
                   >

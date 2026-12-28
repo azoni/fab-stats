@@ -29,7 +29,7 @@ export function TeamHeader({ team, members, viewerRole, onJoin, onLeave, onShare
   const hasBg = !!team.backgroundUrl;
 
   return (
-    <div className="relative rounded-2xl overflow-hidden border border-fab-border">
+    <div className="relative rounded-2xl overflow-hidden border border-fab-border bg-zinc-950">
       {/* Background layer */}
       <div className="absolute inset-0">
         {hasBg ? (

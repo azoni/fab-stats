@@ -1,13 +1,41 @@
 import { lookupGemId, updateOpponentHeroForUser } from "@/lib/firestore-storage";
+import { forgetMatches } from "@/lib/match-store";
 import { getMatchesOfPlayer, getPlayerMatches } from "@/lib/player-matches";
 import { MAX_PLAYERS_PER_REQUEST } from "@/lib/public-matches";
 import { otherSide, sharedRoundKey } from "@/lib/match-dedup";
 import type { MatchRecord, MatchResult } from "@/types";
 
-// The hero lookup is imported lazily: this module sits on the root layout's
-// import path (AutoSyncRecompute) and the hero table is only consulted inside
-// the async review pre-fill, so a static import would put it in every route.
+// These are imported lazily: this module sits on the root layout's import path
+// (AutoSyncRecompute), and both need the hero table, which a static import would
+// put in every route.
 const loadHeroLookup = () => import("@/lib/heroes").then((m) => m.getHeroByName);
+const loadRecount = () => import("@/lib/hero-matchups").then((m) => m.recountEditedMatches);
+
+/**
+ * Write the opponent's hero into matches, on either side. The community matchups count a
+ * match once both heroes are known, so what was filled in here is counted here.
+ */
+class OpponentHeroes {
+  private before: MatchRecord[] = [];
+  private after: MatchRecord[] = [];
+
+  async set(owner: string, match: MatchRecord, hero: string): Promise<boolean> {
+    try {
+      await updateOpponentHeroForUser(owner, match.id, hero);
+    } catch {
+      return false; // The rules can refuse a write into somebody else's match
+    }
+    this.before.push(match);
+    this.after.push({ ...match, opponentHero: hero });
+    return true;
+  }
+
+  async count(userId: string): Promise<void> {
+    if (this.after.length === 0) return;
+    const recount = await loadRecount();
+    await recount(userId, this.before, this.after).catch(() => {});
+  }
+}
 
 /** Group matches by the opponent's GEM ID (matches without one can't be linked). */
 function byOpponentGemId<T extends { opponentGemId?: string }>(matches: T[]): Map<string, T[]> {
@@ -96,6 +124,7 @@ export async function linkMatchesWithOpponents(
   const byGemId = byOpponentGemId(myMatches);
   if (byGemId.size === 0) return { linkedCount: 0, heroesReceived: 0, heroesShared: 0 };
 
+  const heroes = new OpponentHeroes();
   let linkedCount = 0;
   let heroesReceived = 0;
   let heroesShared = 0;
@@ -119,28 +148,20 @@ export async function linkMatchesWithOpponents(
         // Share hero info: set their opponentHero from my heroPlayed
         const myHero = myMatch.heroPlayed;
         if (myHero && myHero !== "Unknown" && (!linked.opponentHero || linked.opponentHero === "Unknown")) {
-          try {
-            await updateOpponentHeroForUser(opponentUserId, linked.id, myHero);
-            heroesShared++;
-          } catch {
-            // Cross-user write may fail if rules don't allow — skip
-          }
+          if (await heroes.set(opponentUserId, linked, myHero)) heroesShared++;
         }
 
         // Receive hero info: set my opponentHero from their heroPlayed
         const theirHero = linked.heroPlayed;
         if (theirHero && theirHero !== "Unknown" && (!myMatch.opponentHero || myMatch.opponentHero === "Unknown")) {
-          try {
-            await updateOpponentHeroForUser(userId, myMatch.id, theirHero);
-            heroesReceived++;
-          } catch {
-            // Skip on failure
-          }
+          if (await heroes.set(userId, myMatch, theirHero)) heroesReceived++;
         }
       }
     }
   }
 
+  if (heroesReceived > 0) forgetMatches(userId);
+  await heroes.count(userId);
   return { linkedCount, heroesReceived, heroesShared };
 }
 
@@ -163,11 +184,9 @@ export async function propagateHeroToOpponent(
   const linked = await findLinkedMatch(opponentUserId, match);
   if (!linked) return;
 
-  try {
-    await updateOpponentHeroForUser(opponentUserId, linked.id, newHero);
-  } catch {
-    // Cross-user write failed — skip silently
-  }
+  const heroes = new OpponentHeroes();
+  await heroes.set(opponentUserId, linked, newHero);
+  await heroes.count(userId);
 }
 
 /** The opponent's record of the same match, if their profile is open and they logged it. */

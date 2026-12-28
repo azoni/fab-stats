@@ -32,7 +32,8 @@ import {
 import { db } from "./firebase";
 import { getMatchesByUserId } from "./firestore-storage";
 import { matchFingerprint } from "./match-dedup";
-import { updateLeaderboardEntry } from "./leaderboard";
+import { forgetMatches } from "./match-store";
+import { removeLeaderboardEntry, updateLeaderboardEntry } from "./leaderboard";
 import { linkMatchesWithOpponents } from "./match-linking";
 import { computeH2HForUser } from "./h2h";
 import { addMissingPlacements } from "./feed";
@@ -109,8 +110,13 @@ export async function softClearAllMatches(
     });
   });
 
-  // 2) Only now delete the live matches.
-  await commitInChunks(snap.docs, (batch, d) => batch.delete(d.ref));
+  // 2) Only now delete the live matches. Without matches there's nothing to rank.
+  try {
+    await commitInChunks(snap.docs, (batch, d) => batch.delete(d.ref));
+  } finally {
+    forgetMatches(userId);
+  }
+  await removeLeaderboardEntry(userId).catch(() => {});
 
   // 3) Decrement the shared community hero-matchup counters for the cleared
   //    matches (symmetric with per-match/per-event delete). Best-effort — the
@@ -245,7 +251,11 @@ export async function restoreDeletedMatches(
   }
 
   // 1) Write the matches back under their original ids.
-  await commitInChunks(toRestore, (batch, r) => batch.set(doc(matchesCollection(userId), r.id), r.data));
+  try {
+    await commitInChunks(toRestore, (batch, r) => batch.set(doc(matchesCollection(userId), r.id), r.data));
+  } finally {
+    forgetMatches(userId);
+  }
 
   // 2) Drop ONLY the restored docs from the bin. Skipped-as-covered docs stay:
   //    with targeted deletes in the mix, "covered" can be a false positive for a

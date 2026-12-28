@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { getProfileByUsername, getMatchesByUserId, batchUpdateMatchesFirestore } from "@/lib/firestore-storage";
+import { forgetMatches } from "@/lib/match-store";
 import type { MatchRecord } from "@/types";
 import { splitNotes } from "@/lib/match-notes";
 
@@ -95,6 +96,7 @@ export function MatchEditor() {
     setSavingKey(e.key);
     try {
       await batchUpdateMatchesFirestore(uid, e.matchIds, { venue: v || undefined });
+      forgetMatches(uid);
       setMatches((prev) => prev.map((m) => (e.matchIds.includes(m.id) ? { ...m, venue: v || undefined } : m)));
       setDrafts((prev) => {
         const next = { ...prev };

@@ -105,7 +105,7 @@ export default function MatchupSpotlightPage() {
       </div>
 
       <div className="flex justify-center">
-        <div ref={cardRef} className="rounded-xl overflow-hidden border border-fab-border" style={{ width: 480, backgroundColor: "#0e0c08" }}>
+        <div ref={cardRef} className="rounded-xl overflow-hidden border border-fab-border bg-[#0e0c08]" style={{ width: 480 }}>
           {/* Header */}
           <div className="bg-gradient-to-r from-fab-gold/20 via-fab-gold/10 to-transparent px-5 pt-4 pb-3">
             <div className="flex items-center justify-between">

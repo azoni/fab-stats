@@ -110,14 +110,6 @@ export function clearSandboxMatches(): void {
   write([]);
 }
 
-export function updateSandboxMatch(id: string, updates: Partial<MatchDraft>): void {
-  const current = read();
-  const idx = current.findIndex((m) => m.id === id);
-  if (idx === -1) return;
-  current[idx] = applyUpdates(current[idx], updates);
-  write(current);
-}
-
 export function batchUpdateSandboxMatches(ids: string[], updates: Partial<MatchDraft>): void {
   const idSet = new Set(ids);
   const current = read();

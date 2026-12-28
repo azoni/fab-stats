@@ -2,13 +2,11 @@
 import { useMemo, useState, memo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { HeroStats, OpponentStats, MatchRecord } from "@/types";
+import type { OpponentStats } from "@/types";
 import { dateMs } from "@/lib/stats";
 
 interface DashboardInsightsProps {
-  heroStats: HeroStats[];
   opponentStats: OpponentStats[];
-  matches?: MatchRecord[];
 }
 
 interface RivalryHighlights {
@@ -17,7 +15,7 @@ interface RivalryHighlights {
   mostPlayed: OpponentStats | null;
 }
 
-export const DashboardInsights = memo(function DashboardInsights({ heroStats, opponentStats, matches }: DashboardInsightsProps) {
+export const DashboardInsights = memo(function DashboardInsights({ opponentStats }: DashboardInsightsProps) {
   const router = useRouter();
 
   const highlights = useMemo((): RivalryHighlights | null => {
@@ -44,32 +42,18 @@ export const DashboardInsights = memo(function DashboardInsights({ heroStats, op
   }, [opponentStats]);
 
   // 5 newest opponents (only played once — first encounters)
-  const newOpponents = useMemo(() => {
-    if (!matches || matches.length === 0) return [];
-    const counts = new Map<string, number>();
-    for (const m of matches) {
-      const name = m.opponentName?.trim()?.toLowerCase();
-      if (!name || name === "unknown" || name === "bye") continue;
-      counts.set(name, (counts.get(name) || 0) + 1);
-    }
-    const sorted = [...matches].sort((a, b) =>
-      dateMs(b.date) - dateMs(a.date) || dateMs(b.createdAt) - dateMs(a.createdAt)
-    );
-    const seen = new Set<string>();
-    const result: { name: string; date: string; result: string }[] = [];
-    for (const m of sorted) {
-      const name = m.opponentName?.trim();
-      if (!name || name === "Unknown" || name === "BYE") continue;
-      const key = name.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if ((counts.get(key) || 0) === 1) {
-        result.push({ name, date: m.date, result: m.result });
-        if (result.length >= 5) break;
-      }
-    }
-    return result;
-  }, [matches]);
+  const newOpponents = useMemo(
+    () =>
+      opponentStats
+        .filter((o) => o.totalMatches === 1 && o.opponentName !== "Unknown")
+        .map((o) => ({ name: o.opponentName, match: o.matches[0] }))
+        .sort(
+          (a, b) =>
+            dateMs(b.match.date) - dateMs(a.match.date) || dateMs(b.match.createdAt) - dateMs(a.match.createdAt)
+        )
+        .slice(0, 5),
+    [opponentStats]
+  );
 
   const [oppSearch, setOppSearch] = useState("");
   const searchResults = useMemo(() => {
@@ -141,13 +125,13 @@ export const DashboardInsights = memo(function DashboardInsights({ heroStats, op
           {hasRivalries && <div className="border-t border-fab-border/30 my-2" />}
           <p className="text-[10px] text-fab-text/50 uppercase tracking-wider font-semibold mb-1.5">New Opponents</p>
           <div className="space-y-0.5">
-            {newOpponents.map((opp) => {
-              const resultColor = opp.result === "win" ? "text-fab-win" : opp.result === "loss" ? "text-fab-loss" : opp.result === "draw" ? "text-fab-draw" : "text-fab-dim";
+            {newOpponents.map(({ name, match: { id, date, result } }) => {
+              const resultColor = result === "win" ? "text-fab-win" : result === "loss" ? "text-fab-loss" : result === "draw" ? "text-fab-draw" : "text-fab-dim";
               return (
-                <Link key={opp.name + opp.date} href={`/opponents?q=${encodeURIComponent(opp.name)}`} className="flex items-center gap-2 py-1 px-1 hover:bg-fab-bg/50 rounded transition-colors" onClick={(e) => e.stopPropagation()}>
-                  <span className={`text-[10px] font-bold uppercase w-3 ${resultColor}`}>{opp.result === "win" ? "W" : opp.result === "loss" ? "L" : opp.result === "draw" ? "D" : "B"}</span>
-                  <span className="text-sm text-fab-text truncate flex-1">{opp.name}</span>
-                  <span className="text-xs text-fab-dim">{opp.date.slice(5)}</span>
+                <Link key={id} href={`/opponents?q=${encodeURIComponent(name)}`} className="flex items-center gap-2 py-1 px-1 hover:bg-fab-bg/50 rounded transition-colors" onClick={(e) => e.stopPropagation()}>
+                  <span className={`text-[10px] font-bold uppercase w-3 ${resultColor}`}>{result === "win" ? "W" : result === "loss" ? "L" : result === "draw" ? "D" : "B"}</span>
+                  <span className="text-sm text-fab-text truncate flex-1">{name}</span>
+                  <span className="text-xs text-fab-dim">{date.slice(5)}</span>
                 </Link>
               );
             })}
