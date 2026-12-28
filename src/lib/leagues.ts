@@ -373,27 +373,19 @@ export async function disbandLeague(leagueId: string, organizerUid: string): Pro
     throw new Error("Only the organizer can disband the league.");
   }
 
-  const membersSnap = await getDocs(leagueMembersCollection(leagueId));
-  const memberDocs = membersSnap.docs;
-  for (let i = 0; i < memberDocs.length; i += 450) {
-    const chunk = memberDocs.slice(i, i + 450);
+  // The league itself goes last: the rules look up who runs it for every member
+  const { docs: members } = await getDocs(leagueMembersCollection(leagueId));
+  while (members.length > 450) {
     const batch = writeBatch(db);
-    chunk.forEach((m) => batch.delete(m.ref));
-    if (i === 0) {
-      batch.delete(doc(db, "leagues", leagueId));
-      batch.delete(doc(db, "leaguenames", league.slug));
-      batch.delete(doc(db, "leagues", leagueId, "standings", "current"));
-    }
+    members.splice(0, 450).forEach((m) => batch.delete(m.ref));
     await batch.commit();
   }
-
-  if (memberDocs.length === 0) {
-    const batch = writeBatch(db);
-    batch.delete(doc(db, "leagues", leagueId));
-    batch.delete(doc(db, "leaguenames", league.slug));
-    batch.delete(doc(db, "leagues", leagueId, "standings", "current"));
-    await batch.commit();
-  }
+  const batch = writeBatch(db);
+  members.forEach((m) => batch.delete(m.ref));
+  batch.delete(doc(db, "leagues", leagueId));
+  batch.delete(doc(db, "leaguenames", league.slug));
+  batch.delete(doc(db, "leagues", leagueId, "standings", "current"));
+  await batch.commit();
 }
 
 // ── Members (open join) ──
