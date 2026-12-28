@@ -48,7 +48,7 @@ const changelog: Entry[] = [
       { type: "improved", text: "Deleting your account removes everything that belongs to it, from your ranking to your game results. Clearing all your matches takes you off the rankings." },
       { type: "improved", text: "The store list only holds stores. Prizes, time slots, and event titles are gone from it, and stores with Chinese, Japanese, Korean, or Greek names have a page now." },
       { type: "fixed", text: "FaBdoku's card mode saves your results, streak, and badge." },
-      { type: "fixed", text: "Daily game streaks work in New Zealand. During its summer, ten of the games started over at 1 every day. Shadow Strike and Blade Dash now change at midnight UTC like the others." },
+      { type: "fixed", text: "Daily game streaks work in New Zealand. During its summer, eleven of the games started over at 1 every day. Shadow Strike and Blade Dash now change at midnight UTC like the others." },
       { type: "improved", text: "The white theme is easier to read: no more pale text on white badges, charts, and cards." },
       { type: "improved", text: "The hero and venue lists on Trends lead to the events behind them." },
       { type: "improved", text: "The Meta page shows which season is running or coming up. Road to Nationals 2027 is ready for January 2." },
