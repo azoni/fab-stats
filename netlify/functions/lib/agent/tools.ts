@@ -77,7 +77,7 @@ const searchKnowledge: Tool = {
 const findCardTool: Tool = {
   name: "find_card",
   description:
-    "Look up one Flesh and Blood card by exact name (or close prefix) and return its type, stats, and official rules text. Use for any question about what a specific named card does.",
+    "Look up one Flesh and Blood card by exact name (or close prefix) and return its type, stats, official rules text, and the formats it is legal, banned, or restricted in. Use for any question about what a specific named card does or where it can be played.",
   input_schema: { type: "object", properties: { name: { type: "string", description: "The card name (or a close prefix)." } }, required: ["name"] },
   handler: async (input) => {
     const name = String(input.name ?? "");
@@ -97,6 +97,8 @@ const findCardTool: Tool = {
         keywords: card.keywords,
         text: card.functionalText ?? "(no rules text)",
         legalFormats: card.legalFormats,
+        ...(card.bannedFormats.length > 0 ? { bannedFormats: card.bannedFormats } : {}),
+        ...(card.restrictedFormats.length > 0 ? { restrictedFormats: card.restrictedFormats } : {}),
       },
       citations: [{ id: `card:${card.cardIdentifier}`, label: card.name, url: card.imageUrl || null, kind: "computed" }],
     };
