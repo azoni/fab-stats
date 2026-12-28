@@ -1,7 +1,8 @@
 /**
  * Client-side reader for the SEO/health dashboard. Pulls the latest snapshots
- * written by the scheduled functions: link-audit (seoAudits), site-health
- * (webVitals), kg-sync (kg-sync-runs), generate-meta-article (meta-article-runs).
+ * written by the scheduled functions link-audit (seoAudits), site-health
+ * (webVitals) and kg-sync (kg-sync-runs), and by scripts/generate-article.ts
+ * (meta-article-runs).
  */
 import {
   collection,
