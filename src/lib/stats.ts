@@ -449,7 +449,7 @@ export function getEventType(match: MatchRecord): string {
   if (match.eventTypeOverride) return match.eventTypeOverride;
   // Pure function of (eventType, notes) — up to ~18 regex tests per call and
   // invoked per match per pass, so memoize on those two strings.
-  const key = `${match.eventType ?? ""} ${match.notes ?? ""}`;
+  const key = `${match.eventType ?? ""}\u0000${match.notes ?? ""}`;
   const hit = eventTypeCache.get(key);
   if (hit !== undefined) return hit;
   return cacheSet(eventTypeCache, key, computeEventType(match.eventType, match.notes));
