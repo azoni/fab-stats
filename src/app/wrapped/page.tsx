@@ -1,8 +1,10 @@
 "use client";
 import { useMemo } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMatches } from "@/hooks/useMatches";
-import { computeWrappedStats } from "@/lib/wrapped";
+import { MIN_WRAPPED_MATCHES, computeWrappedStats, getDefaultWrappedYear, getWrappedYears } from "@/lib/wrapped";
+import { MatchResult } from "@/types";
 import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import {
@@ -92,20 +94,31 @@ function HeroImage({ heroName }: { heroName: string }) {
   );
 }
 
+/** The other years, for a player with more than one to look back on. */
+function YearLinks({ years, current }: { years: string[]; current: string }) {
+  const others = years.filter((y) => y !== current);
+  if (others.length === 0) return null;
+  return (
+    <p className="mt-6 text-sm text-fab-dim">
+      Other years:{" "}
+      {others.map((y, i) => (
+        <span key={y}>
+          {i > 0 && " \u00b7 "}
+          <Link href={`/wrapped?year=${y}`} className="text-fab-gold hover:underline">
+            {y}
+          </Link>
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export default function WrappedPage() {
   const { matches, isLoaded } = useMatches();
   const searchParams = useSearchParams();
-  // Default to the most recent year the player has matches for (falling back to
-  // the current year) instead of a hardcoded "2025" that goes stale each Jan 1.
-  const latestYear = useMemo(() => {
-    let y = 0;
-    for (const m of matches) {
-      const my = parseInt((m.date || "").slice(0, 4), 10);
-      if (my > y) y = my;
-    }
-    return y || new Date().getUTCFullYear();
-  }, [matches]);
-  const year = searchParams.get("year") || String(latestYear);
+  const years = useMemo(() => getWrappedYears(matches), [matches]);
+  const defaultYear = useMemo(() => getDefaultWrappedYear(matches), [matches]);
+  const year = searchParams.get("year") || defaultYear;
 
   const yearMatches = useMemo(
     () => matches.filter((m) => m.date.startsWith(year)),
@@ -128,14 +141,16 @@ export default function WrappedPage() {
     );
   }
 
-  if (!stats || yearMatches.length < 5) {
+  const playedCount = yearMatches.filter((m) => m.result !== MatchResult.Bye).length;
+  if (!stats || playedCount < MIN_WRAPPED_MATCHES) {
     return (
       <div className="text-center py-16 text-fab-dim">
         <p className="text-lg mb-1">{year} Wrapped</p>
         <p className="text-sm">
-          Not enough {year} data yet. Import at least 5 matches from {year} to unlock your year in review.
-          ({yearMatches.length} match{yearMatches.length !== 1 ? "es" : ""} found)
+          Not enough {year} data yet. Import at least {MIN_WRAPPED_MATCHES} matches from {year} to unlock your year in review.
+          ({playedCount} match{playedCount !== 1 ? "es" : ""} found)
         </p>
+        <YearLinks years={years} current={year} />
       </div>
     );
   }
@@ -186,6 +201,7 @@ export default function WrappedPage() {
               <p className="text-xs text-fab-muted">Formats</p>
             </div>
           </div>
+          <YearLinks years={years} current={year} />
         </div>
       </section>
 
@@ -253,39 +269,39 @@ export default function WrappedPage() {
           </Section>
         )}
 
-      {/* ── The Nemesis ─────────────────────────────────────────── */}
-      {stats.nemesis && (
+      {/* ── The Rival ───────────────────────────────────────────── */}
+      {stats.rival && (
         <Section>
-          <Label>The Nemesis</Label>
-          <BigNumber>{stats.nemesis.matches}</BigNumber>
+          <Label>The Rival</Label>
+          <BigNumber>{stats.rival.matches}</BigNumber>
           <p className="text-xl font-bold text-fab-text mb-1">
-            matches vs {stats.nemesis.name}
+            matches vs {stats.rival.name}
           </p>
           <p className="text-fab-muted">
-            <span className="text-fab-win">{stats.nemesis.wins}W</span>
+            <span className="text-fab-win">{stats.rival.wins}W</span>
             {" \u2013 "}
-            <span className="text-fab-loss">{stats.nemesis.losses}L</span>
+            <span className="text-fab-loss">{stats.rival.losses}L</span>
           </p>
           <Subtitle>Your most frequent opponent</Subtitle>
         </Section>
       )}
 
-      {/* ── The Rival ───────────────────────────────────────────── */}
-      {stats.rival &&
-        stats.rival.name !== stats.nemesis?.name && (
+      {/* ── The Nemesis ─────────────────────────────────────────── */}
+      {stats.nemesis &&
+        stats.nemesis.name !== stats.rival?.name && (
           <Section accent>
-            <Label>The Rival</Label>
+            <Label>The Nemesis</Label>
             <BigNumber color="text-fab-loss">
-              {stats.rival.winRate.toFixed(0)}%
+              {stats.nemesis.winRate.toFixed(0)}%
             </BigNumber>
             <p className="text-xl font-bold text-fab-text mb-1">
-              vs {stats.rival.name}
+              vs {stats.nemesis.name}
             </p>
             <p className="text-fab-muted">
-              {stats.rival.wins}W &ndash; {stats.rival.losses}L in{" "}
-              {stats.rival.matches} games
+              {stats.nemesis.wins}W &ndash; {stats.nemesis.losses}L in{" "}
+              {stats.nemesis.matches} games
             </p>
-            <Subtitle>Your toughest matchup (3+ games)</Subtitle>
+            <Subtitle>Your toughest opponent (3+ games)</Subtitle>
           </Section>
         )}
 

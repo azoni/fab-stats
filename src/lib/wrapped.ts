@@ -6,6 +6,7 @@ import {
   computeOpponentStats,
   computeEventStats,
   computeEventTypeStats,
+  computePlayoffFinishes,
   computeVenueStats,
 } from "./stats";
 
@@ -16,13 +17,15 @@ export interface WrappedStats {
   record: { wins: number; losses: number; draws: number; winRate: number };
   mostPlayedHero: { name: string; matches: number; winRate: number } | null;
   bestHero: { name: string; matches: number; winRate: number } | null;
-  nemesis: {
+  /** The opponent faced most often */
+  rival: {
     name: string;
     matches: number;
     wins: number;
     losses: number;
   } | null;
-  rival: {
+  /** The opponent with the best record against the player */
+  nemesis: {
     name: string;
     matches: number;
     wins: number;
@@ -59,6 +62,36 @@ const MONTH_NAMES = [
   "Nov",
   "Dec",
 ];
+
+/** Matches a year needs before there is anything to look back on. */
+export const MIN_WRAPPED_MATCHES = 5;
+
+const isPlayed = (m: MatchRecord) => m.result !== MatchResult.Bye;
+
+/** The years with enough matches, newest first. A mistyped date in the future
+ *  must not make 2065 the year in review. */
+export function getWrappedYears(matches: MatchRecord[], today = new Date()): string[] {
+  const thisYear = today.getUTCFullYear();
+  const counts = new Map<string, number>();
+  for (const m of matches) {
+    const year = (m.date || "").slice(0, 4);
+    if (!isPlayed(m) || !/^\d{4}$/.test(year) || Number(year) > thisYear) continue;
+    counts.set(year, (counts.get(year) ?? 0) + 1);
+  }
+  return [...counts]
+    .filter(([, count]) => count >= MIN_WRAPPED_MATCHES)
+    .map(([year]) => year)
+    .sort((a, b) => b.localeCompare(a));
+}
+
+/** The year to open with: the newest one, except that January and February look
+ *  back on the year that just ended. */
+export function getDefaultWrappedYear(matches: MatchRecord[], today = new Date()): string {
+  const years = getWrappedYears(matches, today);
+  const lastYear = String(today.getUTCFullYear() - 1);
+  if (today.getUTCMonth() < 2 && years.includes(lastYear)) return lastYear;
+  return years[0] ?? String(today.getUTCFullYear());
+}
 
 export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
   const overall = computeOverallStats(matches);
@@ -104,41 +137,40 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
         })()
       : null;
 
-  // Opponent stats — filter out "Unknown"
-  const realOpponents = opponentStats.filter(
-    (o) => o.opponentName !== "Unknown"
+  // Rival and nemesis mean the same here as on the home and Opponents pages:
+  // 3+ matches, the one faced most often and the one who usually wins.
+  const qualifiedOpponents = opponentStats.filter(
+    (o) => o.totalMatches >= 3 && o.opponentName !== "Unknown"
   );
-  const nemesis =
-    realOpponents.length > 0
-      ? {
-          name: realOpponents[0].opponentName,
-          matches: realOpponents[0].totalMatches,
-          wins: realOpponents[0].wins,
-          losses: realOpponents[0].losses,
-        }
-      : null;
+  const mostPlayed = [...qualifiedOpponents].sort(
+    (a, b) => b.totalMatches - a.totalMatches
+  )[0];
+  const rival = mostPlayed
+    ? {
+        name: mostPlayed.opponentName,
+        matches: mostPlayed.totalMatches,
+        wins: mostPlayed.wins,
+        losses: mostPlayed.losses,
+      }
+    : null;
 
-  // Rival — worst win rate against (min 3 matches)
-  const rivalCandidates = realOpponents.filter((o) => o.totalMatches >= 3);
-  const rival =
-    rivalCandidates.length > 0
-      ? (() => {
-          const worst = [...rivalCandidates].sort(
-            (a, b) => a.winRate - b.winRate
-          )[0];
-          return {
-            name: worst.opponentName,
-            matches: worst.totalMatches,
-            wins: worst.wins,
-            losses: worst.losses,
-            winRate: worst.winRate,
-          };
-        })()
-      : null;
+  const toughest = qualifiedOpponents
+    .filter((o) => o.losses > o.wins)
+    .sort((a, b) => a.winRate - b.winRate || b.losses - a.losses)[0];
+  const nemesis = toughest
+    ? {
+        name: toughest.opponentName,
+        matches: toughest.totalMatches,
+        wins: toughest.wins,
+        losses: toughest.losses,
+        winRate: toughest.winRate,
+      }
+    : null;
 
   // Format breakdown
   const formatMap = new Map<string, number>();
   for (const m of matches) {
+    if (!isPlayed(m)) continue;
     formatMap.set(m.format, (formatMap.get(m.format) ?? 0) + 1);
   }
   const formatBreakdown = Array.from(formatMap.entries())
@@ -221,17 +253,12 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
       ? [...activeMonths].sort((a, b) => b.winRate - a.winRate)[0]
       : null;
 
-  // Playoff appearances — parse from notes
-  let top8 = 0;
-  let top4 = 0;
-  let finals = 0;
-  for (const m of matches) {
-    const roundInfo = m.notes?.split(" | ")[1];
-    if (!roundInfo) continue;
-    if (roundInfo === "Top 8") top8++;
-    else if (roundInfo === "Top 4") top4++;
-    else if (roundInfo === "Finals") finals++;
-  }
+  // Events that ended in the top cut, each counted for every stage it reached:
+  // whoever played a final also made that top 8.
+  const finishes = computePlayoffFinishes(eventStats);
+  const top8 = finishes.length;
+  const top4 = finishes.filter((f) => f.type !== "top8").length;
+  const finals = finishes.filter((f) => f.type === "finalist" || f.type === "champion").length;
 
   return {
     totalMatches: overall.totalMatches,
