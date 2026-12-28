@@ -18,6 +18,8 @@ import { updateLeaderboardEntry } from "@/lib/leaderboard";
 import { COSMETICS_ENABLED } from "@/lib/cosmetics/flags";
 import { reconcileWallet } from "@/lib/cosmetics/wallet-client";
 import { trackImportMethod } from "@/lib/analytics";
+import { savePendingImport, takePendingImport } from "@/lib/pending-import";
+import { setReturnTo } from "@/lib/return-to";
 import { getMatchesByUserId } from "@/lib/firestore-storage";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -43,6 +45,16 @@ type ImportMethod = "extension" | "bookmarklet" | "paste" | "csv" | null;
 const ACKNOWLEDGED_UNKNOWN = "__ACKNOWLEDGED_UNKNOWN__";
 
 type ImportMatchDraft = Omit<MatchRecord, "id" | "createdAt">;
+
+/** What waits in the tab while a signed-out visitor goes to sign in. */
+interface PendingImport {
+  pasteResult: PasteImportResult | null;
+  csvMatches: ImportMatchDraft[] | null;
+  csvMetadata: GemMetadata | null;
+  method: ImportMethod;
+  autoDetected: boolean;
+  quickMode: boolean;
+}
 
 function importFingerprint(match: Pick<ImportMatchDraft, "date" | "opponentName" | "notes" | "result">): string {
   return `${match.date}|${(match.opponentName || "").toLowerCase()}|${match.notes ? normalizeNotes(match.notes) : ""}|${match.result}`;
@@ -398,7 +410,9 @@ interface ImportPageProps {
 
 export default function ImportPage({ shareMode = false }: ImportPageProps = {}) {
   const router = useRouter();
-  const { user, profile, isGuest, isAdmin } = useAuth();
+  const { user, profile, isGuest, isAdmin, enterGuestMode } = useAuth();
+  const signedOut = !user && !isGuest;
+  const [askSignIn, setAskSignIn] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const eventCardRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const bookmarkletRef = useCallback((node: HTMLAnchorElement | null) => {
@@ -552,6 +566,17 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         console.error("Failed to parse extension data from URL:", e);
       }
       window.history.replaceState(null, "", window.location.pathname);
+      return;
+    }
+    // Back from signing in: pick up the matches that were waiting.
+    const pending = takePendingImport<PendingImport>();
+    if (pending) {
+      setPasteResult(pending.pasteResult);
+      setCsvMatches(pending.csvMatches);
+      setCsvMetadata(pending.csvMetadata);
+      setMethod(pending.method);
+      setAutoDetected(pending.autoDetected);
+      setQuickMode(pending.quickMode);
     }
   }, []);
 
@@ -671,6 +696,30 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     }
     return updated;
   }, [heroOverrides, opponentHeroOverrides, turnOrderOverrides, matchNotesOverrides, matchHeroOverrides, matchFormatOverrides, day2Boundaries]);
+
+  // Leaving the page signed out with matches ready (usually to sign in): keep
+  // them, with the picks made so far, and bring the visitor back here after.
+  const keepForLaterRef = useRef(() => {});
+  keepForLaterRef.current = () => {
+    if (!signedOut || (!pasteResult && !csvMatches)) return;
+    const pending: PendingImport = {
+      pasteResult: pasteResult && {
+        ...pasteResult,
+        events: pasteResult.events.map((e, i) => ({
+          ...e,
+          matches: e.matches.map((m, j) => ({ ...applyImportOverrides(m, i, j), day2: m.day2 })),
+        })),
+      },
+      csvMatches,
+      csvMetadata,
+      method,
+      autoDetected,
+      quickMode,
+    };
+    savePendingImport(pending);
+    setReturnTo(shareMode ? "/share" : "/import");
+  };
+  useEffect(() => () => keepForLaterRef.current(), []);
 
   const filteredMatches = useMemo(() => {
     return filteredEvents.flatMap(({ event, origIdx }) =>
@@ -843,6 +892,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   function handleImportClick() {
     const matches = pasteResult ? (quickMode ? quickImportMatches : filteredMatches) : csvMatches;
     if (!matches) return;
+    if (signedOut) { setAskSignIn(true); return; }
 
     // "Clear all existing matches" permanently deletes everything before importing.
     // People have wiped their whole history while only meaning to add a pasted event,
@@ -1175,6 +1225,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     setExpandedEvent(null);
     setMethod(null);
     setAutoDetected(false);
+    setAskSignIn(false);
     setHeroOverrides({});
     setOpponentHeroOverrides({});
     setTurnOrderOverrides({});
@@ -1347,6 +1398,28 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     );
   };
 
+  // ── Signed Out ─────────────────────────────────────────────────
+
+  // Matches need an account or guest mode to be saved to.
+  if (signedOut && hasResults && (quickMode || askSignIn)) {
+    return (
+      <div className="text-center py-16">
+        <h1 className="text-2xl font-bold text-fab-gold mb-2">Sign in to save these matches</h1>
+        <p className="text-fab-muted mb-6 max-w-md mx-auto">
+          {formatImportCount(pendingImportMatches)} ready to import. They&apos;ll be waiting here once you&apos;re signed in. As a guest, your matches stay in this browser.
+        </p>
+        <div className="flex gap-3 justify-center flex-wrap">
+          <Link href="/login" className="px-6 min-h-[48px] py-3 rounded-md font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light active:bg-fab-gold-light transition-colors">
+            Sign in or sign up
+          </Link>
+          <button onClick={enterGuestMode} className="px-6 min-h-[48px] py-3 rounded-md font-semibold bg-fab-surface border border-fab-border text-fab-text hover:bg-fab-surface-hover transition-colors">
+            Continue as guest
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // ── Quick Mode Preview Screen ──────────────────────────────────
 
   if (quickMode && !imported) {
@@ -1468,8 +1541,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                   onClick={() => setExpandedEvent(isExpanded ? null : i)}
                   className={`w-full p-4 text-left hover:bg-fab-surface-hover transition-colors ${isExpanded ? "rounded-t-lg" : "rounded-lg"}`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
+                    <div className="min-w-0 basis-full sm:basis-auto">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-fab-text">{event.eventName}</span>
                         {event.rated && <span className="px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold text-xs">Rated</span>}
@@ -1477,11 +1550,11 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                         {qDay2Boundary != null && <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-xs font-bold">Day 2</span>}
                       </div>
                       <div className="flex items-center gap-2 mt-1 text-xs text-fab-dim">
-                        <span>{event.eventDate}</span>
+                        <span className="shrink-0">{event.eventDate}</span>
                         {event.venue && <span>at {event.venue}</span>}
                       </div>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap sm:gap-3">
                       <span className="px-2 py-0.5 rounded bg-fab-bg text-fab-dim text-xs">{event.format}</span>
                       <span className="px-2 py-0.5 rounded bg-fab-bg text-fab-dim text-xs">{event.eventType}</span>
                       <span className={`text-sm font-bold ${wins > losses ? "text-fab-win" : wins < losses ? "text-fab-loss" : "text-fab-draw"}`}>
@@ -2378,8 +2451,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                         onClick={() => setExpandedEvent(isExpanded ? null : i)}
                         className={`w-full p-4 text-left hover:bg-fab-surface-hover transition-colors ${isExpanded ? "rounded-t-lg" : "rounded-lg"}`}
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
+                          <div className="min-w-0 basis-full sm:basis-auto">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-semibold text-fab-text">{event.eventName}</span>
                               {event.rated && <span className="px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold text-xs">Rated</span>}
@@ -2403,11 +2476,11 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                               )}
                             </div>
                             <div className="flex items-center gap-2 mt-1 text-xs text-fab-dim">
-                              <span>{event.eventDate}</span>
+                              <span className="shrink-0">{event.eventDate}</span>
                               {event.venue && <span>at {event.venue}</span>}
                             </div>
                           </div>
-                          <div className="flex items-center gap-3 shrink-0">
+                          <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap sm:gap-3">
                             <span className="px-2 py-0.5 rounded bg-fab-bg text-fab-dim text-xs">{event.format}</span>
                             <span className="px-2 py-0.5 rounded bg-fab-bg text-fab-dim text-xs">{event.eventType}</span>
                             <span className={`text-sm font-bold ${wins > losses ? "text-fab-win" : wins < losses ? "text-fab-loss" : "text-fab-draw"}`}>
@@ -2576,8 +2649,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
             </label>
           )}
 
-          {/* Action buttons */}
-          <div className="flex gap-3">
+          {/* Action buttons (on phones, with room to scroll clear of the sticky bar) */}
+          <div className="flex gap-3 mb-20 md:mb-0">
             <button onClick={handleImportClick} disabled={importing} className="flex-1 min-h-[48px] py-3 rounded-md font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light active:bg-fab-gold-light transition-colors disabled:opacity-50">
               {importing ? "Importing..." : clearBeforeImport ? `Clear & Import ${totalToImport} Matches` : `Import ${totalToImport} Matches`}
             </button>
@@ -2590,8 +2663,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
 
       {/* Sticky bottom import bar — visible when events are ready */}
       {totalToImport > 0 && !importing && !sessionRecap && !showHeroWarning && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 md:bottom-0 pb-[env(safe-area-inset-bottom)] pointer-events-none">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-4 pointer-events-auto">
+        <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 md:bottom-0 md:left-64 pointer-events-none">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 md:pr-16 lg:pl-8 pb-4 pointer-events-auto">
             <div className="flex items-center justify-between gap-3 bg-fab-surface/95 backdrop-blur-md border border-fab-border rounded-lg px-4 py-3 shadow-lg">
               <span className="text-sm text-fab-muted truncate">{totalToImport} match{totalToImport !== 1 ? "es" : ""} ready</span>
               <button
