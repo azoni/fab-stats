@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { TimelineItem, TimelinePlacement } from "@/lib/timeline/types";
 import { ITEMS_PER_GAME } from "@/lib/timeline/puzzle-generator";
+import { fitsAt } from "@/lib/timeline/placement";
 import { useGameFx } from "@/components/games/fx";
 
 function LivesDisplay({ lives, losingLife = false }: { lives: number; losingLife?: boolean }) {
@@ -113,19 +114,7 @@ export function TimelineBoard({
   function handlePlace(position: number) {
     if (showFeedback) return;
 
-    // Calculate the correct position by checking sorted order
-    const placedDates = placedItems.map((it) => it.date);
-    const newDate = currentItemData.date;
-
-    // Find where this date should go in the sorted placed dates
-    let correctPosition = 0;
-    for (let i = 0; i < placedDates.length; i++) {
-      if (newDate > placedDates[i]) {
-        correctPosition = i + 1;
-      }
-    }
-
-    const isCorrect = position === correctPosition;
+    const isCorrect = fitsAt(placedItems.map((it) => it.date), currentItemData.date, position);
     const placement: TimelinePlacement = {
       itemId: currentItemData.id,
       position,

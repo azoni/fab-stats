@@ -7,6 +7,7 @@ import { TimelineBoard } from "@/components/timeline/TimelineBoard";
 import { TimelineResult } from "@/components/timeline/TimelineResult";
 import { TimelineShareCard } from "@/components/timeline/TimelineShareCard";
 import { generateDailyTimeline, ITEMS_PER_GAME, STARTING_LIVES } from "@/lib/timeline/puzzle-generator";
+import { fitsAt } from "@/lib/timeline/placement";
 import { createFreshGameState, loadGameState, saveGameState, cleanupOldStates } from "@/lib/timeline/game-state";
 import { saveResult, loadStats, markShared } from "@/lib/timeline/firestore";
 import { createTimelineFeedEvent } from "@/lib/feed";
@@ -61,18 +62,7 @@ export default function TimelinePage() {
     });
     placedItems.sort((a, b) => a.date.localeCompare(b.date));
 
-    const placedDates = placedItems.map((it) => it.date);
-    const newDate = currentItemData.date;
-
-    // Find where this date should go in the sorted placed dates
-    let correctPosition = 0;
-    for (let i = 0; i < placedDates.length; i++) {
-      if (newDate > placedDates[i]) {
-        correctPosition = i + 1;
-      }
-    }
-
-    const isCorrect = position === correctPosition;
+    const isCorrect = fitsAt(placedItems.map((it) => it.date), currentItemData.date, position);
     const placement: TimelinePlacement = {
       itemId: currentItemData.id,
       position,
