@@ -171,7 +171,7 @@ export class FlatPack implements PackView {
   private draw(ctx: Ctx, w: number, h: number, insets: Insets, index: number, stage: Stage) {
     const card = this.cards[index];
     const sealed = stage === "sealed" || !card;
-    const image = sealed ? this.wrapper.front : stage === "last" ? this.wrapper.back.front : card.face;
+    const image = sealed ? this.wrapper.front : stage === "last" ? this.wrapper.back().front : card.face;
     const backdrop = sealed ? this.wrapper.backdrop : card.backdrop;
 
     // The painting out of focus, with a pool of light behind the card

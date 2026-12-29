@@ -10,7 +10,7 @@ import {
   LinearMipmapLinearFilter,
   LinearSRGBColorSpace,
   Mesh,
-  OrthographicCamera,
+  NearestFilter,
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
@@ -19,6 +19,7 @@ import {
   Vector3,
   WebGLRenderTarget,
   WebGLRenderer,
+  type Object3D,
   type Texture,
 } from "three";
 import { gsap } from "gsap";
@@ -35,6 +36,7 @@ import {
   PACK_FRAGMENT,
   PACK_VERTEX,
   SCREEN_VERTEX,
+  SLOPE_FRAGMENT,
   SPECK_FRAGMENT,
   SPECK_VERTEX,
 } from "./shaders";
@@ -71,6 +73,24 @@ const LIGHT: Record<Rarity, [number, number, number]> = {
 };
 const GOLD: [number, number, number] = [1, 0.72, 0.34];
 
+/** The shape of the metal, worked out once: how high it is, and from that how steep */
+interface Relief {
+  w: number;
+  h: number;
+  /** Works out the heights */
+  shader: string;
+  /** How many pixels away, to both sides, the heights are that get compared */
+  step: [number, number];
+  gain: [number, number];
+  /** Holds the steepest places back */
+  limit: number;
+}
+const CREASES: Relief = { w: 560, h: 918, shader: CREASE_FRAGMENT, step: [1, 2], gain: [61.6, 30.8], limit: 0 };
+const ETCHING: Relief = { w: 500, h: 700, shader: ETCH_FRAGMENT, step: [2, 3], gain: [3.86, 3.61], limit: 1.1 };
+
+/** An effect that takes longer than this is waited for in the ordinary way */
+const PATIENCE_MS = 4000;
+
 /** What the graphics card handed over, from the bottom row up, as a drawing */
 function drawingOf(pixels: Uint8Array, w: number, h: number): HTMLCanvasElement {
   const drawing = document.createElement("canvas");
@@ -106,11 +126,16 @@ export class PackScene implements PackView {
   private readonly specks: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private readonly packMats: ShaderMaterial[] = [];
   private readonly strip: Mesh;
-  private readonly packArt: Texture;
-  private readonly back: { front: Texture; foil: Texture };
+  /** The color of the wrapper */
+  private readonly tint = new Vector3();
+  private wrapper!: WrapperAssets;
+  private packArt: Texture | null = null;
+  private back?: { front: Texture; foil: Texture };
   private readonly textures: Texture[] = [];
   private readonly baked: WebGLRenderTarget[] = [];
   private readonly geometries: PlaneGeometry[] = [];
+  /** Effects the graphics card is still learning */
+  private readonly learning: Promise<void>[] = [];
   private readonly size = new Vector2(1, 1);
   private readonly insets: Insets = { top: 0, bottom: 0, left: 0, right: 0 };
   /** What the camera frames, animated between the pack and the cards */
@@ -120,6 +145,9 @@ export class PackScene implements PackView {
   private readonly tilt = new Vector2();
   private readonly aim = new Vector2();
   private packY = 0;
+  /** How far the pack still is from its place when it comes in */
+  private readonly entry = { y: 0, turn: 0 };
+  private entered = false;
   /** What is being shown: the opening, the last card turning, a film */
   private story?: gsap.core.Timeline;
   private clock = 0;
@@ -135,10 +163,10 @@ export class PackScene implements PackView {
   private filming = false;
   private gone = false;
 
-  /** Fails without a graphics card that can do this. */
+  /** Nothing is in it yet, but the graphics card already learns the effects. Fails without one that
+   *  can do this. */
   constructor(
     element: HTMLCanvasElement,
-    wrapper: WrapperAssets,
     private readonly onStage: OnStage = () => {},
   ) {
     this.renderer = new WebGLRenderer({
@@ -151,24 +179,23 @@ export class PackScene implements PackView {
     // The shaders write the colors as they are. This way the same ones do for the screen and for pictures.
     this.renderer.outputColorSpace = LinearSRGBColorSpace;
     this.renderer.setClearColor(0x080604, 1);
-    const tint = new Color().setStyle(wrapper.tint, "");
-    const tintVec = new Vector3(tint.r, tint.g, tint.b);
+    // Without one of the effects there is nothing to see. Whoever shows the pack hears that the
+    // graphics card is gone, and draws it flat.
+    this.renderer.debug.onShaderError = () => this.renderer.forceContextLoss();
 
-    this.packArt = this.texture(wrapper.backdrop, false);
-    this.back = { front: this.texture(wrapper.back.front), foil: this.texture(wrapper.back.foil) };
     this.backdrop = new ShaderMaterial({
       vertexShader: BACKDROP_VERTEX,
       fragmentShader: BACKDROP_FRAGMENT,
       depthTest: false,
       depthWrite: false,
       uniforms: {
-        uArt: { value: this.packArt },
-        uNext: { value: this.packArt },
+        uArt: { value: null },
+        uNext: { value: null },
         uMix: { value: 0 },
         uCover: { value: new Vector2(1, 1) },
         uShift: { value: new Vector2() },
         uLight: { value: 1 },
-        uTint: { value: tintVec },
+        uTint: { value: this.tint },
       },
     });
     const wall = new Mesh(this.plane(2, 2), this.backdrop);
@@ -197,10 +224,46 @@ export class PackScene implements PackView {
     this.scene.add(glow);
 
     this.scene.add(this.deck);
-    this.strip = this.buildPack(wrapper, tintVec);
-    this.specks = this.buildSpecks(tint);
+    this.strip = this.buildPack();
+    this.specks = this.buildSpecks();
     this.scene.add(this.specks);
-    this.renderer.compile(this.scene, this.camera);
+    this.learn(this.scene);
+    // All cards have the same effect. Learned now, no card has to wait for it.
+    this.learn(new Mesh(this.plane(1, 1), this.cardMaterial({})));
+  }
+
+  /** What the pack looks like. Comes before its cards. */
+  wrap(wrapper: WrapperAssets) {
+    this.wrapper = wrapper;
+    const { r, g, b } = new Color().setStyle(wrapper.tint, "");
+    this.tint.set(r, g, b);
+    const bits = this.specks.geometry.getAttribute("aColor");
+    for (let i = 0; i < bits.count; i += 4)
+      bits.setXYZ(i, ...([r, g, b].map((c) => c + (1 - c) * 0.35) as [number, number, number]));
+    const room = this.backdrop.uniforms;
+    this.packArt = room.uArt.value = room.uNext.value = this.texture(wrapper.backdrop, false);
+    const [front, foil] = [this.texture(wrapper.front), this.texture(wrapper.foil)];
+    for (const { uniforms } of this.packMats) {
+      uniforms.uFront.value = front;
+      uniforms.uFoil.value = foil;
+    }
+  }
+
+  /** The graphics card learns the effects of these things beside everything else. Otherwise the page
+   *  would stand still for it when they are drawn for the first time. */
+  private learn(what: Object3D, then?: () => void) {
+    this.learning.push(
+      Promise.race([
+        this.renderer.compileAsync(what, this.camera, this.scene),
+        new Promise((resolve) => setTimeout(resolve, PATIENCE_MS)),
+      ]).then(() => {
+        if (!this.gone) then?.();
+      }),
+    );
+  }
+
+  async ready() {
+    await Promise.all(this.learning);
   }
 
   private plane(w: number, h: number, sx = 1, sy = 1): PlaneGeometry {
@@ -221,37 +284,48 @@ export class PackScene implements PackView {
     return t;
   }
 
-  /** Works something out once and keeps it as a texture. */
-  private bake(w: number, h: number, fragmentShader: string, front: Texture | null = null): Texture {
-    const target = new WebGLRenderTarget(w, h, {
+  /** The texture is there right away. It's filled as soon as the graphics card knows how. */
+  private relief({ w, h, shader, step, gain, limit }: Relief, front: Texture | null = null): Texture {
+    const heights = new WebGLRenderTarget(w, h, {
+      minFilter: NearestFilter,
+      magFilter: NearestFilter,
+      depthBuffer: false,
+    });
+    const slopes = new WebGLRenderTarget(w, h, {
       generateMipmaps: true,
       minFilter: LinearMipmapLinearFilter,
       magFilter: LinearFilter,
       depthBuffer: false,
     });
-    const mat = new ShaderMaterial({
-      vertexShader: SCREEN_VERTEX,
-      fragmentShader,
-      depthTest: false,
-      uniforms: { uFront: { value: front } },
+    this.baked.push(heights, slopes);
+    const draw = (fragmentShader: string, uniforms: ShaderMaterial["uniforms"]) => {
+      const mat = new ShaderMaterial({ vertexShader: SCREEN_VERTEX, fragmentShader, uniforms, depthTest: false });
+      const quad = new Mesh(this.plane(2, 2), mat);
+      quad.frustumCulled = false;
+      return quad;
+    };
+    const first = draw(shader, { uFront: { value: front } });
+    const second = draw(SLOPE_FRAGMENT, {
+      uHeights: { value: heights.texture },
+      uStep: { value: new Vector2(step[0] / w, step[1] / h) },
+      uGain: { value: new Vector2(...gain) },
+      uLimit: { value: limit },
     });
-    const quad = new Mesh(new PlaneGeometry(2, 2), mat);
-    quad.frustumCulled = false;
-    const scene = new Scene();
-    scene.add(quad);
-    this.renderer.setRenderTarget(target);
-    this.renderer.render(scene, new OrthographicCamera());
-    this.renderer.setRenderTarget(null);
-    quad.geometry.dispose();
-    mat.dispose();
-    this.baked.push(target);
-    return target.texture;
+    this.learn(new Group().add(first, second), () => {
+      this.renderer.setRenderTarget(heights);
+      this.renderer.render(first, this.camera);
+      this.renderer.setRenderTarget(slopes);
+      this.renderer.render(second, this.camera);
+      this.renderer.setRenderTarget(null);
+      first.material.dispose();
+      second.material.dispose();
+      heights.dispose();
+    });
+    return slopes.texture;
   }
 
-  private buildPack(wrapper: WrapperAssets, tint: Vector3): Mesh {
-    const front = this.texture(wrapper.front);
-    const foil = this.texture(wrapper.foil);
-    const crease = this.bake(560, 918, CREASE_FRAGMENT);
+  private buildPack(): Mesh {
+    const crease = this.relief(CREASES);
     const geometry = this.plane(PACK.w, PACK.h, 72, 48);
     const meshes = [0, 1].map((strip) => {
       const mat = new ShaderMaterial({
@@ -260,8 +334,8 @@ export class PackScene implements PackView {
         side: DoubleSide,
         transparent: true,
         uniforms: {
-          uFront: { value: front },
-          uFoil: { value: foil },
+          uFront: { value: null },
+          uFoil: { value: null },
           uCrease: { value: crease },
           uTear: { value: 0 },
           uStrip: { value: strip },
@@ -269,7 +343,7 @@ export class PackScene implements PackView {
           uSweep: { value: 0 },
           uAlpha: { value: 1 },
           uGlow: { value: 0 },
-          uTint: { value: tint },
+          uTint: { value: this.tint },
         },
       });
       const mesh = new Mesh(geometry, mat);
@@ -284,26 +358,38 @@ export class PackScene implements PackView {
     return meshes[1];
   }
 
-  addCard(card: CardAssets, last: boolean) {
-    const i = this.cards.length;
-    const front = this.texture(card.front);
-    const mat = new ShaderMaterial({
+  private cardMaterial({ front, foil, etch }: { front?: Texture; foil?: Texture; etch?: Texture }): ShaderMaterial {
+    return new ShaderMaterial({
       vertexShader: CARD_VERTEX,
       fragmentShader: CARD_FRAGMENT,
       side: DoubleSide,
       transparent: true,
       uniforms: {
-        uFront: { value: front },
-        uFrontFoil: { value: this.texture(card.foil) },
-        uEtch: { value: last ? this.bake(500, 700, ETCH_FRAGMENT, front) : null },
-        uBack: { value: this.back.front },
-        uBackFoil: { value: this.back.foil },
-        uHolo: { value: last ? 1 : 0 },
+        uFront: { value: front ?? null },
+        uFrontFoil: { value: foil ?? null },
+        uEtch: { value: etch ?? null },
+        uBack: { value: this.back?.front ?? null },
+        uBackFoil: { value: this.back?.foil ?? null },
+        uHolo: { value: etch ? 1 : 0 },
         uSweep: { value: 0 },
         uShade: { value: 1 },
         uAlpha: { value: 1 },
         uBend: { value: 0 },
       },
+    });
+  }
+
+  addCard(card: CardAssets, last: boolean) {
+    const i = this.cards.length;
+    if (!this.back) {
+      const { front, foil } = this.wrapper.back();
+      this.back = { front: this.texture(front), foil: this.texture(foil) };
+    }
+    const front = this.texture(card.front);
+    const mat = this.cardMaterial({
+      front,
+      foil: this.texture(card.foil),
+      etch: last ? this.relief(ETCHING, front) : undefined,
     });
     const spread = [0, 0.016, -0.02, 0.012, -0.01, 0.022, -0.016, 0.008, -0.012, 0.014];
     const rest = { r: spread[i % 10], x: spread[(i * 3) % 10] * 1.6, y: spread[(i * 7) % 10] * 1.4 };
@@ -315,8 +401,6 @@ export class PackScene implements PackView {
     group.rotation.set(0, last ? Math.PI : 0, rest.r);
     group.visible = false;
     this.deck.add(group);
-    // Otherwise the pack would stop for that when the first card comes out
-    if (i === 0) this.renderer.compile(group, this.camera, this.scene);
     this.cards.push({ group, mat, rest, backdrop: this.texture(card.backdrop, false), rarity: card.rarity });
   }
 
@@ -329,7 +413,7 @@ export class PackScene implements PackView {
     if (this.stage === "done" && i === this.index) this.shineLike(card.rarity);
   }
 
-  private buildSpecks(tint: Color) {
+  private buildSpecks() {
     const n = 110;
     const geometry = new InstancedBufferGeometry();
     const quad = this.plane(1, 1);
@@ -343,9 +427,8 @@ export class PackScene implements PackView {
     const spin = new Float32Array(n * 3);
     const color = new Float32Array(n * 3);
     const size = new Float32Array(n);
-    const colors = ["#ffcf73", "#ffe9b8", "#e4e4ea"]
-      .map((c) => new Color().setStyle(c, ""))
-      .concat(tint.clone().lerp(new Color(1, 1, 1), 0.35));
+    // One in four gets the color of the wrapper later
+    const colors = ["#ffcf73", "#ffe9b8", "#e4e4ea"].map((c) => new Color().setStyle(c, ""));
     for (let i = 0; i < n; i++) {
       const a = (rnd() - 0.5) * 2.4;
       const v = 5 + rnd() * 8.5;
@@ -431,8 +514,8 @@ export class PackScene implements PackView {
     const s = this.sway;
     const ry = Math.sin(t * 0.75) * 0.17 * s + this.tilt.x * 0.42;
     const rx = Math.cos(t * 0.6) * 0.06 * s - this.tilt.y * 0.26;
-    this.pack.rotation.set(rx, ry, Math.sin(t * 0.5) * 0.012 * s);
-    this.pack.position.y = this.packY + Math.sin(t * 0.9) * 0.06 * s;
+    this.pack.rotation.set(rx, ry + this.entry.turn, Math.sin(t * 0.5) * 0.012 * s);
+    this.pack.position.y = this.packY + this.entry.y + Math.sin(t * 0.9) * 0.06 * s;
     const live = this.stage === "done" ? 1.2 : 0.6;
     this.deck.rotation.x += (rx * live - this.deck.rotation.x) * (1 - Math.exp(-dt * 9));
     this.deck.rotation.y += (ry * live - this.deck.rotation.y) * (1 - Math.exp(-dt * 9));
@@ -491,6 +574,8 @@ export class PackScene implements PackView {
   start(onFrame?: (ms: number) => void) {
     if (this.gone) return;
     this.stop();
+    if (!this.entered && this.stage === "sealed") this.enter();
+    this.entered = true;
     this.onFrame = onFrame;
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
@@ -522,6 +607,17 @@ export class PackScene implements PackView {
     return this.packMats[0].uniforms.uTear.value;
   }
 
+  /** It rises out of the dark and turns to the viewer */
+  private enter() {
+    gsap.fromTo(this.entry, { y: -3.4, turn: -1.25 }, { y: 0, turn: 0, duration: 1.3, ease: "power3.out" });
+    gsap.fromTo(this.backdrop.uniforms.uLight, { value: -0.7 }, { value: 1, duration: 1.4, ease: "power1.inOut" });
+    const { uPower } = this.glow.uniforms;
+    gsap
+      .timeline()
+      .to(uPower, { value: 0.42, duration: 0.7, ease: "power2.out" })
+      .to(uPower, { value: 0, duration: 1.1 });
+  }
+
   hint() {
     if (this.stage !== "sealed" || this.tear > 0.02) return;
     gsap.fromTo(
@@ -542,7 +638,7 @@ export class PackScene implements PackView {
 
   stripAt(x: number, y: number): number | null {
     const corner = (cx: number, cy: number) => {
-      const p = new Vector3(cx, cy, 0.2).project(this.camera);
+      const p = new Vector3(cx, cy + this.entry.y, 0.2).project(this.camera);
       return { x: ((p.x + 1) / 2) * this.size.x, y: ((1 - p.y) / 2) * this.size.y };
     };
     const [from, to] = [corner(-PACK.w / 2, PACK.h / 2), corner(PACK.w / 2, PACK.h * 0.28)];
@@ -614,6 +710,7 @@ export class PackScene implements PackView {
     const room = this.backdrop.uniforms;
     gsap.killTweensOf([
       this,
+      this.entry,
       this.frame,
       this.deck.position,
       this.strip.position,
@@ -654,7 +751,7 @@ export class PackScene implements PackView {
     this.index = index;
     this.stack();
     this.pack.visible = true;
-    this.packY = 0;
+    this.packY = this.entry.y = this.entry.turn = 0;
     this.strip.position.set(0, 0, 0);
     this.strip.rotation.set(0, 0, 0);
     this.deck.position.y = 0;

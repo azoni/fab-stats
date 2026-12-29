@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { X } from "lucide-react";
@@ -46,7 +46,13 @@ export function PackTeaser({
   const [year] = useState(() => getWrappedSeason());
   const [hidden, setHidden] = useState(() => hiddenYear() === year);
   const pack = useYearPack(matches, year, afterImport ? undefined : "once");
-  const { contents, played, opened } = pack;
+  const { contents, played, opened, prepare } = pack;
+
+  // After an import, the pack is what people tap next
+  const soon = !!afterImport && !opened;
+  useEffect(() => {
+    if (soon) prepare();
+  }, [soon, prepare]);
 
   if (!year || (afterImport ? !contents : hidden)) return pack.window;
 
@@ -100,7 +106,13 @@ export function PackTeaser({
               </Link>
             ) : opened ? (
               <>
-                <button type="button" onClick={() => pack.show("year")} className={GOLD}>
+                <button
+                  type="button"
+                  onPointerEnter={prepare}
+                  onFocus={prepare}
+                  onClick={() => pack.show("year")}
+                  className={GOLD}
+                >
                   Share my foil
                 </button>
                 <Link
@@ -111,7 +123,13 @@ export function PackTeaser({
                 </Link>
               </>
             ) : (
-              <button type="button" onClick={() => pack.show()} className={GOLD}>
+              <button
+                type="button"
+                onPointerEnter={prepare}
+                onFocus={prepare}
+                onClick={() => pack.show()}
+                className={GOLD}
+              >
                 Open my pack
               </button>
             )}

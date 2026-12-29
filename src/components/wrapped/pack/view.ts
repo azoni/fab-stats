@@ -15,8 +15,8 @@ export interface CardAssets extends Side {
 export interface WrapperAssets extends Side {
   backdrop: HTMLCanvasElement;
   tint: string;
-  /** What every card of the pack has on its back */
-  back: Side;
+  /** What every card of the pack has on its back. It isn't drawn before somebody asks. */
+  back(): Side;
 }
 
 /** Sealed, then the cards one by one. The last one lies face down until it's turned over. */
@@ -54,6 +54,8 @@ export interface PackView {
 
   // What only a pack in 3D can do
 
+  /** Over when nothing that was added so far makes it stand still any more. */
+  ready?(): Promise<void>;
   /** Draws all the time, until it's stopped. Tells how long each picture took. */
   start?(onFrame?: (ms: number) => void): void;
   stop?(): void;

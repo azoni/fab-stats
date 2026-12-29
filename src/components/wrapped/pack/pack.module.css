@@ -24,7 +24,7 @@
   user-select: none;
   -webkit-user-select: none;
   opacity: 1;
-  transition: opacity 0.7s;
+  transition: opacity 0.4s;
 }
 .stage.away {
   opacity: 0;

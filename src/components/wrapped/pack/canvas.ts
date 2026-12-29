@@ -40,7 +40,8 @@ export function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   const c = document.createElement("canvas");
   c.width = Math.round(w);
   c.height = Math.round(h);
-  return [c, c.getContext("2d")!];
+  // A tiny one isn't worth the way to the graphics card and back
+  return [c, c.getContext("2d", { willReadFrequently: w < 64 })!];
 }
 
 /** A gold that looks like metal: light from above, a dark horizon, light again. */
@@ -81,19 +82,28 @@ export function plate(ctx: Ctx, x: number, y: number, w: number, h: number, cut:
   ctx.closePath();
 }
 
+/** Everything with lines on it is drawn at least twice: in color, and where its metal is. */
+const rosettes = new Map<string, Path2D[]>();
+
 /** Lines like those on banknotes and share certificates. */
 export function rosette(ctx: Ctx, cx: number, cy: number, r0: number, r1: number, petals: number, rings: number) {
-  const steps = Math.max(240, petals * 28);
-  for (let i = 0; i < rings; i++) {
-    const phase = (i / rings) * Math.PI * 2;
-    ctx.beginPath();
-    for (let s = 0; s <= steps; s++) {
-      const a = (s / steps) * Math.PI * 2;
-      const r = r0 + (r1 - r0) * (0.5 + 0.5 * Math.sin(petals * a + phase));
-      ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    }
-    ctx.stroke();
+  const key = [cx, cy, r0, r1, petals, rings].join();
+  let paths = rosettes.get(key);
+  if (!paths) {
+    const steps = Math.max(240, petals * 28);
+    paths = Array.from({ length: rings }, (_, i) => {
+      const phase = (i / rings) * Math.PI * 2;
+      const path = new Path2D();
+      for (let s = 0; s <= steps; s++) {
+        const a = (s / steps) * Math.PI * 2;
+        const r = r0 + (r1 - r0) * (0.5 + 0.5 * Math.sin(petals * a + phase));
+        path.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      return path;
+    });
+    rosettes.set(key, paths);
   }
+  paths.forEach((path) => ctx.stroke(path));
 }
 
 /** A line with a small stone in the middle */
@@ -152,7 +162,10 @@ export function drawArt(ctx: Ctx, art: Art, x: number, y: number, w: number, h: 
 
 /** The largest size at which the text fits the width. Leaves that font set. */
 export function fit(ctx: Ctx, text: string, font: (size: number) => string, size: number, width: number): number {
-  let s = size;
+  ctx.font = font(size);
+  // Text grows evenly with its size, so one look tells about where to start
+  const about = (size * width) / ctx.measureText(text).width;
+  let s = Math.max(20, size - 2 * Math.max(0, Math.ceil((size - about) / 2) - 1));
   for (; s > 20; s -= 2) {
     ctx.font = font(s);
     if (ctx.measureText(text).width <= width) break;
