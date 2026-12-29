@@ -30,7 +30,7 @@ export function GettingStartedCard({ profile }: { profile: UserProfile | null })
     {
       key: "import",
       title: "Import your matches",
-      detail: "Paste your GEM history, upload a CSV, or use the browser extension — stats appear instantly.",
+      detail: "Your whole GEM history in one go: with the browser extension on a computer, or the bookmarklet on a phone.",
       href: "/import",
       done: false, // The card only renders with zero matches, so this is always the headline step.
     },

@@ -4,9 +4,6 @@ export const CURRENT_VERSION = 1;
 /** The address players write to. */
 export const SUPPORT_EMAIL = "support@fabstats.net";
 
-/** Matches on or after this date require explicit hero selection during import. */
-export const HERO_REQUIRED_CUTOFF = "2026-02-24";
-
 /** Returns the href for a player link.
  *
  * Community players imported from GEM often have display-name-style usernames with

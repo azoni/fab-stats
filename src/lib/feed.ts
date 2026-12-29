@@ -19,7 +19,7 @@ import {
   type QueryConstraint,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import type { FeedEvent, ImportFeedEvent, AchievementFeedEvent, PlacementFeedEvent, FaBdokuFeedEvent, FaBdokuCardFeedEvent, CrosswordFeedEvent, HeroGuesserFeedEvent, MatchupManiaFeedEvent, TriviaFeedEvent, TimelineFeedEvent, ConnectionsFeedEvent, RampageFeedEvent, KnockoutFeedEvent, BrawlFeedEvent, NinjaComboFeedEvent, ShadowStrikeFeedEvent, BladeDashFeedEvent, UserProfile, ImportSource, Achievement, MatchRecord } from "@/types";
+import type { FeedEvent, ImportFeedEvent, AchievementFeedEvent, PlacementFeedEvent, FaBdokuFeedEvent, FaBdokuCardFeedEvent, CrosswordFeedEvent, HeroGuesserFeedEvent, MatchupManiaFeedEvent, TriviaFeedEvent, TimelineFeedEvent, ConnectionsFeedEvent, RampageFeedEvent, KnockoutFeedEvent, BrawlFeedEvent, NinjaComboFeedEvent, ShadowStrikeFeedEvent, BladeDashFeedEvent, UserProfile, ImportSource, Achievement, EventStats, MatchRecord } from "@/types";
 import type { PlayoffFinish } from "./stats";
 
 function feedCollection() {
@@ -135,6 +135,21 @@ export async function createAchievementFeedEvent(
   invalidateFeedCache();
 }
 
+/** The player's post about their finish at this event, if there is one. */
+async function findPlacement(userId: string, eventName: string, eventDate: string) {
+  const { docs } = await getDocs(
+    query(
+      feedCollection(),
+      where("userId", "==", userId),
+      where("type", "==", "placement"),
+      where("eventDate", "==", eventDate),
+      where("eventName", "==", eventName),
+      limit(1),
+    ),
+  );
+  return docs[0] ?? null;
+}
+
 export async function createPlacementFeedEvent(
   profile: UserProfile,
   finish: PlayoffFinish,
@@ -143,17 +158,7 @@ export async function createPlacementFeedEvent(
 ): Promise<void> {
   if (!profile.isPublic || profile.hideFromFeed) return;
 
-  // Dedup: skip if this user already has a placement event for this event+date
-  const dupCheck = query(
-    feedCollection(),
-    where("userId", "==", profile.uid),
-    where("type", "==", "placement"),
-    where("eventDate", "==", finish.eventDate),
-    where("eventName", "==", finish.eventName),
-    limit(1),
-  );
-  const existing = await getDocs(dupCheck);
-  if (!existing.empty) return;
+  if (await findPlacement(profile.uid, finish.eventName, finish.eventDate)) return;
 
   const data: Omit<PlacementFeedEvent, "id"> = {
     type: "placement",
@@ -180,6 +185,18 @@ export async function createPlacementFeedEvent(
   invalidateFeedCache();
 }
 
+/** Puts the hero of these events on the posts about their finishes. Many imports don't bring
+ *  the hero, so the player often picks it after the post is out. */
+export async function setPlacementHeroes(userId: string, events: EventStats[]): Promise<void> {
+  const { computePlayoffFinishes } = await import("./stats");
+  for (const { eventName, eventDate, hero } of computePlayoffFinishes(events)) {
+    if (!hero || hero === "Unknown") continue;
+    const post = await findPlacement(userId, eventName, eventDate);
+    if (post && post.data().hero !== hero) await updateDoc(post.ref, { hero });
+  }
+  invalidateFeedCache();
+}
+
 /** Attach, replace, or clear (pass null) the decklist URL on this user's existing
  *  placement feed event for a given event. No-op when no placement doc exists (e.g.
  *  a private profile, or an event with no playoff finish). Used by the Events-tab
@@ -190,17 +207,9 @@ export async function setPlacementDecklistUrl(
   eventDate: string,
   decklistUrl: string | null,
 ): Promise<void> {
-  const q = query(
-    feedCollection(),
-    where("userId", "==", userId),
-    where("type", "==", "placement"),
-    where("eventDate", "==", eventDate),
-    where("eventName", "==", eventName),
-    limit(1),
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) return;
-  await updateDoc(snap.docs[0].ref, { decklistUrl: decklistUrl ?? deleteField() });
+  const post = await findPlacement(userId, eventName, eventDate);
+  if (!post) return;
+  await updateDoc(post.ref, { decklistUrl: decklistUrl ?? deleteField() });
   invalidateFeedCache();
 }
 

@@ -51,7 +51,7 @@ const RESOURCE_LINKS = [
   {
     title: "Bookmarklet",
     eyebrow: "Tools",
-    description: "A lightweight helper for syncing when you do not want the full browser extension.",
+    description: "Reads your whole GEM history with one tap. Works on phones, too, and without the browser extension.",
     href: "/bookmarklet",
     icon: Bot,
     color: "text-violet-300",

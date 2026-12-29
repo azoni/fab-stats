@@ -36,6 +36,8 @@ const changelog: Entry[] = [
     date: "Late December 2026",
     id: "late-december-2026",
     changes: [
+      { type: "new", text: "Your first import is done in one step: everything is saved right away, and heroes that GEM doesn't know can wait. Pick a hero and tick all the events where you played it, right after the import or any time with \"Set heroes\" on the Events page." },
+      { type: "improved", text: "The bookmarklet reads your whole GEM history with one tap, on phones too, and brings along events that are still running. It used to read one page at a time. If you have it already, there's nothing to set up again." },
       { type: "new", text: "Every hero has a page with its win rate, formats, last 90 days, and matchups. You find them under Meta, Heroes. Classic Constructed and Silver Age have their own meta page as well." },
       { type: "new", text: "The Matches page can filter by opponent, event, and dates, next to hero, format, event type, and venue. The page address remembers your choice, so the Back button, a reload, or a bookmark brings the same list back." },
       { type: "improved", text: "Searching your matches finds words in any order, across players, GEM IDs, heroes, events, and venues." },

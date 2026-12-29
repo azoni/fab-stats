@@ -14,6 +14,7 @@ import {
   computePlayoffFinishes,
   computeTournamentAnalytics,
   eventFinish,
+  eventsWithoutHero,
 } from "@/lib/stats";
 import { computeEventBadges } from "@/lib/events";
 
@@ -153,4 +154,28 @@ test("tournament stats split both days and count the cut as one row", () => {
     [["R1", 3, 0], ["R2", 2, 1], ["R12", 1, 0], ["Playoffs", 1, 2]],
   );
   assert.equal(computeTournamentAnalytics(computeEventStats(played("1W 2W"))).day2, null);
+});
+
+test("events that miss a hero are listed by format, newest first", () => {
+  const unknown = { heroPlayed: "Unknown" };
+  const armory = played("1W 2L 3B", { ...unknown, date: "2026-10-01" }, "Armory");
+  const [known, forgotten] = played("1W 2D", { date: "2026-10-02" }, "Skirmish");
+  forgotten.heroPlayed = "";
+  const sealed = played("1W 2W", { ...unknown, format: GameFormat.Sealed }, "Pre-Release Weekend");
+  const draft = played("3L 4W", { ...unknown, format: GameFormat.Draft }, "Pre-Release Weekend");
+  const complete = played("1W", {}, "Complete");
+  const onlyByes = played("1W 2B", {}, "Lucky Night");
+  onlyByes[1].heroPlayed = "Unknown";
+
+  const list = eventsWithoutHero([...armory, known, forgotten, ...sealed, ...draft, ...complete, ...onlyByes]);
+  assert.deepEqual(
+    list.map((e) => [e.eventName, e.format, `${e.wins}-${e.losses}-${e.draws}`, e.ids]),
+    [
+      ["Pre-Release Weekend", GameFormat.Sealed, "2-0-0", sealed.map((m) => m.id)],
+      ["Pre-Release Weekend", GameFormat.Draft, "1-1-0", draft.map((m) => m.id)],
+      ["Skirmish", GameFormat.ClassicConstructed, "0-0-1", [forgotten.id]],
+      ["Armory", GameFormat.ClassicConstructed, "1-1-0", armory.map((m) => m.id)], // its bye gets the hero as well
+    ],
+  );
+  assert.deepEqual(eventsWithoutHero(complete), []);
 });

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import type { SessionRecap } from "@/lib/session-recap";
 import type { Achievement } from "@/types";
@@ -40,9 +40,11 @@ interface Props {
   playerName?: string;
   matchBadgeTierUp?: { tier: BadgeTierInfo; count: number } | null;
   quickMode?: boolean;
+  /** Shown right below the headline */
+  children?: ReactNode;
 }
 
-export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMore, importedCount, skippedCount, completedCount, newAchievements, newPlacements, playerName, matchBadgeTierUp, quickMode }: Props) {
+export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMore, importedCount, skippedCount, completedCount, newAchievements, newPlacements, playerName, matchBadgeTierUp, quickMode, children }: Props) {
   const { wins, losses, draws, winRate, bestStreak, heroInsights, newOpponents, sessionMatchups, missingOpponentHeroCount, eventCount, day2EventCount, day2EventNames, newOverallWinRate, newTotalMatches, currentStreak } = recap;
   const total = wins + losses + draws;
 
@@ -70,8 +72,11 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
     return () => { cancelled = true; };
   }, [compact, sessionMatchups]);
 
+  // Not over the player's head while they add heroes, and the picture should show theirs
+  const herolessLeft = recap.sessionMatches.some((m) => !m.heroPlayed || m.heroPlayed === "Unknown");
+
   useEffect(() => {
-    if (hasPlacement && !autoOpened && playerName) {
+    if (hasPlacement && !herolessLeft && !autoOpened && playerName) {
       // Auto-open share for the best placement (champion > finalist > top4 > top8)
       const priority: Record<PlayoffFinish["type"], number> = { champion: 0, finalist: 1, top4: 2, top8: 3 };
       const best = [...newPlacements].sort((a, b) => priority[a.type] - priority[b.type])[0];
@@ -82,7 +87,7 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
       }, 800);
       return () => clearTimeout(timer);
     }
-  }, [hasPlacement, autoOpened, newPlacements, playerName]);
+  }, [hasPlacement, herolessLeft, autoOpened, newPlacements, playerName]);
 
   return (
     <div className="space-y-6 py-6">
@@ -108,6 +113,8 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
           <p className="text-fab-dim text-sm">Filled in missing details on {completedCount} match{completedCount === 1 ? "" : "es"} you already had</p>
         )}
       </div>
+
+      {children}
 
       {/* Placement Celebrations */}
       {hasPlacement && (

@@ -16,8 +16,10 @@ import type { MatchRecord, MatchUpdates } from "@/types";
 import { forgetMatches, getStoredMatches, loadMatches, storeMatches, subscribeToMatches } from "@/lib/match-store";
 import { softDeleteMatches, type DeleteOrigin } from "@/lib/match-recycle-bin";
 import { removeLeaderboardEntry, updateLeaderboardEntry } from "@/lib/leaderboard";
-import { propagateHeroToOpponent } from "@/lib/match-linking";
+import { propagateHeroToOpponents } from "@/lib/match-linking";
 import { recountEditedMatches, updateCommunityHeroMatchups } from "@/lib/hero-matchups";
+import { setPlacementHeroes } from "@/lib/feed";
+import { computeEventStats } from "@/lib/stats";
 
 /** Nothing on the leaderboard is worked out from these. (It keeps a share of matches with an
  *  opponent hero, but those are often filled in one by one; the dashboard brings it up to date.) */
@@ -25,7 +27,8 @@ const OFF_LEADERBOARD = new Set(["opponentHero", "matchNotes", "heroSuggestionSe
 
 /**
  * The player's own matches, and the only way pages change them: besides saving, every
- * change brings the community matchups, the opponent's record and the leaderboard along.
+ * change brings the community matchups, the opponent's record, the leaderboard and the
+ * posts about finishes along.
  * Nobody waits for those, and a change stays saved when one of them fails.
  */
 export function useMatches() {
@@ -128,18 +131,16 @@ export function useMatches() {
         const list = getStoredMatches(uid);
         const edited = new Set(ids);
         const before = (list ?? known).filter((m) => edited.has(m.id));
-        if (list) {
-          keep(
-            uid,
-            list.map((m) => (edited.has(m.id) ? { ...m, ...updates } : m)),
-            Object.keys(updates).some((field) => !OFF_LEADERBOARD.has(field))
-          );
-        } else {
-          forgetMatches(uid);
-        }
-        recountEditedMatches(uid, before, before.map((m) => ({ ...m, ...updates }))).catch(() => {});
+        const after = (list ?? known).map((m) => (edited.has(m.id) ? { ...m, ...updates } : m));
+        if (list) keep(uid, after, Object.keys(updates).some((field) => !OFF_LEADERBOARD.has(field)));
+        else forgetMatches(uid);
+        recountEditedMatches(uid, before, after.filter((m) => edited.has(m.id))).catch(() => {});
         const hero = updates.heroPlayed;
-        if (hero) for (const m of before) propagateHeroToOpponent(uid, m, hero).catch(() => {});
+        if (hero) {
+          propagateHeroToOpponents(uid, before, hero).catch(() => {});
+          const events = computeEventStats(after).filter((e) => e.matches.some((m) => edited.has(m.id)));
+          setPlacementHeroes(uid, events).catch(() => {});
+        }
       }),
     [uid, isGuest, attempt, keep]
   );

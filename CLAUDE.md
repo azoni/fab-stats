@@ -69,12 +69,15 @@ npm run format:check      # Check formatting without writing
 
 ### Import Pipeline
 
-5 import methods all feed into `importMatchesFirestore()`. Duplicates are recognised in one place, `src/lib/match-dedup.ts`, which guests, the sandbox and the server sync use too: an import adds new matches and fills in what stored ones were missing, it never changes a stored value.
-1. **Browser Extension** (`content.js`) — scrapes GEM DOM, LZ-compresses, opens /import
-2. **Copy-Paste** (`gem-paste-import.ts`) — heuristic parsing with 20+ regex patterns
-3. **CSV** (`gem-import.ts`) — structured, most reliable
-4. **Single Event** (`single-event-import.ts`) — quick manual entry
-5. **Admin Auto-Sync** — serverless function with stored credentials
+6 import methods all feed into `importMatchesFirestore()`. Duplicates are recognised in one place, `src/lib/match-dedup.ts`, which guests, the sandbox and the server sync use too: an import adds new matches and fills in what stored ones were missing, it never changes a stored value.
+1. **Browser Extension** (`content.js`) — scrapes all pages of the GEM history, opens /import with the matches in the address
+2. **Bookmarklet** (`public/bookmarklet.js`) — the same without an extension; its address is packed with gzip. Both are read by `readImportLink()`
+3. **Copy-Paste** (`gem-paste-import.ts`) — heuristic parsing with 20+ regex patterns
+4. **CSV** (`gem-import.ts`) — structured, most reliable
+5. **Single Event** (`single-event-import.ts`) — quick manual entry
+6. **Admin Auto-Sync** — serverless function with stored credentials
+
+No import waits for a hero. `eventsWithoutHero()` (`src/lib/stats.ts`) finds the events that miss one, and `MissingHeroes` sets it for many at once, after the import and on the Events page.
 
 ### Event Type Classification
 

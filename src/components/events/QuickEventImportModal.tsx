@@ -16,7 +16,7 @@ import { trackImportMethod } from "@/lib/analytics";
 import { allHeroes } from "@/lib/heroes";
 import { normalizeDecklistUrl } from "@/lib/decklist";
 import { MatchResult, type MatchRecord } from "@/types";
-import { localDate, HERO_REQUIRED_CUTOFF } from "@/lib/constants";
+import { localDate } from "@/lib/constants";
 import type { PasteImportEvent } from "@/lib/gem-paste-import";
 import { COSMETICS_ENABLED } from "@/lib/cosmetics/flags";
 import { reconcileWallet } from "@/lib/cosmetics/wallet-client";
@@ -62,11 +62,6 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
   const [imageProcessing, setImageProcessing] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [completedCount, setCompletedCount] = useState(0);
-  const [showHeroWarning, setShowHeroWarning] = useState(false);
-  const [confirmSkipHero, setConfirmSkipHero] = useState(false);
-  // Also true for "I don't remember"
-  const [heroTouched, setHeroTouched] = useState(false);
-  const [heroRequiredHard, setHeroRequiredHard] = useState(false);
   const [opponentHeroOverrides, setOpponentHeroOverrides] = useState<Record<number, string>>({});
   const [decklistUrl, setDecklistUrl] = useState("");
   const [decklistError, setDecklistError] = useState("");
@@ -83,10 +78,6 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
     setCompletedCount(0);
     setImageProcessing(false);
     setDragActive(false);
-    setShowHeroWarning(false);
-    setConfirmSkipHero(false);
-    setHeroTouched(false);
-    setHeroRequiredHard(false);
     setOpponentHeroOverrides({});
     setDecklistUrl("");
     setDecklistError("");
@@ -167,16 +158,6 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
     setImageProcessing(false);
   }
 
-  function handleImportClick() {
-    if (heroPlayed === "Unknown" && !heroTouched) {
-      const eventDate = parsedEvent?.matches[0]?.date || "";
-      setShowHeroWarning(true);
-      setHeroRequiredHard(eventDate >= HERO_REQUIRED_CUTOFF);
-    } else {
-      handleImport();
-    }
-  }
-
   async function handleImport() {
     if (!parsedEvent || (!user && !isGuest)) return;
 
@@ -199,9 +180,10 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
 
     // Apply hero + opponent hero overrides (+ the decklist link on every match of
     // the event, so it survives feed regeneration and is editable from Events).
+    const heroChanged = heroPlayed !== (parsedEvent.heroPlayed ?? "Unknown");
     const matches = parsedEvent.matches.map((m, i) => ({
       ...m,
-      heroPlayed: heroPlayed !== "Unknown" ? heroPlayed : m.heroPlayed,
+      heroPlayed: heroChanged ? heroPlayed : m.heroPlayed,
       opponentHero: opponentHeroOverrides[i] || m.opponentHero,
       ...(decklist ? { decklistUrl: decklist } : {}),
     }));
@@ -416,12 +398,11 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
               <div className="mb-4">
                 <label className="block text-sm text-fab-muted mb-1">Hero you played</label>
                 <select
-                  value={heroPlayed === "Unknown" && !heroTouched ? "" : heroPlayed}
-                  onChange={(e) => { setHeroPlayed(e.target.value || "Unknown"); setHeroTouched(!!e.target.value); setShowHeroWarning(false); }}
+                  value={heroPlayed}
+                  onChange={(e) => setHeroPlayed(e.target.value)}
                   className="w-full bg-fab-surface border border-fab-border text-fab-text text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-fab-gold"
                 >
-                  <option value="">Select hero...</option>
-                  <option value="Unknown">I don&apos;t remember</option>
+                  <option value="Unknown">Select hero, or add it later</option>
                   {VALID_HERO_NAMES.map((h) => (
                     <option key={h} value={h}>{h}</option>
                   ))}
@@ -537,55 +518,13 @@ export function QuickEventImportModal({ open, onClose, onImportComplete }: Quick
                   Back
                 </button>
                 <button
-                  onClick={handleImportClick}
+                  onClick={handleImport}
                   className="px-4 py-2 rounded-lg text-sm font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light transition-colors"
                 >
                   Import {parsedEvent.matches.length} Match{parsedEvent.matches.length !== 1 ? "es" : ""}
                 </button>
               </div>
             </>
-          )}
-
-          {/* Hero Warning */}
-          {showHeroWarning && phase === "review" && (
-            <div className="bg-fab-loss/10 border border-fab-loss/30 rounded-lg p-4 mb-4">
-              <div className="flex items-center gap-2 mb-2">
-                <svg className="w-5 h-5 text-fab-loss shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
-                </svg>
-                <p className="text-sm font-semibold text-fab-loss">No hero selected!</p>
-              </div>
-              <p className="text-sm text-fab-muted mb-3">
-                {heroRequiredHard
-                  ? "Events from Feb 24, 2026 onward need a hero. Pick yours above, or \"I don't remember\"."
-                  : "Without a hero, your stats will be incomplete and placements will show without a hero on the feed. Select a hero above. Setting opponent heroes helps build community matchup data — fill them in now or edit later from the Events tab."}
-              </p>
-              <div className="flex flex-col gap-2">
-                <button
-                  onClick={() => { setShowHeroWarning(false); setConfirmSkipHero(false); setHeroRequiredHard(false); }}
-                  className="w-full py-2 rounded-lg text-sm font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light transition-colors"
-                >
-                  Select a Hero
-                </button>
-                {!heroRequiredHard && (
-                  !confirmSkipHero ? (
-                    <button
-                      onClick={() => setConfirmSkipHero(true)}
-                      className="w-full py-2 rounded-lg text-xs font-semibold bg-fab-surface border border-fab-border text-fab-dim hover:text-fab-muted transition-colors"
-                    >
-                      Import without hero...
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => { setShowHeroWarning(false); setConfirmSkipHero(false); handleImport(); }}
-                      className="w-full py-2 rounded-lg text-sm font-semibold bg-fab-loss/20 border border-fab-loss/30 text-fab-loss hover:bg-fab-loss/30 transition-colors"
-                    >
-                      Yes, import without hero
-                    </button>
-                  )
-                )}
-              </div>
-            </div>
           )}
 
           {/* Importing Phase */}

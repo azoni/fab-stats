@@ -165,27 +165,22 @@ export async function linkMatchesWithOpponents(
   return { linkedCount, heroesReceived, heroesShared };
 }
 
-/**
- * After a hero edit, propagate the change to the linked opponent's match.
- * Looks up the opponent via opponentGemId, finds the matching record,
- * and sets their opponentHero to the new hero value.
- */
-export async function propagateHeroToOpponent(
-  userId: string,
-  match: MatchRecord,
-  newHero: string
-): Promise<void> {
-  if (!match.opponentGemId) return;
+/** After the player set or changed their hero, the opponents' records of these matches say so, too. */
+export async function propagateHeroToOpponents(userId: string, matches: MatchRecord[], newHero: string): Promise<void> {
   if (!newHero || newHero === "Unknown") return;
 
-  const opponentUserId = await lookupGemId(match.opponentGemId);
-  if (!opponentUserId || opponentUserId === userId) return;
-
-  const linked = await findLinkedMatch(opponentUserId, match);
-  if (!linked) return;
-
   const heroes = new OpponentHeroes();
-  await heroes.set(opponentUserId, linked, newHero);
+  const opponents = await findOpponents(userId, [...byOpponentGemId(matches)], 6);
+  for (const group of chunk(opponents, MAX_PLAYERS_PER_REQUEST)) {
+    // Opponents with a private profile are missing here
+    const theirSide = await loadTheirSide(group).catch(() => new Map<string, Map<string, MatchRecord[]>>());
+    for (const { uid, mine } of group) {
+      for (const match of mine) {
+        const linked = otherSide(match, theirSide.get(uid)?.get(sharedRoundKey(match)));
+        if (linked && linked.opponentHero !== newHero) await heroes.set(uid, linked, newHero);
+      }
+    }
+  }
   await heroes.count(userId);
 }
 

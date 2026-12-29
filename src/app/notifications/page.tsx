@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/hooks/useNotifications";
 import { batchUpdateMatchesFirestore, getProfile, updateProfile } from "@/lib/firestore-storage";
 import { recountEditedMatches } from "@/lib/hero-matchups";
-import { propagateHeroToOpponent } from "@/lib/match-linking";
+import { propagateHeroToOpponents } from "@/lib/match-linking";
 import { forgetMatches } from "@/lib/match-store";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -390,7 +390,7 @@ export default function NotificationsPage() {
       await batchUpdateMatchesFirestore(user.uid, [match.id], { heroPlayed });
       forgetMatches(user.uid);
       recountEditedMatches(user.uid, [match], [{ ...match, heroPlayed }]).catch(() => {});
-      propagateHeroToOpponent(user.uid, match, heroPlayed).catch(() => {});
+      propagateHeroToOpponents(user.uid, [match], heroPlayed).catch(() => {});
     }
 
     // Also when the match was deleted since: there's nothing left to answer

@@ -632,7 +632,7 @@ service cloud.firestore {
         && request.resource.data.isPublic == true;
       // Reactions + comment count: any authenticated user can toggle reactions and/or
       // bump the denormalized commentCount (kept in step with the comments subcollection).
-      // The owner may set or clear the decklistUrl of their own event, and show or hide it.
+      // The owner may set or clear the decklistUrl of their own event, set the hero, and show or hide it.
       allow update: if request.auth != null
         && (
           (
@@ -644,8 +644,9 @@ service cloud.firestore {
           )
           || (
             resource.data.userId == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['decklistUrl', 'isPublic'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['decklistUrl', 'hero', 'isPublic'])
             && request.resource.data.get('isPublic', false) is bool
+            && maxLen(request.resource.data.get('hero', ''), 100)
             && (
               !('decklistUrl' in request.resource.data)
               || (request.resource.data.decklistUrl is string && request.resource.data.decklistUrl.size() < 500)

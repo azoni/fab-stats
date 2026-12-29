@@ -753,6 +753,29 @@ export function computeEventStats(matches: MatchRecord[]): EventStats[] {
     .sort((a, b) => dateMs(b.eventDate) - dateMs(a.eventDate));
 }
 
+export interface HerolessEvent {
+  eventName: string;
+  eventDate: string;
+  format: string;
+  wins: number;
+  losses: number;
+  draws: number;
+  /** The matches of the event, in this format, that don't say which hero the player used */
+  ids: string[];
+}
+
+/** The events that don't say which hero the player used, newest first. One that went from
+ *  Sealed to Draft comes once for each, as it takes a new hero there. */
+export function eventsWithoutHero(matches: MatchRecord[]): HerolessEvent[] {
+  return computeEventStats(matches).flatMap(({ eventName, eventDate, formats, matches: rounds }) =>
+    formats.flatMap((format) => {
+      const heroless = rounds.filter((m) => m.format === format && (!m.heroPlayed || m.heroPlayed === "Unknown"));
+      const { wins, losses, draws } = countResults(heroless);
+      return wins + losses + draws > 0 ? [{ eventName, eventDate, format, wins, losses, draws, ids: heroless.map((m) => m.id) }] : [];
+    })
+  );
+}
+
 // ── Tournament Analytics ──
 
 export interface RoundRecord {

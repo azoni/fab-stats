@@ -419,11 +419,11 @@ export default function DocsPage() {
             <div className="space-y-2 text-sm text-fab-muted">
               <div className="flex items-start gap-2">
                 <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">Extension</span>
-                <span>Install it for Chrome, Firefox, Edge, or another browser, open your GEM match history, and click &quot;Quick Sync&quot;. Reads your heroes from GEM where it lists them.</span>
+                <span>Install it for Chrome, Firefox, Edge, or another browser, open your GEM match history, and click &quot;Export All&quot;. Later, &quot;Quick Sync&quot; brings in your latest events. Reads your heroes from GEM where it lists them.</span>
               </div>
               <div className="flex items-start gap-2">
                 <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">Bookmarklet</span>
-                <span>A <Link href="/bookmarklet" className="text-fab-gold hover:underline">bookmark that imports from GEM</Link> with one tap. No extension needed, and it works on phones.</span>
+                <span>A <Link href="/bookmarklet" className="text-fab-gold hover:underline">bookmark that reads your whole GEM history</Link> with one tap, heroes included. No extension needed, and it works on phones.</span>
               </div>
               <div className="flex items-start gap-2">
                 <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">Paste</span>
@@ -753,8 +753,8 @@ export default function DocsPage() {
               activity feed, and share cards.
             </p>
             <p className="text-sm text-fab-muted mb-3">
-              Starting February 24, 2026, new imports require hero selection. You can always choose
-              &quot;Unknown&quot; if you don&apos;t remember, but you must make the choice explicitly.
+              GEM doesn&apos;t always know which hero you played. Add the missing ones right after an import, or
+              later with &quot;Set heroes&quot; on the Events page: pick a hero and tick every event where you played it.
             </p>
             <div className="space-y-2 mb-4">
               {[

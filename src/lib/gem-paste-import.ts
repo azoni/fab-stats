@@ -475,6 +475,17 @@ function importedHero(entry: { hero?: string; heroText?: unknown }): string {
   return findHeroByText(texts) ?? "Unknown";
 }
 
+/**
+ * The matches in the address that the extension and the bookmarklet open: JSON in base64.
+ * The bookmarklet packs it with gzip where the browser can, so that a whole history fits.
+ */
+export async function readImportLink(encoded: string): Promise<string> {
+  const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+  const packed = bytes[0] === 0x1f && bytes[1] === 0x8b;
+  if (!packed) return new TextDecoder().decode(bytes);
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+
 export function parseExtensionJson(json: string): PasteImportResult {
   const parsed = JSON.parse(json);
 

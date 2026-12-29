@@ -9,7 +9,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import heroData from "@/lib/generated/hero-data.json";
-import { parseExtensionJson } from "@/lib/gem-paste-import";
+import { gzipSync } from "node:zlib";
+import { parseExtensionJson, readImportLink } from "@/lib/gem-paste-import";
 import { findHeroByText } from "@/lib/heroes";
 import { GameFormat } from "@/types";
 import { parseHistoryPage } from "../netlify/functions/lib/gem-scraper";
@@ -89,4 +90,14 @@ test("text that is not a hero's full name stays Unknown", () => {
 test("the site reads the format names the importers send", () => {
   assert.equal(imported({ format: "Golden Age" }).format, GameFormat.GoldenAge);
   assert.equal(imported({ format: "Commoner" }).format, GameFormat.Other);
+});
+
+test("the address from GEM opens packed and unpacked", async () => {
+  const json = JSON.stringify({ fabStatsVersion: 2, userGemId: "", matches: [{ ...entry, opponent: "Jürgen Tëst 試験", venue: "Žluťoučký kůň 🐎" }] });
+  // Plain: the extension, and the bookmarklet in an old browser
+  assert.equal(await readImportLink(Buffer.from(json, "utf8").toString("base64")), json);
+  assert.equal(await readImportLink(gzipSync(json).toString("base64")), json);
+  // A cut or damaged address is an error, not a smaller import
+  await assert.rejects(readImportLink(gzipSync(json).subarray(0, 60).toString("base64")));
+  await assert.rejects(readImportLink("not base64!"));
 });

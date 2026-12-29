@@ -3,9 +3,10 @@ import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { computeEventStats, computeOverallStats, computePlayoffFinishes, computeBestFinish, getMatchVenue, getVenueOptions } from "@/lib/stats";
+import { computeEventStats, computeOverallStats, computePlayoffFinishes, computeBestFinish, eventsWithoutHero, getMatchVenue, getVenueOptions } from "@/lib/stats";
 import { deleteFeedEventsForEvent, setPlacementDecklistUrl } from "@/lib/feed";
 import { EventCard } from "@/components/events/EventCard";
+import { MissingHeroes } from "@/components/heroes/MissingHeroes";
 import type { EventStats } from "@/types";
 import { localDate } from "@/lib/constants";
 import type { MatchRecord, MatchUpdates, UserProfile } from "@/types";
@@ -41,6 +42,7 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
   const [filterDay2, setFilterDay2] = useState(false);
   const [filterVenue, setFilterVenue] = useState("all");
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [settingHeroes, setSettingHeroes] = useState(false);
 
   const handleSetDecklist = useCallback(
     async (event: EventStats, decklistUrl: string | null) => {
@@ -115,6 +117,8 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
   const hasUnsetHeroes = useMemo(() => {
     return eventStats.some((e) => !getEventHero(e));
   }, [eventStats, getEventHero]);
+
+  const missingHeroes = useMemo(() => eventsWithoutHero(matches), [matches]);
 
   const allVenues = useMemo(() => getVenueOptions(eventStats.flatMap((e) => e.matches)), [eventStats]);
 
@@ -213,6 +217,17 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
             Standings
           </button>
         </div>
+        {missingHeroes.length > 0 && (
+          <button
+            onClick={() => setSettingHeroes(!settingHeroes)}
+            aria-expanded={settingHeroes}
+            className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+              settingHeroes ? "border-fab-gold/40 bg-fab-gold/15 text-fab-gold" : "border-fab-border bg-fab-surface text-fab-text hover:bg-fab-surface-hover"
+            }`}
+          >
+            Set heroes ({missingHeroes.length})
+          </button>
+        )}
         <button
           onClick={() => setImportModalOpen(true)}
           className="flex items-center gap-1.5 bg-fab-surface border border-fab-border text-fab-text text-sm font-medium rounded-lg px-3 py-1.5 hover:bg-fab-surface-hover transition-colors"
@@ -223,6 +238,10 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
           Import Event
         </button>
       </div>
+
+      {settingHeroes && (
+        <MissingHeroes events={missingHeroes} onSet={(ids, hero) => updateMatches(ids, { heroPlayed: hero })} />
+      )}
 
       {/* Summary Stats */}
       {filtered.length > 0 && (

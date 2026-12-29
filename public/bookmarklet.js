@@ -1,17 +1,18 @@
 (function () {
   "use strict";
 
-  try {
+  var HISTORY = "https://gem.fabtcg.com/profile/history/";
 
-  // ── Validate page — redirect if not on the right page ──
+  var scriptEl = document.getElementById("fab-stats-bookmarklet");
+  if (scriptEl) scriptEl.remove();
+
+  // It reads GEM's pages with the player's own sign-in, which only works from there
   if (location.hostname !== "gem.fabtcg.com") {
-    window.location.href = "https://gem.fabtcg.com/profile/history/";
+    window.location.href = HISTORY;
     return;
   }
-  if (!location.pathname.startsWith("/profile/history") && !location.pathname.startsWith("/profile/player")) {
-    window.location.href = "https://gem.fabtcg.com/profile/history/";
-    return;
-  }
+  // A second tap while it's still reading
+  if (document.getElementById("fab-stats-sync")) return;
 
   // ── Known Heroes ──
   var KNOWN_HEROES = new Set([
@@ -226,110 +227,290 @@
     return { hero: "Unknown", heroText: heroText.length > 0 ? heroText : undefined };
   }
 
-  // ── Parse Events from Current Page ──
+  // ── Read GEM's Pages ──
 
-  function parseCurrentPage() {
+  // GEM is slow now and then: three tries
+  async function loadPage(path) {
+    for (var attempt = 1; ; attempt++) {
+      try {
+        var resp = await fetch(path, { credentials: "same-origin" });
+        if (!resp.ok) throw new Error("GEM answered with error " + resp.status);
+        return new DOMParser().parseFromString(await resp.text(), "text/html");
+      } catch (err) {
+        if (attempt === 3) throw err;
+        await new Promise(function (done) { setTimeout(done, attempt * 1000); });
+      }
+    }
+  }
+
+  async function parseEvents(doc) {
     var events = [];
-    var eventEls = document.querySelectorAll("div.event");
+    var eventEls = doc.querySelectorAll("div.event");
 
     for (var i = 0; i < eventEls.length; i++) {
       var eventEl = eventEls[i];
-      var gemEventId = eventEl.id || "";
       var titleEl = eventEl.querySelector("h4.event__title") || eventEl.querySelector(".event__title");
-      var title = titleEl ? titleEl.textContent.trim() : "";
-      var dateLabel = (eventEl.querySelector(".event__when") || {}).textContent || "";
+      var whenEl = eventEl.querySelector(".event__when");
+      var when = whenEl ? whenEl.textContent.trim() : "";
 
       var metaSpans = Array.from(eventEl.querySelectorAll(".event__meta-item > span, .event__meta-item span"));
       var metaTexts = metaSpans.map(function(s) { return s.textContent.trim(); }).filter(function(t) { return t.length > 0; });
-      var meta = classifyMetaItems(metaTexts, dateLabel.trim());
+      var meta = classifyMetaItems(metaTexts, when);
 
-      // Completed events with details
+      // A finished event has its rounds and decklists on the page
       var details = eventEl.querySelector("details.event__extra-details");
-      if (details) {
-        var matches = parseMatchTable(details);
-        if (matches.length === 0) continue;
-        var played = findHero(decklistTexts(details));
-        events.push({
-          gemEventId: gemEventId, name: title, date: meta.date, venue: meta.venue,
-          eventType: meta.eventType, format: meta.format, rated: meta.rated,
-          xpModifier: meta.xpModifier, hero: played.hero, heroText: played.heroText, matches: matches,
-        });
-        continue;
-      }
+      var matches = parseMatchTable(details || eventEl);
+      var heroTexts = details ? decklistTexts(details) : eventCardTexts(eventEl);
 
-      // In-progress events (from player page)
-      var played2 = findHero(eventCardTexts(eventEl));
-      var tables = eventEl.querySelectorAll("table");
-      if (tables.length > 0) {
-        var matches2 = parseMatchTable(eventEl);
-        if (matches2.length > 0) {
-          events.push({
-            gemEventId: gemEventId, name: title, date: meta.date || new Date().toISOString().split("T")[0],
-            venue: meta.venue, eventType: meta.eventType, format: meta.format, rated: meta.rated,
-            xpModifier: meta.xpModifier, hero: played2.hero, heroText: played2.heroText, matches: matches2,
-          });
-        }
+      // One that's still running has them on its report page
+      var report = !details && matches.length === 0 && eventEl.querySelector("a[href*='/profile/report/']");
+      if (report && whenEl && (/in\s*progress/i.test(when) || whenEl.classList.contains("event__when--active"))) {
+        try {
+          var reportDoc = await loadPage(report.getAttribute("href"));
+          matches = parseMatchTable(reportDoc.body);
+          heroTexts = heroTexts.concat(decklistTexts(reportDoc.body));
+        } catch (err) { /* the finished events can go on without it */ }
       }
+      if (matches.length === 0) continue;
+
+      var played = findHero(heroTexts);
+      events.push({
+        gemEventId: eventEl.id || "", name: titleEl ? titleEl.textContent.trim() : "",
+        date: meta.date || (details ? "" : new Date().toISOString().split("T")[0]),
+        venue: meta.venue, eventType: meta.eventType, format: meta.format, rated: meta.rated,
+        xpModifier: meta.xpModifier, hero: played.hero, heroText: played.heroText, matches: matches,
+      });
     }
     return events;
   }
 
-  // ── Build Payload & Redirect ──
+  var pages = {};         // Number of a history page → its events
+  var pageCount = 1;
+  var playerEvents = [];  // From the player page, which also lists events that are still running
+  var userGemId = "";
+  var stopped = false;    // Closed by the player, or on the way to FaB Stats
 
-  var events = parseCurrentPage();
-  if (events.length === 0) {
-    alert("FaB Stats Quick Sync\n\nNo events found on this page.\n\nMake sure you're on:\n• gem.fabtcg.com/profile/history/ (completed events)\n• gem.fabtcg.com/profile/player/ (in-progress events)");
-    return;
+  async function readHistoryPage(number) {
+    // Page 1 too: the one on the screen can be shorter than what GEM sends
+    var doc = await loadPage("/profile/history/?page=" + number);
+    // A page without events: GEM asks to sign in again
+    if (number > 1 && !doc.querySelector("div.event")) throw new Error("Page " + number + " is empty");
+    doc.querySelectorAll("a[href*='page=']").forEach(function (link) {
+      var m = link.getAttribute("href").match(/[?&]page=(\d+)/);
+      if (m) pageCount = Math.max(pageCount, parseInt(m[1]));
+    });
+    pages[number] = await parseEvents(doc);
   }
 
-  var allMatches = [];
-  for (var i = 0; i < events.length; i++) {
-    var evt = events[i];
-    for (var j = 0; j < evt.matches.length; j++) {
-      var m = evt.matches[j];
-      allMatches.push({
-        event: evt.name, date: evt.date, venue: evt.venue,
-        eventType: evt.eventType, eventTier: getEventTier(evt.eventType),
-        format: evt.format, rated: evt.rated, hero: evt.hero, heroText: evt.heroText,
-        round: m.round, roundLabel: m.roundLabel,
-        opponent: m.opponent, opponentGemId: m.opponentGemId,
-        result: m.result, gemEventId: evt.gemEventId,
-        xpModifier: evt.xpModifier, extensionVersion: "bookmarklet-1.1",
+  async function readPlayerPage() {
+    var doc = await loadPage("/profile/player/");
+    var id = doc.body.textContent.match(/GEM\s*ID[:\s]*(\d+)/i);
+    if (id) userGemId = id[1];
+    playerEvents = await parseEvents(doc);
+  }
+
+  function missingPages() {
+    var numbers = [];
+    for (var n = 1; n <= pageCount; n++) if (!pages[n]) numbers.push(n);
+    return numbers;
+  }
+
+  function eventsSoFar() {
+    var history = [];
+    for (var n = 1; n <= pageCount; n++) history = history.concat(pages[n] || []);
+    var ids = new Set(history.map(function (e) { return e.gemEventId; }).filter(Boolean));
+    return playerEvents.filter(function (e) { return !ids.has(e.gemEventId); }).concat(history);
+  }
+
+  function countMatches(events) {
+    return events.reduce(function (sum, e) { return sum + e.matches.length; }, 0);
+  }
+
+  function matchesText(count) {
+    return count + (count === 1 ? " match" : " matches");
+  }
+
+  // ── Window ──
+  // Every style is set on its element: GEM's security settings could refuse HTML text
+  // with styles in it.
+
+  var ui = null;
+
+  function add(parent, tag, css, text) {
+    var node = document.createElement(tag);
+    node.style.cssText = css;
+    if (text) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+
+  function closeWindow() {
+    stopped = true;
+    if (ui) ui.back.remove();
+    ui = null;
+  }
+
+  function openWindow() {
+    var font = "font-family:system-ui,-apple-system,sans-serif;";
+    var button = "display:none;box-sizing:border-box;width:100%;min-height:48px;margin:12px 0 0;padding:12px 20px;border-radius:12px;cursor:pointer;font-size:15px;font-weight:700;line-height:1.3;" + font;
+    var back = add(document.body, "div", "position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);" + font);
+    back.id = "fab-stats-sync";
+    var panel = add(back, "div", "position:relative;box-sizing:border-box;width:90%;max-width:400px;padding:32px 24px 24px;background:#1a1a2e;border:2px solid #60a5fa;border-radius:16px;text-align:center;line-height:1.5;box-shadow:0 16px 48px rgba(0,0,0,0.6);");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", "FaB Stats Sync");
+    var close = add(panel, "button", "position:absolute;top:4px;right:4px;width:44px;height:44px;padding:0;background:none;border:none;color:#aaa;font-size:24px;line-height:1;cursor:pointer;" + font, "\u00d7");
+    close.setAttribute("aria-label", "Close");
+    close.onclick = closeWindow;
+
+    var title = add(panel, "div", "margin:0 24px 8px;font-size:18px;font-weight:700;color:#e8e0cc;");
+    var text = add(panel, "div", "font-size:14px;color:#aaa;");
+    text.setAttribute("aria-live", "polite");
+    var count = add(panel, "div", "margin-top:16px;font-size:28px;font-weight:800;line-height:1.2;color:#60a5fa;");
+    var bar = add(panel, "div", "height:6px;margin-top:16px;overflow:hidden;background:#333;border-radius:3px;");
+    var fill = add(bar, "div", "width:0;height:100%;background:#60a5fa;border-radius:3px;transition:width 0.3s;");
+    var hint = add(panel, "div", "margin-top:16px;font-size:13px;color:#aaa;");
+    var main = add(panel, "button", button + "background:#2563eb;border:2px solid #60a5fa;color:#fff;");
+    var other = add(panel, "button", button + "background:none;border:1px solid #60a5fa;color:#60a5fa;");
+    return { back: back, title: title, text: text, count: count, bar: bar, fill: fill, hint: hint, main: main, other: other };
+  }
+
+  // view: title, text, count (matches), done (0 to 1, for the bar), hint, main and other
+  // (buttons: label and onClick)
+  function show(view) {
+    if (!ui) ui = openWindow();
+    ui.title.textContent = view.title;
+    ui.text.textContent = view.text || "";
+    ui.count.textContent = view.count ? matchesText(view.count) : "";
+    ui.bar.style.display = view.done === undefined ? "none" : "block";
+    ui.fill.style.width = Math.round(100 * (view.done || 0)) + "%";
+    ui.hint.textContent = view.hint || "";
+    [[ui.main, view.main], [ui.other, view.other]].forEach(function (pair) {
+      pair[0].style.display = pair[1] ? "block" : "none";
+      if (!pair[1]) return;
+      pair[0].textContent = pair[1].label;
+      pair[0].onclick = pair[1].onClick;
+    });
+  }
+
+  function showProgress() {
+    var read = pageCount - missingPages().length;
+    var count = countMatches(eventsSoFar());
+    show({
+      title: "Reading your GEM history",
+      text: read === 0 ? "This takes a few seconds..." : "Page " + read + " of " + pageCount,
+      count: count,
+      done: read / pageCount,
+      hint: count > 0 ? "Your newest events come first. If that's all you need:" : "",
+      main: count > 0 && { label: "Import " + matchesText(count) + " now", onClick: handOver },
+    });
+  }
+
+  function showError(err) {
+    show({ title: "That didn't work", text: (err && err.message) || String(err), main: { label: "Close", onClick: closeWindow } });
+  }
+
+  // ── Hand Over to FaB Stats ──
+
+  // The matches travel in the address, packed where the browser can do that
+  async function pack(json) {
+    var content = new Blob([json]);
+    if (window.CompressionStream) content = new Response(content.stream().pipeThrough(new CompressionStream("gzip")));
+    var bytes = new Uint8Array(await content.arrayBuffer());
+    var text = "";
+    for (var i = 0; i < bytes.length; i += 8192) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    return btoa(text);
+  }
+
+  async function handOver() {
+    try {
+      stopped = true;
+      var events = eventsSoFar();
+      show({ title: "Opening FaB Stats", text: "You can check everything there before it's saved.", count: countMatches(events) });
+
+      var allMatches = [];
+      events.forEach(function (evt) {
+        evt.matches.forEach(function (m) {
+          allMatches.push({
+            event: evt.name, date: evt.date, venue: evt.venue,
+            eventType: evt.eventType, eventTier: getEventTier(evt.eventType),
+            format: evt.format, rated: evt.rated, hero: evt.hero, heroText: evt.heroText,
+            round: m.round, roundLabel: m.roundLabel,
+            opponent: m.opponent, opponentGemId: m.opponentGemId,
+            result: m.result, gemEventId: evt.gemEventId,
+            xpModifier: evt.xpModifier, extensionVersion: "bookmarklet-2.0",
+          });
+        });
       });
+
+      var packed = await pack(JSON.stringify({ fabStatsVersion: 2, userGemId: userGemId, matches: allMatches }));
+      if (packed.length > 1000000) {
+        throw new Error("That's more than this browser can hand over at once. Tap the bookmark again and don't wait for the last page: your newest matches come first.");
+      }
+      // A click on a link: more reliable on iPhones than setting the address
+      var link = add(ui.back, "a", "display:none;");
+      link.href = "https://www.fabstats.net/import#quickext=" + packed;
+      link.click();
+    } catch (err) {
+      showError(err);
     }
   }
 
-  var payload = { fabStatsVersion: 2, userGemId: "", matches: allMatches };
+  // ── Start ──
 
-  var compact = JSON.stringify(payload);
-
-  try {
-    var encoded = btoa(
-      encodeURIComponent(compact).replace(/%([0-9A-F]{2})/g, function (_, p1) {
-        return String.fromCharCode(parseInt(p1, 16));
-      })
-    );
-    if (encoded.length > 1000000) {
-      alert("FaB Stats Quick Sync\n\nToo much data for a single page.");
-      return;
+  async function readPages() {
+    var tried = new Set();
+    while (!stopped) {
+      // Newest first, three at a time. The first page tells how many there are.
+      var next = missingPages().filter(function (n) { return !tried.has(n); }).slice(0, 3);
+      if (next.length === 0) return;
+      next.forEach(function (n) { tried.add(n); });
+      await Promise.all(next.map(function (n) { return readHistoryPage(n).catch(function () {}); }));
+      if (!stopped) showProgress();
     }
-    // Use a temporary link click to navigate — more reliable on iOS Safari
-    // than setting window.location.href after an alert
-    var url = "https://www.fabstats.net/import#quickext=" + encoded;
-    var a = document.createElement("a");
-    a.href = url;
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.click();
-  } catch (e) {
-    alert("FaB Stats Quick Sync — Error\n\n" + e.message);
   }
 
-  // Cleanup
-  var scriptEl = document.getElementById("fab-stats-bookmarklet");
-  if (scriptEl) scriptEl.remove();
+  async function start() {
+    try {
+      stopped = false;
+      showProgress();
+      await Promise.all([readPages(), readPlayerPage().catch(function () {})]);
+      if (stopped) return;
 
-  } catch (err) {
-    alert("FaB Stats Quick Sync — Error\n\n" + err.message + "\n\n" + err.stack);
+      var onlyThisPage = !pages[1];
+      if (onlyThisPage) pages[1] = await parseEvents(document);
+      var count = countMatches(eventsSoFar());
+      var missing = missingPages();
+
+      if (count === 0) {
+        show({
+          title: "No matches found",
+          text: "Please check that you're signed in to GEM and that your history lists events with results. Then tap the bookmark again.",
+          main: { label: "Open my GEM history", onClick: function () { location.href = HISTORY; } },
+        });
+      } else if (onlyThisPage) {
+        show({
+          title: "Only this page worked",
+          text: "GEM didn't send the rest of your history. You can import what's on this page.",
+          count: count,
+          main: { label: "Import " + matchesText(count), onClick: handOver },
+        });
+      } else if (missing.length > 0) {
+        show({
+          title: "Almost everything",
+          text: (missing.length === 1 ? "Page " + missing[0] : missing.length + " pages") + " of your history didn't load. You can also import the rest now and tap the bookmark again later.",
+          count: count,
+          main: { label: "Try again", onClick: start },
+          other: { label: "Import " + matchesText(count), onClick: handOver },
+        });
+      } else {
+        await handOver();
+      }
+    } catch (err) {
+      showError(err);
+    }
   }
+
+  // Coming back to GEM with the back button, the window should be gone
+  window.addEventListener("pagehide", closeWindow, { once: true });
+  start();
 })();
