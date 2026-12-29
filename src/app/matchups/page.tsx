@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 export default function MatchupsPage() {
   return (
     <div className="space-y-8">
-      <div>
+      {/* As high as the screen, so the tables below aren't in view and don't jump when the matrix arrives */}
+      <div className="min-h-screen">
         <div className="mb-5">
           <h1 className="mb-1 text-2xl font-bold text-fab-text">Matchup Matrix</h1>
           <p className="text-sm leading-relaxed text-fab-muted">

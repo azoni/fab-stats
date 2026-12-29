@@ -9,7 +9,10 @@ import { AuthGuard } from "@/components/auth/AuthGuard";
 export function PageWithText({ page, title, children }: { page: ReactNode; title: string; children: ReactNode }) {
   return (
     <>
-      <AuthGuard>{page}</AuthGuard>
+      {/* As high as the screen, so the text isn't in view and doesn't jump when the page arrives */}
+      <div className="min-h-screen">
+        <AuthGuard>{page}</AuthGuard>
+      </div>
       <section className="mx-auto mt-12 max-w-3xl space-y-2 border-t border-fab-border/60 pt-5 text-sm leading-6 text-fab-muted">
         <h2 className="text-base font-bold tracking-tight text-fab-text">{title}</h2>
         {children}
