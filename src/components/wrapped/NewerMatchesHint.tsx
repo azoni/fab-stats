@@ -17,7 +17,8 @@ export function NewerMatchesHint({ matches, className = "" }: { matches: MatchRe
 
   return (
     <p className={`text-xs text-fab-dim ${className}`}>
-      Your newest match here is from {localDate(newest).toLocaleDateString("en-US", { month: "long", day: "numeric" })}. Played since?{" "}
+      Your newest match here is from {localDate(newest).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.
+      Played since?{" "}
       <Link href="/import" className="font-semibold text-fab-gold hover:underline">
         Import the rest
       </Link>

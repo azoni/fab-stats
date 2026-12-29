@@ -1,22 +1,16 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, type ComponentProps } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Share2 } from "lucide-react";
 import { AuthGuard, GuardSkeleton } from "@/components/auth/AuthGuard";
 import { NewerMatchesHint } from "@/components/wrapped/NewerMatchesHint";
+import type { Binder as BinderPage } from "@/components/wrapped/pack/Binder";
+import { useYearPack } from "@/components/wrapped/useYearPack";
 import { WrappedInvite } from "@/components/wrapped/WrappedInvite";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMatches } from "@/hooks/useMatches";
-import {
-  MIN_WRAPPED_MATCHES,
-  computeWrappedStats,
-  countPlayed,
-  getDefaultWrappedYear,
-  getWrappedYears,
-  matchesOfYear,
-} from "@/lib/wrapped";
+import { MIN_WRAPPED_MATCHES, getDefaultWrappedYear, getWrappedSeason, getWrappedYears } from "@/lib/wrapped";
 import { getHeroByName } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import {
@@ -33,7 +27,11 @@ import {
 } from "recharts";
 import { localDate } from "@/lib/constants";
 
-const WrappedShareModal = dynamic(() => import("@/components/wrapped/WrappedShareModal").then((m) => m.WrappedShareModal), { ssr: false });
+// If its code doesn't arrive, the numbers below are still there
+const Binder = dynamic<ComponentProps<typeof BinderPage>>(() => import("@/components/wrapped/pack/Binder").then((m) => m.Binder, () => () => null), {
+  ssr: false,
+  loading: () => <div className="mx-auto aspect-[5/7] w-full max-w-xl animate-pulse rounded-xl bg-fab-surface/60" />,
+});
 
 const COLORS = {
   gold: "#c9a84c",
@@ -127,31 +125,72 @@ function YearLinks({ years, current }: { years: string[]; current: string }) {
   );
 }
 
-function ShareButton({ year, onClick }: { year: string; onClick: () => void }) {
+/** To the foil for sharing, or first of all to the sealed pack */
+function PackButton({ year, opened, show }: Pick<ReturnType<typeof useYearPack>, "opened" | "show"> & { year: string }) {
   return (
     <button
       type="button"
-      onClick={onClick}
-      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-fab-gold px-5 text-sm font-bold text-fab-bg transition-colors hover:bg-fab-gold-light"
+      onClick={() => show(opened ? "year" : undefined)}
+      className="inline-flex min-h-[48px] items-center justify-center rounded-lg bg-fab-gold px-6 text-base font-bold text-fab-bg transition-colors hover:bg-fab-gold-light"
     >
-      <Share2 className="h-4 w-4" /> Share my {year}
+      {opened ? "Share my foil" : `Open my ${year} pack`}
     </button>
   );
 }
 
+/** What visitors ask before they sign up. In the HTML, for search engines and AI assistants as well. */
+function Questions({ players, season }: { players: number; season: string | null }) {
+  const year = season ?? "year";
+  const questions = [
+    {
+      ask: `When does my ${season ? `${season} ` : ""}pack come?`,
+      answer: `As soon as ${MIN_WRAPPED_MATCHES} of your matches from the year are here. In December and January it opens by itself on your next visit to the home page, and it stays on this page for good. Every import adds to it.`,
+    },
+    {
+      ask: "Where do the numbers come from?",
+      answer: "From your own match history in GEM, the event software of Flesh and Blood. You import it once with a browser extension or a bookmark, and nobody has to type in a match.",
+    },
+    {
+      ask: "What makes a card Majestic or Legendary?",
+      answer: `Real numbers. Your year is compared with the ${season ?? "2026"} of ${players.toLocaleString("en-US")} players on FaB Stats: ahead of half of them is Super Rare, of 75% Majestic, of 90% Legendary, and of 98% Fabled.`,
+    },
+    {
+      ask: "Who sees my cards?",
+      answer: `Only you, until you share the foil. It names neither opponents nor stores, and you decide whether it shows your win rate.`,
+    },
+  ];
+  return (
+    <section aria-label={`Questions about the pack of your ${year}`} className="mt-8 grid gap-x-10 gap-y-6 px-1 sm:grid-cols-2 sm:px-2">
+      {questions.map(({ ask, answer }) => (
+        <div key={ask}>
+          <h2 className="text-lg font-bold leading-snug text-fab-text">{ask}</h2>
+          <p className="mt-1.5 text-sm leading-6 text-fab-muted">{answer}</p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+interface Season {
+  season: string | null;
+  /** How many were counted for the rarities */
+  players: number;
+}
+
 /** Like the home page: visitors read what this is in the HTML, known players see the loading view instead. */
-export function WrappedPageContent({ season }: { season: string | null }) {
+export function WrappedPageContent({ season, players }: Season) {
   const { user, isGuest, loading } = useAuth();
   if (user || isGuest)
     return (
       <AuthGuard>
-        <YearInReview />
+        <YearInReview season={season} players={players} />
       </AuthGuard>
     );
   return (
     <>
       <div className={loading ? "for-visitors" : undefined}>
         <WrappedInvite year={season} signedIn={false} asPage />
+        <Questions season={season} players={players} />
       </div>
       {loading && (
         <div className="for-known">
@@ -162,24 +201,15 @@ export function WrappedPageContent({ season }: { season: string | null }) {
   );
 }
 
-function YearInReview() {
-  const { profile } = useAuth();
+function YearInReview({ season, players }: Season) {
   const { matches, isLoaded } = useMatches();
-  const [sharing, setSharing] = useState(false);
   const searchParams = useSearchParams();
   const years = useMemo(() => getWrappedYears(matches), [matches]);
   const defaultYear = useMemo(() => getDefaultWrappedYear(matches), [matches]);
   const year = searchParams.get("year") || defaultYear;
 
-  const yearMatches = useMemo(
-    () => matchesOfYear(matches, year),
-    [matches, year]
-  );
-
-  const stats = useMemo(
-    () => (yearMatches.length > 0 ? computeWrappedStats(yearMatches) : null),
-    [yearMatches]
-  );
+  // Who comes here before opening the pack wants to see it
+  const pack = useYearPack(matches, year, isLoaded && year === getWrappedSeason() ? "until opened" : undefined);
 
   if (!isLoaded) {
     return (
@@ -192,26 +222,16 @@ function YearInReview() {
     );
   }
 
-  const playedCount = countPlayed(yearMatches);
-  if (!stats || playedCount < MIN_WRAPPED_MATCHES) {
+  if (!pack.contents)
     return (
-      <div className="text-center py-16 text-fab-dim">
-        <p className="text-lg mb-1">{year} Wrapped</p>
-        <p className="text-sm">
-          Not enough {year} data yet. Import at least {MIN_WRAPPED_MATCHES} matches from {year} to unlock your year in review.
-          ({playedCount} match{playedCount !== 1 ? "es" : ""} found)
-        </p>
-        <Link
-          href="/import"
-          className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-fab-gold px-5 text-sm font-bold text-fab-bg transition-colors hover:bg-fab-gold-light"
-        >
-          Import matches
-        </Link>
+      <>
+        <WrappedInvite year={year} signedIn asPage played={pack.played} />
         <YearLinks years={years} current={year} />
-      </div>
+        <Questions season={season} players={players} />
+      </>
     );
-  }
 
+  const { stats } = pack.contents;
   const hasPlayoffs =
     stats.playoffAppearances.top8 +
       stats.playoffAppearances.top4 +
@@ -228,41 +248,52 @@ function YearInReview() {
   return (
     <div className="-mx-4 sm:-mx-6 lg:-mx-8 -mt-6">
       {/* ── Header ──────────────────────────────────────────────── */}
-      <section className="py-16 px-4 text-center bg-gradient-to-b from-fab-gold/[0.08] to-transparent border-b border-fab-gold/10">
-        <div className="max-w-2xl mx-auto">
-          <p className="text-fab-gold text-4xl mb-4">&#10024;</p>
-          <h1 className="text-4xl sm:text-5xl font-black text-fab-gold mb-3">
-            Your {year} Season
-          </h1>
-          <p className="text-fab-dim text-lg">
-            {formatDate(stats.dateRange.first)} &mdash;{" "}
-            {formatDate(stats.dateRange.last)}
-          </p>
-          <div className="flex justify-center gap-8 mt-6">
-            <div>
-              <p className="text-3xl font-black text-fab-text">
-                {stats.totalMatches}
-              </p>
-              <p className="text-xs text-fab-muted">Matches</p>
+      <section className="px-4 pb-12 pt-9 sm:px-6 xl:px-10 xl:py-12 bg-gradient-to-b from-fab-gold/[0.08] to-transparent border-b border-fab-gold/10">
+        <div className="mx-auto grid max-w-6xl items-center gap-x-12 gap-y-7 text-center xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)] xl:text-left">
+          <div className="xl:self-end">
+            <h1 className="text-4xl sm:text-5xl font-black text-fab-gold mb-2">
+              Your {year} Season
+            </h1>
+            <p className="text-fab-dim text-lg">
+              {formatDate(stats.dateRange.first)} &mdash;{" "}
+              {formatDate(stats.dateRange.last)}
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 xl:justify-start">
+              <PackButton year={year} opened={pack.opened} show={pack.show} />
+              {pack.opened && (
+                <button type="button" onClick={() => pack.show()} className="min-h-[44px] px-1 text-sm font-semibold text-fab-gold hover:underline">
+                  Open the pack again
+                </button>
+              )}
             </div>
-            <div>
-              <p className="text-3xl font-black text-fab-text">
-                {stats.totalEvents}
-              </p>
-              <p className="text-xs text-fab-muted">Events</p>
-            </div>
-            <div>
-              <p className="text-3xl font-black text-fab-text">
-                {stats.formatBreakdown.length}
-              </p>
-              <p className="text-xs text-fab-muted">Formats</p>
-            </div>
+            <NewerMatchesHint matches={pack.yearMatches} className="mt-3" />
           </div>
-          <div className="mt-7">
-            <ShareButton year={year} onClick={() => setSharing(true)} />
+          <div className="xl:col-start-2 xl:row-span-2 xl:row-start-1">
+            <Binder contents={pack.contents} opened={pack.opened} onPick={pack.show} />
           </div>
-          <NewerMatchesHint matches={yearMatches} className="mt-4" />
-          <YearLinks years={years} current={year} />
+          <div className="xl:self-start">
+            <div className="flex justify-center gap-8 xl:justify-start">
+              <div>
+                <p className="text-3xl font-black text-fab-text">
+                  {stats.totalMatches}
+                </p>
+                <p className="text-xs text-fab-muted">Matches</p>
+              </div>
+              <div>
+                <p className="text-3xl font-black text-fab-text">
+                  {stats.totalEvents}
+                </p>
+                <p className="text-xs text-fab-muted">Events</p>
+              </div>
+              <div>
+                <p className="text-3xl font-black text-fab-text">
+                  {stats.formatBreakdown.length}
+                </p>
+                <p className="text-xs text-fab-muted">Formats</p>
+              </div>
+            </div>
+            <YearLinks years={years} current={year} />
+          </div>
         </div>
       </section>
 
@@ -620,13 +651,11 @@ function YearInReview() {
           FaB Stats &bull; {year} Season Wrapped
         </p>
         <div className="mt-5">
-          <ShareButton year={year} onClick={() => setSharing(true)} />
+          <PackButton year={year} opened={pack.opened} show={pack.show} />
         </div>
       </section>
 
-      {sharing && (
-        <WrappedShareModal year={year} playerName={profile?.displayName} stats={stats} onClose={() => setSharing(false)} />
-      )}
+      {pack.window}
     </div>
   );
 }

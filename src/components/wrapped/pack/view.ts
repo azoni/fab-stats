@@ -1,0 +1,85 @@
+import type { Rarity } from "@/lib/wrapped-cards";
+
+/** A drawing and where it has metal on it */
+export interface Side {
+  front: HTMLCanvasElement;
+  foil: HTMLCanvasElement;
+}
+
+export interface CardAssets extends Side {
+  /** The painting, tiny: it's only seen out of focus, behind the card */
+  backdrop: HTMLCanvasElement;
+  rarity?: Rarity;
+}
+
+export interface WrapperAssets extends Side {
+  backdrop: HTMLCanvasElement;
+  tint: string;
+  /** What every card of the pack has on its back */
+  back: Side;
+}
+
+/** Sealed, then the cards one by one. The last one lies face down until it's turned over. */
+export type Stage = "sealed" | "tearing" | "cards" | "last" | "turning" | "done";
+
+/** Room for the buttons around the pack, in pixels */
+export interface Insets {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** A pack on the screen: in 3D (`scene.ts`), or flat where that doesn't work (`flat.ts`). */
+export interface PackView {
+  readonly stage: Stage;
+  readonly index: number;
+  /** In the order they come out. They can come later than the wrapper. */
+  addCard(card: CardAssets, last: boolean): void;
+  changeCard(i: number, card: CardAssets): void;
+  resize(w: number, h: number, ratio: number, insets?: Partial<Insets>): void;
+  /** Changed smoothly */
+  setInsets(insets: Partial<Insets>): void;
+  open(): void;
+  next(): void;
+  prev(): void;
+  /** Turns the last card over */
+  reveal(): void;
+  /** Everything back into the wrapper */
+  seal(): void;
+  skipTo(i: number): void;
+  /** The year card in a picture of this size */
+  picture(w: number, h: number, insets: Insets): Promise<HTMLCanvasElement>;
+  dispose(): void;
+
+  // What only a pack in 3D can do
+
+  /** Draws all the time, until it's stopped. Tells how long each picture took. */
+  start?(onFrame?: (ms: number) => void): void;
+  stop?(): void;
+  /** Where a finger, a mouse or the tilted phone points, -1 to 1 */
+  point?(x: number, y: number): void;
+  /** Light passes over the wrapper, and a corner lifts a little: here is where to pull. */
+  hint?(): void;
+  /** How far along the strip this point of the canvas is, 0 left to 1 right. Null: it isn't on the strip. */
+  stripAt?(x: number, y: number): number | null;
+  /** The strip follows the finger. It only ever opens further. */
+  pull?(to: number): void;
+  /** Let go of the strip: it opens if that was far enough. */
+  letGo?(): void;
+  /** Follows the finger, this many pixels: to the left the top card, to the right the one before it. */
+  drag?(pixels: number): void;
+  /** Let go of the card too early: it goes back. */
+  release?(): void;
+  film?(w: number, h: number, insets: Insets): Film;
+}
+
+/** The whole story in a few seconds: `at` draws a moment of it. */
+export interface Film {
+  duration: number;
+  at(seconds: number): HTMLCanvasElement;
+  /** Back to the year card on the screen */
+  end(): void;
+}
+
+export type OnStage = (stage: Stage, index: number) => void;

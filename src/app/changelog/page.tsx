@@ -36,7 +36,7 @@ const changelog: Entry[] = [
     date: "Late December 2026",
     id: "late-december-2026",
     changes: [
-      { type: "new", text: "Your 2026 Wrapped is on the home page, with a picture of your year to share. It names none of your opponents, and you decide whether it shows your win rate." },
+      { type: "new", text: "Your 2026 Wrapped is a booster pack. Tear it open on the home page: up to eight cards about your year, as rare as your numbers are among all players, and a cold foil to share as a picture or a video. The foil names none of your opponents, and you decide whether it shows your win rate." },
       { type: "new", text: "Every hero has a page with its win rate, formats, last 90 days, and matchups. You find them under Meta, Heroes. Classic Constructed and Silver Age have their own meta page as well." },
       { type: "new", text: "The Matches page can filter by opponent, event, and dates, next to hero, format, event type, and venue. The page address remembers your choice, so the Back button, a reload, or a bookmark brings the same list back." },
       { type: "improved", text: "Searching your matches finds words in any order, across players, GEM IDs, heroes, events, and venues." },
