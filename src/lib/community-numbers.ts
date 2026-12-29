@@ -122,11 +122,24 @@ export const formatsOf = (record: Record<string, HeroTally> | undefined): [strin
     .filter(([format]) => format !== "all")
     .sort((a, b) => b[1].matches - a[1].matches);
 
-/** A hero's best and hardest matchup, in the most played format with enough matches to name them. */
-export function namedMatchups(n: HeroNumbers): { format: string; best: HeroMatchup; hardest: HeroMatchup } | null {
+const isLegal = (hero: string, format: string) => !!getHeroByName(hero)?.legalFormats.includes(format);
+
+export interface NamedMatchups {
+  format: string;
+  best: HeroMatchup;
+  hardest: HeroMatchup;
+  /** Matchups against heroes that are no longer legal were left out. */
+  legalOnly: boolean;
+}
+
+/** A hero's best and hardest matchup, in the most played format with enough matches to name them.
+ *  A hero that people can still bring is compared with the heroes they can still meet. */
+export function namedMatchups(n: HeroNumbers): NamedMatchups | null {
   for (const [format] of formatsOf(n.allTime)) {
-    const list = rankedMatchups(n.matchups[format]).filter((m) => matchupTotal(m) >= MIN_NAMED_MATCHUP);
-    if (list.length >= 3) return { format, best: list[0], hardest: list[list.length - 1] };
+    const all = rankedMatchups(n.matchups[format]).filter((m) => matchupTotal(m) >= MIN_NAMED_MATCHUP);
+    const list = isLegal(n.hero, format) ? all.filter(([opponent]) => isLegal(opponent, format)) : all;
+    if (list.length >= 3)
+      return { format, best: list[0], hardest: list[list.length - 1], legalOnly: list.length < all.length };
   }
   return null;
 }
@@ -139,8 +152,7 @@ export function recentHeroes(format: string): { name: string; tally: HeroTally }
 }
 
 /** The same without the heroes that nobody can bring any more, because they reached Living Legend. */
-export const legalHeroes = (format: string) =>
-  recentHeroes(format).filter((h) => getHeroByName(h.name)?.legalFormats.includes(format));
+export const legalHeroes = (format: string) => recentHeroes(format).filter((h) => isLegal(h.name, format));
 
 /** The pairs that met most often in a format, seen from the hero that won more. Only heroes
  *  people can bring now: legal, and played lately (the card data doesn't know who is benched). */
@@ -208,7 +220,8 @@ export function heroSentences({ hero, numbers: n }: HeroPage): string[] {
   const against = (m: HeroMatchup) => `${m[0]} (${percent(matchupRate(m))} won in ${matchCount(matchupTotal(m))})`;
   if (named)
     sentences.push(
-      `The best ${named.format} matchup of ${name} is ${against(named.best)}, the hardest ${against(named.hardest)}.`,
+      (named.legalOnly ? "Among the heroes that are still legal, the" : "The") +
+        ` best ${named.format} matchup of ${name} is ${against(named.best)}, the hardest ${against(named.hardest)}.`,
     );
   return sentences;
 }

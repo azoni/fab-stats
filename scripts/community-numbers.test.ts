@@ -14,6 +14,7 @@ import {
   heroSentences,
   largestMatchups,
   legalHeroes,
+  namedMatchups,
   recentHeroes,
   type CommunityNumbers,
 } from "@/lib/community-numbers";
@@ -112,6 +113,19 @@ test("every hero has a page, and its sentences are complete", () => {
     assert.match(text, /^\S.* in Flesh and Blood\./);
     assert.doesNotMatch(text, /undefined|null|NaN|Infinity|\b0 (matches|players)|\s{2}/, page.hero.name);
   }
+});
+
+test("a hero that people can play now is compared with heroes they can still meet", () => {
+  let left = 0;
+  for (const page of heroPages) {
+    const named = page.numbers && namedMatchups(page.numbers);
+    if (!named || !page.hero.legalFormats.includes(named.format as GameFormat)) continue;
+    for (const [opponent] of [named.best, named.hardest])
+      assert.ok(getHeroByName(opponent)!.legalFormats.includes(named.format as GameFormat), page.hero.name);
+    assert.equal(heroSentences(page).join(" ").includes("Among the heroes that are still legal"), named.legalOnly);
+    if (named.legalOnly) left++;
+  }
+  assert.ok(left > 0);
 });
 
 test("a format page is about heroes that people can play now", () => {
