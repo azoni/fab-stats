@@ -572,7 +572,8 @@ export function parseExtensionJson(json: string): PasteImportResult {
     if (!result) continue;
 
     group.matches.push({
-      date: entry.date || group.info.date,
+      date: eventDate,
+      ...(!entry.date && { dateGuessed: true }),
       heroPlayed: importedHero(entry),
       opponentHero: "Unknown",
       opponentName: entry.opponent || "Unknown",

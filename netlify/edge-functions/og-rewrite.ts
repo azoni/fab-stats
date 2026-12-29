@@ -5,6 +5,7 @@ interface PlayerData {
   totalWins: number;
   totalLosses: number;
   winRate: number;
+  /** Empty until the player says which heroes they play */
   topHero: string;
   currentWinStreak: number;
   totalTop8s: number;
@@ -55,7 +56,7 @@ async function fetchPlayer(username: string): Promise<PlayerData | null> {
       totalWins: Number(f.totalWins?.integerValue || 0),
       totalLosses: Number(f.totalLosses?.integerValue || 0),
       winRate: Number(f.winRate?.doubleValue ?? f.winRate?.integerValue ?? 0),
-      topHero: f.topHero?.stringValue || "Unknown",
+      topHero: (f.topHero?.stringValue ?? "").replace(/^Unknown$/, ""),
       currentWinStreak: Number(f.currentWinStreak?.integerValue || 0),
       totalTop8s: Number(f.totalTop8s?.integerValue || 0),
       isPublic: true,
@@ -138,7 +139,7 @@ export default async function handler(
 
   const desc = (player
     ? escapeHtml(
-        `${player.winRate.toFixed(1)}% win rate across ${player.totalMatches} matches · ${player.totalWins}W-${player.totalLosses}L · Playing ${player.topHero}${player.totalTop8s > 0 ? ` · ${player.totalTop8s} Top 8 finish${player.totalTop8s !== 1 ? "es" : ""}` : ""} · Track your stats at fabstats.net`
+        `${player.winRate.toFixed(1)}% win rate across ${player.totalMatches} matches · ${player.totalWins}W-${player.totalLosses}L${player.topHero ? ` · Playing ${player.topHero}` : ""}${player.totalTop8s > 0 ? ` · ${player.totalTop8s} Top 8 finish${player.totalTop8s !== 1 ? "es" : ""}` : ""} · Track your stats at fabstats.net`
       )
     : `View ${escapeHtml(username)}'s Flesh and Blood tournament stats, win rate, and match history on FaB Stats.`).replace(/\$/g, "$$$$");
 

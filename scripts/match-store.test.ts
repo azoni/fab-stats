@@ -6,7 +6,7 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import type { MatchRecord } from "../src/types";
-import { forgetMatches, getStoredMatches, loadMatches, storeMatches, subscribeToMatches } from "../src/lib/match-store";
+import { addOpponentHeroes, forgetMatches, getStoredMatches, loadMatches, storeMatches, subscribeToMatches } from "../src/lib/match-store";
 
 const list = (...ids: string[]) => ids.map((id) => ({ id })) as MatchRecord[];
 const ids = (uid: string) => getStoredMatches(uid)?.map((m) => m.id) ?? null;
@@ -76,6 +76,19 @@ test("forgetting somebody else's list keeps this one", () => {
   storeMatches("wren", list("a"));
   forgetMatches("bo");
   assert.deepEqual(ids("wren"), ["a"]);
+});
+
+test("opponents' heroes go into the list, and those matches come back as it has them", () => {
+  const [a, b, c, d] = list("a", "b", "c", "d");
+  // While they were looked up, the player picked their hero for a and the opponent's for b,
+  // and another page read the list again when c was saved already
+  const now = [{ ...a, heroPlayed: "Fai" }, { ...b, opponentHero: "Kano" }, { ...c, opponentHero: "Katsu" }, d];
+  storeMatches("wren", now);
+  const heroes = new Map(["a", "b", "c", "deleted"].map((id) => [id, "Katsu"]));
+  assert.deepEqual(addOpponentHeroes("wren", heroes), [{ ...now[0], opponentHero: "Katsu" }, now[2]]);
+  assert.deepEqual(getStoredMatches("wren"), [{ ...now[0], opponentHero: "Katsu" }, ...now.slice(1)]);
+  assert.equal(addOpponentHeroes("bo", heroes), null);
+  assert.deepEqual(ids("wren"), ["a", "b", "c", "d"]);
 });
 
 test("a failed read is reported, and the next one starts over", async () => {

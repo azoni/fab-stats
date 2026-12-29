@@ -1,5 +1,5 @@
 import { lookupGemId, updateOpponentHeroForUser } from "@/lib/firestore-storage";
-import { forgetMatches } from "@/lib/match-store";
+import { addOpponentHeroes } from "@/lib/match-store";
 import { getMatchesOfPlayer, getPlayerMatches } from "@/lib/player-matches";
 import { MAX_PLAYERS_PER_REQUEST } from "@/lib/public-matches";
 import { otherSide, sharedRoundKey } from "@/lib/match-dedup";
@@ -16,8 +16,11 @@ const loadRecount = () => import("@/lib/hero-matchups").then((m) => m.recountEdi
  * match once both heroes are known, so what was filled in here is counted here.
  */
 class OpponentHeroes {
-  private before: MatchRecord[] = [];
-  private after: MatchRecord[] = [];
+  private heroes = new Map<string, string>(); // By match
+  private own: MatchRecord[] = [];
+  private others: MatchRecord[] = [];
+
+  constructor(private userId: string) {}
 
   async set(owner: string, match: MatchRecord, hero: string): Promise<boolean> {
     try {
@@ -25,15 +28,21 @@ class OpponentHeroes {
     } catch {
       return false; // The rules can refuse a write into somebody else's match
     }
-    this.before.push(match);
-    this.after.push({ ...match, opponentHero: hero });
+    (owner === this.userId ? this.own : this.others).push(match);
+    this.heroes.set(match.id, hero);
     return true;
   }
 
-  async count(userId: string): Promise<void> {
-    if (this.after.length === 0) return;
+  /** Once all are set: shows and counts them. */
+  async finish(): Promise<void> {
+    if (this.heroes.size === 0) return;
+    // The player may have set their own hero in the meantime. Their list knows it, and only
+    // here can the match be counted: that change didn't know the opponent's hero yet.
+    const own = this.own.length > 0 ? addOpponentHeroes(this.userId, this.heroes) ?? this.own : [];
+    const before = [...own.map((m) => ({ ...m, opponentHero: "Unknown" })), ...this.others];
+    const after = before.map((m) => ({ ...m, opponentHero: this.heroes.get(m.id)! }));
     const recount = await loadRecount();
-    await recount(userId, this.before, this.after).catch(() => {});
+    await recount(this.userId, before, after).catch(() => {});
   }
 }
 
@@ -81,10 +90,12 @@ async function findOpponents<T>(
 async function loadTheirSide<T extends { date: string }>(
   opponents: LinkedOpponent<T>[],
 ): Promise<Map<string, Map<string, MatchRecord[]>>> {
-  const requests = opponents.map(({ uid, mine }) => {
-    const dates = mine.map((m) => m.date).sort();
-    return { uid, from: dates[0], to: dates[dates.length - 1] };
+  const requests = opponents.flatMap(({ uid, mine }) => {
+    // One match without a date (a paste can lack it) would have the whole request refused
+    const dates = mine.map((m) => m.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+    return dates.length > 0 ? [{ uid, from: dates[0], to: dates[dates.length - 1] }] : [];
   });
+  if (requests.length === 0) return new Map();
   const { matches } = await getPlayerMatches(requests);
   const byPlayer = new Map<string, Map<string, MatchRecord[]>>();
   for (const [uid, theirs] of matches) {
@@ -124,7 +135,7 @@ export async function linkMatchesWithOpponents(
   const byGemId = byOpponentGemId(myMatches);
   if (byGemId.size === 0) return { linkedCount: 0, heroesReceived: 0, heroesShared: 0 };
 
-  const heroes = new OpponentHeroes();
+  const heroes = new OpponentHeroes(userId);
   let linkedCount = 0;
   let heroesReceived = 0;
   let heroesShared = 0;
@@ -160,8 +171,7 @@ export async function linkMatchesWithOpponents(
     }
   }
 
-  if (heroesReceived > 0) forgetMatches(userId);
-  await heroes.count(userId);
+  await heroes.finish();
   return { linkedCount, heroesReceived, heroesShared };
 }
 
@@ -169,7 +179,7 @@ export async function linkMatchesWithOpponents(
 export async function propagateHeroToOpponents(userId: string, matches: MatchRecord[], newHero: string): Promise<void> {
   if (!newHero || newHero === "Unknown") return;
 
-  const heroes = new OpponentHeroes();
+  const heroes = new OpponentHeroes(userId);
   const opponents = await findOpponents(userId, [...byOpponentGemId(matches)], 6);
   for (const group of chunk(opponents, MAX_PLAYERS_PER_REQUEST)) {
     // Opponents with a private profile are missing here
@@ -181,7 +191,7 @@ export async function propagateHeroToOpponents(userId: string, matches: MatchRec
       }
     }
   }
-  await heroes.count(userId);
+  await heroes.finish();
 }
 
 /** The opponent's record of the same match, if their profile is open and they logged it. */

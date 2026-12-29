@@ -3,7 +3,8 @@
  * CSV, single event, a guest's matches, the admin's sandbox and the automatic sync.
  *
  * Importing again never changes what is stored. It adds the matches that are new,
- * and gives stored ones what they were missing (a hero GEM knows, a store, …).
+ * and gives stored ones what they were missing (a hero GEM knows, a store, the day of
+ * an event that was still running, …).
  *
  * Firebase-free on purpose: the server functions use it too.
  */
@@ -186,7 +187,7 @@ const COMPLETABLE = [
 ] as const satisfies readonly (keyof MatchDraft)[];
 
 /** Only for the next import, players don't see these. */
-const INTERNAL = new Set<string>(["opponentGemId", "gemEventId"]);
+const INTERNAL = new Set<string>(["opponentGemId", "gemEventId", "dateGuessed"]);
 
 const isMissing = (value: unknown) =>
   value === undefined || value === null || value === "" || value === "Unknown" || value === "Other";
@@ -194,13 +195,22 @@ const isMissing = (value: unknown) =>
 /** Which round of the cut it was, not just that it was one. */
 const isExactCutRound = (round: string) => isCutRound(round) && !/^playoff$/i.test(round);
 
+/** Stored while the event was running, under the day of the import. Matches from before
+ *  `dateGuessed` don't say so: there it's the day they were added. */
+const hasGuessedDate = (m: Partial<MatchRecord>) =>
+  m.dateGuessed ?? (!!m.gemEventId && !!m.date && `${m.createdAt}`.startsWith(m.date));
+
 /** What a copy knows that the stored match doesn't. */
-export function missingDetails(stored: Partial<MatchDraft>, copy: Partial<MatchDraft>): Partial<MatchDraft> {
+export function missingDetails(stored: Partial<MatchRecord>, copy: Partial<MatchDraft>): Partial<MatchDraft> {
   const found: Record<string, unknown> = {};
   for (const field of COMPLETABLE) {
     if (!isMissing(stored[field])) continue;
     const value = field === "venue" ? sanitizeVenueForWrite(copy.venue) : copy[field];
     if (!isMissing(value)) found[field] = value;
+  }
+  if (copy.date && !copy.dateGuessed && hasGuessedDate(stored)) {
+    if (copy.date !== stored.date) found.date = copy.date;
+    if (stored.dateGuessed) found.dateGuessed = false;
   }
   const { round } = splitNotes(copy.notes);
   if (isExactCutRound(round) && !isExactCutRound(splitNotes(stored.notes).round)) {
@@ -221,7 +231,7 @@ export interface ImportPlan<S, I> {
   completions: Completion<S>[];
 }
 
-export function planImport<S extends MatchIdentity & Partial<MatchDraft>, I extends MatchIdentity & Partial<MatchDraft>>(
+export function planImport<S extends MatchIdentity & Partial<MatchRecord>, I extends MatchIdentity & Partial<MatchDraft>>(
   stored: readonly S[],
   incoming: readonly I[],
 ): ImportPlan<S, I> {
@@ -232,8 +242,14 @@ export function planImport<S extends MatchIdentity & Partial<MatchDraft>, I exte
     const more = missingDetails({ ...s, ...known }, m);
     if (Object.keys(more).length > 0) details.set(s, { ...known, ...more });
   }
+  // An event that is still running stays on the day its first rounds were stored under
+  const inEvent = new Map(stored.map((s) => [s.gemEventId, s]));
+  const sameDay = (m: I): I => {
+    const first = m.dateGuessed && m.gemEventId ? inEvent.get(m.gemEventId) : undefined;
+    return first ? { ...m, date: first.date, dateGuessed: hasGuessedDate(first) } : m;
+  };
   return {
-    fresh: incoming.filter((m) => !copies.has(m)),
+    fresh: incoming.filter((m) => !copies.has(m)).map(sameDay),
     completions: [...details].map(([s, d]) => ({ stored: s, details: d })),
   };
 }

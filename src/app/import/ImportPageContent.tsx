@@ -36,12 +36,13 @@ import { FinishBadge } from "@/components/events/FinishBadge";
 import { getAllMatches as getLocalMatches } from "@/lib/storage";
 import { getSandboxMatches, importSandboxMatches, clearSandboxMatches, isSandboxEnabled, setSandboxEnabled } from "@/lib/sandbox-store";
 import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
+import { BookmarkletLink } from "@/components/import/BookmarkletLink";
 import { GemAutoSync } from "@/components/import/GemAutoSync";
 import { PageHero } from "@/components/ui/PageHero";
 import { UploadCloud } from "lucide-react";
 import { splitNotes } from "@/lib/match-notes";
 
-const BOOKMARKLET_HREF = `javascript:void((async function(){var els=document.querySelectorAll('a,button,summary,span,div,[role=button]');var n=0;for(var i=0;i<els.length;i++){var t=(els[i].textContent||'').trim();if(t.match(/View Results/i)&&t.length<30){els[i].click();n++;await new Promise(function(r){setTimeout(r,600)})}}alert('Expanded '+n+' events. Press Ctrl+A, Ctrl+C to copy.')})())`;
+const EXPAND_BOOKMARKLET = `javascript:void((async function(){var els=document.querySelectorAll('a,button,summary,span,div,[role=button]');var n=0;for(var i=0;i<els.length;i++){var t=(els[i].textContent||'').trim();if(t.match(/View Results/i)&&t.length<30){els[i].click();n++;await new Promise(function(r){setTimeout(r,600)})}}alert('Expanded '+n+' events. Press Ctrl+A, Ctrl+C to copy.')})())`;
 
 type ImportMethod = "extension" | "bookmarklet" | "paste" | "csv" | null;
 
@@ -399,10 +400,13 @@ function finishesAt(events: MatchRecord[], all: MatchRecord[]): PlayoffFinish[] 
   return computePlayoffFinishes(computeEventStats(all)).filter((f) => keys.has(`${f.eventName}|${f.eventDate}`));
 }
 
-/** The events of this import that came without a hero. */
+/** The events of this import without a hero, with the rounds that were there before it. */
 function HeroesToAdd({ matchIds, onSet }: { matchIds: Set<string>; onSet: (ids: string[], hero: string) => void }) {
   const { matches, updateMatches } = useMatches();
-  const events = useMemo(() => eventsWithoutHero(matches.filter((m) => matchIds.has(m.id))), [matches, matchIds]);
+  const events = useMemo(
+    () => eventsWithoutHero(matches).filter((event) => event.ids.some((id) => matchIds.has(id))),
+    [matches, matchIds]
+  );
   return (
     <MissingHeroes
       events={events}
@@ -425,9 +429,6 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   const signedOut = !user && !isGuest;
   const [askSignIn, setAskSignIn] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const bookmarkletRef = useCallback((node: HTMLAnchorElement | null) => {
-    if (node) node.setAttribute("href", BOOKMARKLET_HREF);
-  }, []);
   const [method, setMethod] = useState<ImportMethod>(null);
   const [dragActive, setDragActive] = useState(false);
   const [pasteText, setPasteText] = useState("");
@@ -1449,7 +1450,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
           </div>
           {completions.length > 0 && (
             <p className="mx-auto mt-4 max-w-md text-sm text-fab-muted">
-              GEM knows more about {completions.length === 1 ? "one of them" : `${completions.length} of them`} now, like your hero or the store. Nothing you entered yourself gets changed.
+              GEM knows more about {completions.length === 1 ? "one of them" : `${completions.length} of them`} now, like your hero, the store or the day. Nothing you entered yourself gets changed.
             </p>
           )}
         </div>
@@ -2120,15 +2121,13 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                           <div className="flex items-center gap-3 text-xs text-fab-dim mt-3">
                             <span className="text-fab-muted font-medium">Tip:</span>
                             Drag this to your bookmarks bar to auto-expand all events on GEM:{" "}
-                            <a
-                              ref={bookmarkletRef}
-                              href="#"
-                              onClick={(e) => e.preventDefault()}
+                            <BookmarkletLink
+                              code={EXPAND_BOOKMARKLET}
                               className="inline-block px-2.5 py-1 rounded bg-fab-gold/15 text-fab-gold font-semibold hover:bg-fab-gold/25 transition-colors cursor-grab whitespace-nowrap"
                               title="Drag this to your bookmarks bar"
                             >
                               Expand GEM Events
-                            </a>
+                            </BookmarkletLink>
                           </div>
                         )}
                       </div>

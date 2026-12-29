@@ -36,6 +36,28 @@ export function storeMatches(uid: string, matches: MatchRecord[]): void {
   changeTo({ uid, matches });
 }
 
+/**
+ * Opponents' heroes that were just saved, by match: into the list, unless the player has
+ * entered another one. Returns those matches as the list has them. It can know more than
+ * whoever looked the heroes up, as the player goes on using the page meanwhile. Without a
+ * list there is nothing to return, and the next one is read from the database anyway.
+ */
+export function addOpponentHeroes(uid: string, heroes: ReadonlyMap<string, string>): MatchRecord[] | null {
+  if (stored?.uid !== uid) {
+    forgetMatches(uid);
+    return null;
+  }
+  const changed: MatchRecord[] = [];
+  const matches = stored.matches.map((m) => {
+    const hero = heroes.get(m.id);
+    if (!hero || ![undefined, "", "Unknown", hero].includes(m.opponentHero)) return m;
+    changed.push({ ...m, opponentHero: hero });
+    return changed[changed.length - 1];
+  });
+  storeMatches(uid, matches);
+  return changed;
+}
+
 /** The stored matches of this player changed somewhere else: read them again before showing them. */
 export function forgetMatches(uid: string): void {
   changeTo(stored?.uid === uid ? null : stored);

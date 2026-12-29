@@ -9,7 +9,7 @@ import {
 import {
   getAllMatches,
   addMatch as storageAddMatch,
-  updateMatch as storageUpdateMatch,
+  updateMatches as storageUpdateMatches,
   deleteMatch as storageDeleteMatch,
 } from "@/lib/storage";
 import type { MatchRecord, MatchUpdates } from "@/types";
@@ -24,6 +24,10 @@ import { computeEventStats } from "@/lib/stats";
 /** Nothing on the leaderboard is worked out from these. (It keeps a share of matches with an
  *  opponent hero, but those are often filled in one by one; the dashboard brings it up to date.) */
 const OFF_LEADERBOARD = new Set(["opponentHero", "matchNotes", "heroSuggestionSent", "editedAt", "day2", "decklistUrl"]);
+
+/** Guests have their matches in the browser's storage. "Forgetting" them after a change tells
+ *  every component that shows them to read them again. */
+const GUEST = "guest";
 
 /**
  * The player's own matches, and the only way pages change them: besides saving, every
@@ -40,9 +44,10 @@ export function useMatches() {
 
   useEffect(() => {
     if (isGuest || !uid) {
-      setMatches(isGuest ? getAllMatches() : []);
+      const show = () => setMatches(isGuest ? getAllMatches() : []);
+      show();
       setIsLoaded(true);
-      return;
+      return isGuest ? subscribeToMatches(show) : undefined;
     }
     let shown = false;
     let left = false;
@@ -99,7 +104,7 @@ export function useMatches() {
       attempt(async () => {
         if (isGuest) {
           storageAddMatch(match);
-          setMatches(getAllMatches());
+          forgetMatches(GUEST);
           return;
         }
         if (!uid) return;
@@ -118,8 +123,8 @@ export function useMatches() {
     (ids: string[], updates: MatchUpdates) =>
       attempt(async () => {
         if (isGuest) {
-          for (const id of ids) storageUpdateMatch(id, updates);
-          setMatches(getAllMatches());
+          storageUpdateMatches(ids, updates);
+          forgetMatches(GUEST);
           return;
         }
         if (!uid) return;
@@ -151,7 +156,7 @@ export function useMatches() {
       attempt(async () => {
         if (isGuest) {
           for (const id of ids) storageDeleteMatch(id);
-          setMatches(getAllMatches());
+          forgetMatches(GUEST);
           return;
         }
         if (!uid) return;
@@ -169,7 +174,7 @@ export function useMatches() {
   const refreshMatches = useCallback(
     () =>
       attempt(async () => {
-        if (isGuest) setMatches(getAllMatches());
+        if (isGuest) forgetMatches(GUEST);
         else if (uid) await loadMatches(uid, getMatchesByUserId);
       }),
     [uid, isGuest, attempt]

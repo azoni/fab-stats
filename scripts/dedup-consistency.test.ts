@@ -230,6 +230,31 @@ test("a copy adds what was missing and changes nothing else", () => {
   assert.deepEqual(missingDetails(match({ round: "Top 8" }), match({ round: "Round P1" })), {}, "a named round says more");
 });
 
+test("GEM's date replaces the day of the import once the event is over", () => {
+  const known = match({ date: "2026-07-15", gemEventId: "7" });
+  const guess = match({ date: "2026-07-16", gemEventId: "7", dateGuessed: true, createdAt: "2026-07-17T01:00:00.000Z" });
+  assert.deepEqual(missingDetails(guess, known), { date: "2026-07-15", dateGuessed: false });
+  assert.deepEqual(missingDetails({ ...guess, date: "2026-07-15" }, known), { dateGuessed: false }, "it was right");
+  assert.deepEqual(missingDetails(guess, { ...guess, date: "2026-07-18" }), {}, "still running: one guess is as good as the other");
+  // Stored before guesses were marked: under the day it was added, in UTC
+  assert.deepEqual(missingDetails(match({ date: "2026-07-16", gemEventId: "7" }), known), { date: "2026-07-15" });
+  assert.deepEqual(missingDetails(match({ date: "2026-07-14", gemEventId: "7" }), known), {}, "GEM showed that date");
+});
+
+test("rounds imported while an event is running join the ones already there", () => {
+  const saturday = match({ date: "2026-12-05", gemEventId: "7", dateGuessed: true });
+  const sunday = match({ date: "2026-12-06", gemEventId: "7", dateGuessed: true, round: "Round 2" });
+  const plan = planImport([saturday], [{ ...saturday, date: "2026-12-06" }, sunday]);
+  assert.deepEqual(plan.fresh, [{ ...sunday, date: "2026-12-05" }]);
+  assert.deepEqual(plan.completions, []);
+  assert.deepEqual(planImport([{ ...saturday, gemEventId: "8" }], [sunday]).fresh, [sunday], "another event");
+
+  const over = [1, 2, 3].map((n) => match({ date: "2026-12-04", gemEventId: "7", round: `Round ${n}` }));
+  const done = importIntoList([saturday, ...plan.fresh], over);
+  assert.deepEqual(done.matches.map((m) => m.date), ["2026-12-04", "2026-12-04", "2026-12-04"]);
+  assert.deepEqual([done.imported, done.completed], [1, 2]);
+});
+
 test("community counters hear of a match once, when both heroes are known", () => {
   const done = (stored: MatchRecord, copy: MatchRecord) => planImport([stored], [copy]).completions.map(completesHeroes);
   assert.deepEqual(done(match({ opponentHero: "Katsu" }), match({ heroPlayed: "Dorinthea" })), [true]);
