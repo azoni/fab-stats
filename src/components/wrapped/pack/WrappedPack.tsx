@@ -137,7 +137,10 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
             </div>
           )}
 
-          <div ref={panel} className={`${css.panel} ${side ? css.beside : ""} ${stage === "loading" ? css.busy : ""}`}>
+          <div
+            ref={panel}
+            className={`${css.panel} ${side ? css.beside : ""} ${busy ? css.clear : stage === "loading" ? css.busy : ""}`}
+          >
             {done && last ? (
               <div className={`${css.inner} ${css.arrive}`}>
                 <h2 ref={title} tabIndex={-1} className={css.title}>
