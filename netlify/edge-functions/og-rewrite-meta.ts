@@ -81,8 +81,6 @@ export default async function handler(
   try {
   const meta = await metaPromise;
 
-  const title = "Community Meta | FaB Stats";
-
   let descParts: string[] = [];
   if (meta) {
     descParts.push(`${meta.totalPlayers} players · ${meta.totalMatches.toLocaleString()} matches · ${meta.totalHeroes} heroes`);
@@ -99,30 +97,16 @@ export default async function handler(
   }
 
   const desc = escapeHtml(descParts.join(" · "));
-  const escapedTitle = escapeHtml(title);
-
   const ogImageUrl = `https://www.fabstats.net/og/meta.png`;
 
-  // Replace OG meta tags
-  html = html.replace(
-    /(<meta\s+property="og:title"\s+content=")([^"]*?)(")/,
-    `$1${escapedTitle}$3`
-  );
+  // The page has its own title. The share text gets the numbers of today.
   html = html.replace(
     /(<meta\s+property="og:description"\s+content=")([^"]*?)(")/,
     `$1${desc}$3`
   );
   html = html.replace(
-    /(<meta\s+name="twitter:title"\s+content=")([^"]*?)(")/,
-    `$1${escapedTitle}$3`
-  );
-  html = html.replace(
     /(<meta\s+name="twitter:description"\s+content=")([^"]*?)(")/,
     `$1${desc}$3`
-  );
-  html = html.replace(
-    /(<title>)([^<]*?)(<\/title>)/,
-    `$1${escapedTitle}$3`
   );
 
   // Replace OG image

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -45,13 +45,7 @@ export default function MatchupsPageContent() {
     );
 
   return (
-    <div className="mx-auto max-w-7xl">
-      <div className="mb-5">
-        <h1 className="mb-1 text-2xl font-bold text-fab-text">Matchup Matrix</h1>
-        <p className="text-sm leading-relaxed text-fab-muted">
-          Find a hero pairing, compare your results and see the matches behind the numbers.
-        </p>
-      </div>
+    <div>
       <div
         role="group"
         aria-label="Matchup data"

@@ -2417,3 +2417,11 @@ input[type="date"] {
     opacity: 0.65;
   }
 }
+
+/* The home page's HTML holds the page for visitors and the loading view for known
+   players. The script in layout.tsx sets data-known before the first paint, so
+   nobody sees the other one. */
+html[data-known] .for-visitors,
+html:not([data-known]) .for-known {
+  display: none;
+}

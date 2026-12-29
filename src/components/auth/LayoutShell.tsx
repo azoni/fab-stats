@@ -2,8 +2,24 @@
 import { usePathname } from "next/navigation";
 import { AuthGuard } from "./AuthGuard";
 
+/** Their layout.tsx puts a text beside the guard (PageWithText), and the text mustn't wait for it. */
+const HAS_OWN_GUARD = new Set([
+  "/import",
+  "/tierlist",
+  "/fabdoku",
+  "/crossword",
+  "/heroguesser",
+  "/matchupmania",
+  "/connections",
+  "/timeline",
+  "/trivia",
+  "/shadowstrike",
+]);
+
 function isPublicPath(pathname: string): boolean {
-  if (pathname === "/login") return true;
+  // Has its own check: visitors get their page at once (components/home/Home.tsx)
+  if (pathname === "/") return true;
+  if (pathname === "/login" || pathname === "/auth/action") return true;
   if (pathname.startsWith("/player/")) return true;
   if (pathname === "/search") return true;
   if (pathname === "/privacy") return true;
@@ -17,11 +33,11 @@ function isPublicPath(pathname: string): boolean {
   if (pathname.startsWith("/deck")) return true;
   // Read-only community surfaces render a guest view anyway — gating them
   // behind auth resolution just added a blank "Loading..." beat before every
-  // cold load. ("/" stays gated: its logged-in dashboard must not flash the
-  // marketing page, and the /setup funnel rides AuthGuard.)
+  // cold load.
   if (pathname === "/leaderboard") return true;
   if (pathname === "/meta" || pathname.startsWith("/meta/")) return true;
   if (pathname === "/matchups") return true;
+  if (pathname === "/heroes" || pathname.startsWith("/heroes/")) return true;
   if (pathname === "/archive") return true;
   if (pathname === "/extras") return true;
   if (pathname === "/discover") return true;
@@ -29,7 +45,8 @@ function isPublicPath(pathname: string): boolean {
   if (pathname === "/leagues" || pathname.startsWith("/leagues/")) return true;
   if (pathname === "/stores" || pathname.startsWith("/stores/")) return true;
   if (pathname === "/teams" || pathname.startsWith("/teams/")) return true;
-  return false;
+  if (pathname === "/games" || pathname === "/support" || pathname === "/bookmarklet") return true;
+  return HAS_OWN_GUARD.has(pathname);
 }
 
 export function LayoutShell({ children }: { children: React.ReactNode }) {

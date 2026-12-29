@@ -6,15 +6,23 @@ import type { User } from "firebase/auth";
 import type { LeaderboardEntry } from "@/types";
 import type { HeroMetaStats, CommunityOverview } from "@/lib/meta-stats";
 import { VISIBLE_GAMES as GAMES } from "@/lib/games";
-import { isLivingLegendHero } from "@/lib/heroes";
+import { heroHref, isLivingLegendHero } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { ShieldIcon } from "@/components/icons/NavIcons";
 
-interface LoggedOutHomeProps {
+/** The parts of the community's numbers that this page shows. */
+export interface HomeNumbers {
+  communityMeta: {
+    overview: Omit<CommunityOverview, "avgWinRate">;
+    heroStats: Pick<HeroMetaStats, "hero" | "metaShare" | "avgWinRate">[];
+  };
+  communityCounts: { userCount: number; matchCount: number };
+}
+
+interface LoggedOutHomeProps extends HomeNumbers {
   user: User | null;
-  communityMeta: { overview: CommunityOverview; heroStats: HeroMetaStats[] };
   lbEntries: LeaderboardEntry[];
-  communityCounts?: { userCount: number; matchCount: number };
+  lbLoading: boolean;
 }
 
 const PRODUCT_PATHS = [
@@ -41,20 +49,22 @@ const PRODUCT_PATHS = [
   },
 ];
 
+const ABOUT_LINK = "font-semibold text-fab-gold transition-colors hover:text-fab-gold-light";
+
 function formatCount(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
   if (value >= 10_000) return `${Math.round(value / 1_000)}k`;
-  return value.toLocaleString();
+  return value.toLocaleString("en-US");
 }
 
 function displayPlayerName(player: LeaderboardEntry): string {
   return player.displayName || player.username || "Player";
 }
 
-export function LoggedOutHome({ user, communityMeta, lbEntries, communityCounts }: LoggedOutHomeProps) {
+export function LoggedOutHome({ user, communityMeta, lbEntries, lbLoading, communityCounts }: LoggedOutHomeProps) {
   const { overview, heroStats } = communityMeta;
-  const totalPlayers = Math.max(overview.totalPlayers, communityCounts?.userCount ?? 0);
-  const totalMatches = Math.max(overview.totalMatches, communityCounts?.matchCount ?? 0);
+  const totalPlayers = Math.max(overview.totalPlayers, communityCounts.userCount);
+  const totalMatches = Math.max(overview.totalMatches, communityCounts.matchCount);
 
   // Surface players who've actually been playing lately, not all-time ELO
   // leaders who may be inactive: sort by rolling activity (last 30d, then 7d),
@@ -164,7 +174,7 @@ export function LoggedOutHome({ user, communityMeta, lbEntries, communityCounts 
               {topHeroes.map((hero, index) => (
                 <Link
                   key={hero.hero}
-                  href="/meta"
+                  href={heroHref(hero.hero) ?? "/meta"}
                   className="group grid grid-cols-[2rem_2.25rem_minmax(0,1fr)_4.75rem] items-center gap-3 rounded-lg border border-transparent px-2 py-2 transition-colors hover:border-fab-gold/20 hover:bg-fab-surface-hover/70"
                 >
                   <span className={`text-center text-sm font-black tabular-nums ${index === 0 ? "text-fab-gold" : "text-fab-dim"}`}>
@@ -247,6 +257,17 @@ export function LoggedOutHome({ user, communityMeta, lbEntries, communityCounts 
                 </Link>
               ))}
             </div>
+          ) : lbLoading ? (
+            // As high as the list, or everything below moves when it arrives
+            <div aria-hidden="true" className="divide-y divide-fab-border/35">
+              {[...Array(6)].map((_, i) => (
+                <div key={i} className="flex h-14 items-center gap-3">
+                  <span className="w-5" />
+                  <span className="h-8 w-8 animate-pulse rounded-full bg-fab-surface-hover" />
+                  <span className="h-3 w-28 animate-pulse rounded bg-fab-surface-hover" />
+                </div>
+              ))}
+            </div>
           ) : (
             <p className="rounded-lg border border-fab-border/70 bg-fab-bg/60 p-4 text-sm text-fab-muted">
               Public leaderboard entries will appear here once players have enough tracked matches.
@@ -294,6 +315,37 @@ export function LoggedOutHome({ user, communityMeta, lbEntries, communityCounts 
             </Link>
           ))}
         </div>
+      </section>
+
+      <section className="max-w-3xl space-y-2 text-sm leading-6 text-fab-muted">
+        <h2 className="text-lg font-bold tracking-tight text-fab-text">What is FaB Stats?</h2>
+        <p>
+          FaB Stats is a free, fan-made match tracker for the Flesh and Blood trading card game. Its browser extension and
+          its bookmarklet{" "}
+          <Link href="/import" className={ABOUT_LINK}>
+            import your match history from GEM
+          </Link>
+          , the official tournament system, and turn it into win rates, matchups, opponent records and event finishes.
+        </p>
+        <p>
+          Together, these matches show what the community plays:{" "}
+          <Link href="/heroes" className={ABOUT_LINK}>
+            win rates and matchups of every hero
+          </Link>
+          , the{" "}
+          <Link href="/meta/classic-constructed" className={ABOUT_LINK}>
+            Classic Constructed
+          </Link>{" "}
+          and{" "}
+          <Link href="/meta/silver-age" className={ABOUT_LINK}>
+            Silver Age
+          </Link>{" "}
+          meta, and the{" "}
+          <Link href="/matchups" className={ABOUT_LINK}>
+            Matchup Matrix
+          </Link>
+          .
+        </p>
       </section>
     </div>
   );

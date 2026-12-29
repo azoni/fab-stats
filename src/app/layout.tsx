@@ -77,10 +77,9 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
+    // No title or description here: then every page's own ones are used
     url: "./",
     siteName: SITE_NAME,
-    title: "FaB Stats - Flesh and Blood Match Tracker",
-    description: SITE_DESCRIPTION,
     images: [
       {
         url: "/og-preview.png",
@@ -92,8 +91,6 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "FaB Stats - Flesh and Blood Match Tracker",
-    description: SITE_DESCRIPTION,
     images: ["/og-preview.png"],
   },
   keywords: [
@@ -149,7 +146,14 @@ export default function RootLayout({
             __html: `try{var t=localStorage.getItem('fab-theme');var m={arcana:'rosetta',ironheart:'rosetta',chromatic:'rosetta',grimoire:'rosetta'};if(m[t]){t=m[t];localStorage.setItem('fab-theme',t)}var ok={leyline:1,rosetta:1,daylight:1};if(!ok[t]){localStorage.removeItem('fab-theme');t='rosetta'}document.documentElement.setAttribute('data-theme',t)}catch(e){document.documentElement.setAttribute('data-theme','rosetta')}`,
           }}
         />
-        {/* Site-wide JSON-LD: WebSite + SearchAction. Earns SERP "sitelinks search box". */}
+        {/* Whether somebody played on this device before, signed in or as a guest: the
+            home page then starts with its loading view, not with the page for visitors. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{if(localStorage.getItem('fab_last_visit_date')||localStorage.getItem('fab-stats-guest-mode')==='true')document.documentElement.setAttribute('data-known','')}catch(e){}`,
+          }}
+        />
+        {/* What this site is: its name in search results, and its other accounts */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: renderJsonLdScript(websiteJsonLd()) }}

@@ -459,22 +459,24 @@ const PAGE_SIZE = 50;
 // ── Main Page ──
 
 export default function LeaderboardPage() {
-  // useSearchParams needs a Suspense boundary now that this page prerenders
-  // OUTSIDE AuthGuard (public path) — without it the whole export fails.
+  // The address is only known in the browser. The page's HTML shows the first
+  // ranking, as it looks while the players load.
   return (
-    <Suspense fallback={null}>
-      <LeaderboardPageInner />
+    <Suspense fallback={<LeaderboardView searchParams={NO_FILTERS} />}>
+      <LeaderboardAtAddress />
     </Suspense>
   );
 }
 
-function LeaderboardPageInner() {
+const NO_FILTERS = new URLSearchParams();
+const LeaderboardAtAddress = () => <LeaderboardView searchParams={useSearchParams()} />;
+
+function LeaderboardView({ searchParams }: { searchParams: Pick<URLSearchParams, "get"> }) {
   const { user, isAdmin } = useAuth();
   // Every tab ranks on scalar fields (+ the top-8 count maps), all of which
   // the compact snapshot carries.
   const { entries, loading, error: lbError, reload: reloadLeaderboard } = useLeaderboard(isAdmin ? "all" : "public", { compact: true });
   const { matches } = useMatches();
-  const searchParams = useSearchParams();
 
   const visibleTabSet = new Set(allCategories.flatMap((c) => c.tabs));
   const initialTab = (searchParams.get("tab") as Tab) || "winrate";
@@ -932,35 +934,6 @@ function LeaderboardPageInner() {
           </div>
         )}
       />
-      {/* ── Header ── */}
-      <div className="hidden">
-        <img src="/assets/icons/podium.webp" alt="" className="absolute right-0 top-1/2 -translate-y-1/2 w-20 h-20 object-contain opacity-[0.12] pointer-events-none" />
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center ring-1 ring-inset ring-amber-500/20">
-            <TrophyIcon className="w-4 h-4 text-amber-400" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-fab-text leading-tight">Leaderboard</h1>
-            <p className="text-xs text-fab-muted leading-tight">
-              {ranked.length} player{ranked.length !== 1 ? "s" : ""} ranked
-            </p>
-          </div>
-        </div>
-        <div className="relative w-full sm:w-64">
-          <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fab-dim pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <circle cx="11" cy="11" r="8" />
-            <path d="M21 21l-4.35-4.35" strokeLinecap="round" />
-          </svg>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-            placeholder="Search players..."
-            className="w-full bg-fab-surface border border-fab-border rounded-lg pl-9 pr-3 py-2 text-sm text-fab-text placeholder:text-fab-dim focus:outline-none focus:border-fab-gold/50 transition-colors"
-          />
-        </div>
-      </div>
-
       {/* ── Category tabs — flat segmented control with active bottom border.
           fab-edge-fade signals hidden overflow; the active pill auto-scrolls
           into view (deep links like ?tab=top8s_worlds used to select a pill
