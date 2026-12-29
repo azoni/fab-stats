@@ -149,7 +149,7 @@ Firebase; serverless/edge functions fill the gaps.
 | Cost of "no server" | Mitigation |
 |---|---|
 | No SSR → dynamic routes can't be pre-rendered per entity | `generateStaticParams` emits one `_.html` stub per route; client reads the real slug from `usePathname()`; Netlify redirects `/player/*` → `/player/_.html` |
-| No server → can't put per-entity data in HTML for crawlers | **Edge functions** rewrite OG/Twitter meta + JSON-LD at request time |
+| No server → can't put per-entity data in HTML for crawlers | Hero and format pages are finished HTML, with numbers **counted before each build**. For the rest, **edge functions** rewrite OG/Twitter meta + JSON-LD at request time |
 | Firebase API keys ship in client JS | Firestore **security rules** are the real boundary; the keys are public by design |
 | Clients can't read *other* users' private matches | **Serverless aggregators** (admin SDK) precompute public rollups (leaderboard, stores, meta), and `player-matches` hands out a public profile's matches without the opponents' names |
 | No backend to rate-limit / validate writes | Rules check fields, and who may change a shared number and by how much |
@@ -235,6 +235,16 @@ flowchart LR
   `/teams/*`, `/group/*`, `/leagues/*`, `/stores/*`, `/inbox/*` to their `_.html` stubs. The
   component then reads the **real** slug from `usePathname()` (because `useParams()` returns the
   generated `"_"`). This is the single most important — and most error-prone — frontend pattern.
+  An address without a page or a redirect gets `404.html` with the status 404.
+- **Numbers in the HTML:** AI assistants and part of the search engines don't run JavaScript, so
+  for them the client data doesn't exist. `scripts/gen-community-numbers.ts` (`npm run numbers`)
+  reads the public totals and writes `src/lib/generated/community-numbers.json`: hero totals only,
+  no player. `/heroes`, `/heroes/{hero}`, `/meta/{format}`, the sitemap, `llms.txt` and the tables
+  on `/meta` and `/matchups` are made from it. Netlify runs the script before every build, and
+  `weekly-rebuild` starts one each Tuesday. If the script fails, the last numbers stay.
+- **Pages behind `useSearchParams()`** show their first view as the Suspense fallback, and
+  `PageWithText` puts a text next to a page that waits for the sign-in check. Both exist so that
+  the HTML isn't empty.
 - **State:** React + module-level caches. The player's own matches live in one shared list
   (`match-store.ts`), so an edit or an import on one page shows on all others at once; real-time
   `onSnapshot` listeners for messages/notifications.
@@ -336,8 +346,8 @@ A tabbed admin dashboard (users, feedback triage, analytics, backfills, banners,
 badges, mute, **import sandbox**, Discord bot analytics, event-type overrides). **Backfill jobs**
 (`admin.ts`) batch-recompute leaderboard/GEM-IDs/match-linking/H2H/hero-matchups in 25-user
 chunks. Analytics are **counter docs with hourly/daily buckets** (to dodge Firestore's ~1 write/sec/doc
-hot-spot limit). Deploy = `npm run build` (browser-extension zip **+** Next static export) → Netlify
-`out/`. `netlify.toml` carries redirects, immutable-vs-revalidate cache headers, and a strict-ish CSP
+hot-spot limit). Deploy = `npm run numbers && npm run build` (community numbers, browser-extension zip
+**+** Next static export) → Netlify `out/`. `netlify.toml` carries redirects, immutable-vs-revalidate cache headers, and a strict-ish CSP
 (must allow `unsafe-inline` for Firebase auth).
 
 ---
@@ -356,6 +366,7 @@ The system is **eventually consistent** by design, with caching at many layers:
 | Leaderboard doc | recomputed when the player's matches change | seconds |
 | Rankings, totals, player directory | cron 30 min / twice a day | ≤ 30 min / ≤ 12 h |
 | Store aggregates | cron 30 min / full 24h | ≤ 30 min (≤ 24h for removals) |
+| Hero and format pages, `llms.txt` | each build, at least weekly | ≤ 7 days, with their date |
 | Community matchups | current month live, closed months published once a day | seconds (≤ 24h for older months) |
 | H2H | recomputed when either player's matches change | seconds |
 | Knowledge graph | nightly sync | ≤ 24h |

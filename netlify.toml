@@ -1,5 +1,7 @@
 [build]
-  command = "npm run build"
+  # First the community's numbers for the hero and format pages. Only here: a build on
+  # your own computer uses the numbers in the repository.
+  command = "npm run numbers && npm run build"
   publish = "out"
 
 [build.environment]
@@ -130,7 +132,7 @@
 # Force redirect from netlify subdomain to custom domain
 [[redirects]]
   from = "https://fabstats.netlify.app/*"
-  to = "https://fabstats.net/:splat"
+  to = "https://www.fabstats.net/:splat"
   status = 301
   force = true
 
@@ -229,11 +231,19 @@
   to = "/inbox/_.html"
   status = 200
 
-# SPA fallback for all other routes
+# Old and guessed addresses
 [[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+  from = "/feedback"
+  to = "/support"
+  status = 301
+
+[[redirects]]
+  from = "/tier-list"
+  to = "/tierlist"
+  status = 301
+
+# No rule for the rest: Netlify answers with 404.html and the status 404. A rule that
+# shows the home page instead makes search engines take every wrong address for a page.
 
 # ── Cache headers for performance at scale ──
 

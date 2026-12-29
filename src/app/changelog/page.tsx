@@ -36,6 +36,7 @@ const changelog: Entry[] = [
     date: "Late December 2026",
     id: "late-december-2026",
     changes: [
+      { type: "new", text: "Every hero has a page with its win rate, formats, last 90 days, and matchups. You find them under Meta, Heroes. Classic Constructed and Silver Age have their own meta page as well." },
       { type: "new", text: "The Matches page can filter by opponent, event, and dates, next to hero, format, event type, and venue. The page address remembers your choice, so the Back button, a reload, or a bookmark brings the same list back." },
       { type: "improved", text: "Searching your matches finds words in any order, across players, GEM IDs, heroes, events, and venues." },
       { type: "fixed", text: "You can type a date in the Matchup Matrix filters. The field used to empty itself after the first digit of the year." },

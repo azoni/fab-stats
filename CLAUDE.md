@@ -8,6 +8,7 @@ Flesh and Blood TCG stats tracker with daily minigames. Built for fabstats.net.
 npx tsc --noEmit          # Type check — run after every change
 npm test                  # Unit tests (scripts/*.test.ts) — CI runs these and the type check
 npm run build             # Full build (extension zip + Next.js static export)
+npm run numbers           # Counts the community's numbers for the hero and format pages anew (Netlify does it before each build)
 npm run dev               # Dev server (without the Netlify functions: other players' matches stay empty)
 npm run lint              # ESLint
 npm run format            # Prettier — format all src files
@@ -43,7 +44,8 @@ npm run format:check      # Check formatting without writing
 - **Filters in the page address:** read them with `useAddress()` and change them with `changeAddress()` (`src/hooks/useAddress.ts`). `useSearchParams()` follows one render late, so a field bound to it loses what is being typed. Text and date fields keep the typed text themselves and hand it on, as in `MatchFilters.tsx` and `DateFilter.tsx`.
 - **Community matchups:** the `heroMatchups` counters only add up. Every import, edit and deletion goes through `tallyMatchups()` in `src/lib/hero-matchup-data.ts`, so what was counted once can be taken out again.
 - **Shared counters move together with what they count, in one batch:** `memberCount` with the member entry, `kudosCounts` with the kudos that its field `last` names. `firestore.rules` refuses anything else.
-- **Check Netlify redirect rules** when adding new dynamic routes. Static export needs explicit `[[redirects]]` in `netlify.toml` for any `/route/*` pattern (see `/team/*`, `/group/*`, `/player/*` as examples).
+- **Check Netlify redirect rules** when adding new dynamic routes. Static export needs explicit `[[redirects]]` in `netlify.toml` for any `/route/*` pattern (see `/team/*`, `/group/*`, `/player/*` as examples). Without one the address answers 404.
+- **What search engines and AI assistants should know has to be in the HTML.** Most of them don't run JavaScript. Community numbers for server components come from `src/lib/community-numbers.ts`; hand a client component the few it needs as props, or the whole file lands in the browser. A new public page belongs in `src/app/sitemap.ts`, and one that waits for the sign-in check gets a text with `PageWithText`. Hero pages: `heroHref()`.
 
 ## Rules — Don't Do This
 
@@ -126,6 +128,7 @@ Each game has isolated: Firestore collections, localStorage prefixes, feed event
 | Teams CRUD | `src/lib/teams.ts` |
 | Groups CRUD | `src/lib/groups.ts` |
 | Achievements | `src/lib/achievements.ts` |
+| Hero and format pages | `src/lib/community-numbers.ts`, `scripts/gen-community-numbers.ts` |
 | Profile badges | `src/lib/profile-badges.ts` |
 | Feed events | `src/lib/feed.ts` |
 | Activity logging | `src/lib/activity-log.ts` |

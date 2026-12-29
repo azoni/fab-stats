@@ -1348,6 +1348,13 @@ export default function DocsPage() {
             </p>
             <div className="space-y-2 text-sm text-fab-muted">
               <p>
+                <Link href="/heroes" className="font-medium text-fab-gold hover:underline">Heroes</Link> — A page for every
+                hero: win rate by format, the last 90 days, and matchups. Counted once a week. The meta of{" "}
+                <Link href="/meta/classic-constructed" className="font-medium text-fab-gold hover:underline">Classic Constructed</Link> and{" "}
+                <Link href="/meta/silver-age" className="font-medium text-fab-gold hover:underline">Silver Age</Link> is on
+                a page of its own as well.
+              </p>
+              <p>
                 <Link href="/matchups" className="font-medium text-fab-gold hover:underline">Matchup Matrix</Link> — Hero
                 against hero win rates, by format, event type, and period.
               </p>
