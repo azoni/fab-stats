@@ -14,6 +14,13 @@ const DONE: Record<ShareResult, string> = {
   failed: "That didn't work. Save the picture instead.",
 };
 
+/** Waits for an image. If it fails, its onError puts another one there, which counts as well. */
+const ready = (img: HTMLImageElement) =>
+  img.decode().catch(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await img.decode().catch(() => {});
+  });
+
 export function WrappedShareModal({ year, playerName, stats, onClose }: {
   year: string;
   playerName?: string;
@@ -45,7 +52,7 @@ export function WrappedShareModal({ year, playerName, stats, onClose }: {
     picture.current = (async () => {
       const card = cardRef.current;
       if (!card) return null;
-      await Promise.all(Array.from(card.querySelectorAll("img"), (img) => img.decode().catch(() => {})));
+      await Promise.all(Array.from(card.querySelectorAll("img"), ready));
       return current ? captureCardBlob(card, { backgroundColor: "#12100a", pixelRatio: 3, waitForImages: true }) : null;
     })();
     picture.current.catch(() => {}).then(() => { if (current) setDrawn(showWinRate); });
