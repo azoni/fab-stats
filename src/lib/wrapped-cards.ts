@@ -129,7 +129,7 @@ export function getPlayerType(stats: WrappedStats, firstYear = false): { name: s
     return { name: "Grinder", because: `You played ${count(totalMatches, "match", "matches")}.` };
   if (stats.heroesPlayed >= 8)
     return { name: "Brewer", because: `You played ${count(stats.heroesPlayed, "hero", "heroes")}.` };
-  if (stats.venues >= 6) return { name: "Wanderer", because: `You played at ${count(stats.venues, "store")}.` };
+  if (stats.stores >= 6) return { name: "Wanderer", because: `You played at ${count(stats.stores, "store")}.` };
   if (totalMatches >= 15 && share(homeVenue?.matches) >= 0.7)
     return {
       name: "Regular",
@@ -157,7 +157,7 @@ function bestRank(stats: WrappedStats, ranks: WrappedRanks, showWinRate: boolean
     ["events", stats.totalEvents, "More events", 0],
     ["opponents", stats.opponents, "More opponents", 0],
     ["heroes", stats.heroesPlayed, "More heroes", 0],
-    ["stores", stats.venues, "More stores", 0],
+    ["stores", stats.stores, "More stores", 0],
   ];
   const ranked = all.map(([stat, value, line, proud]) => ({ percent: aheadOf(ranks.stats[stat], value), line, proud }));
   const rarest = Math.max(...ranked.map((r) => r.percent));
@@ -310,12 +310,12 @@ export function buildWrappedCards(
       type: "Landmark",
       number: home.matches.toLocaleString("en-US"),
       unit: "Matches",
-      text: [stats.venues > 1 ? `at **${home.name}**, more than anywhere else.` : `at **${home.name}**. Your place.`],
+      text: [stats.stores > 1 ? `at **${home.name}**, more than anywhere else.` : `at **${home.name}**. Your place.`],
       ...rank(
         ranks?.stats.stores,
-        stats.venues,
-        (percent) => `${stats.venues} stores in one year: more than ${percent}% of players on FaB Stats.`,
-        stats.venues > 1 ? `You played at ${stats.venues} different stores.` : "They know your name there.",
+        stats.stores,
+        (percent) => `${stats.stores} stores in one year: more than ${percent}% of players on FaB Stats.`,
+        stats.stores > 1 ? `You played at ${stats.stores} different stores.` : "They know your name there.",
       ),
     });
   }
@@ -349,7 +349,7 @@ export function buildWrappedCards(
     streak >= 3 && `${streak} wins in a row`,
     showWinRate && stats.opponents > 0 && count(stats.opponents, "opponent"),
     stats.heroesPlayed > 1 && count(stats.heroesPlayed, "hero", "heroes"),
-    stats.venues > 1 && count(stats.venues, "store"),
+    stats.stores > 1 && count(stats.stores, "store"),
   ].filter((line) => typeof line === "string");
   cards.push({
     id: "year",
@@ -383,8 +383,11 @@ export function describeCard(card: WrappedCard): string {
     card.rarity && `Rarity: ${card.rarity}`,
     card.id === "year" && card.type,
   ];
-  return parts
-    .filter((p): p is string => !!p)
-    .map((p) => (/[.!?]$/.test(p) ? p : `${p}.`))
-    .join(" ");
+  return (
+    parts
+      .filter((p): p is string => !!p)
+      // "58 Matches at Your Store."
+      .map((p, i, all) => (/[.!?]$/.test(p) || /^[a-z]/.test(all[i + 1] ?? "") ? p : `${p}.`))
+      .join(" ")
+  );
 }

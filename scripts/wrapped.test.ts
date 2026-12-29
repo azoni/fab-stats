@@ -118,3 +118,29 @@ test("nobody is a nemesis to a player who beats everyone", () => {
   assert.equal(stats.nemesis, null);
   assert.equal(stats.rival?.name, "Robin Example");
 });
+
+test("a store is one store however it is spelled, and an event title is none", () => {
+  const at = (venue: string, count: number) =>
+    wins("2026-05-01", count).map((m, i) => ({ ...m, id: `${venue}-${i}`, venue }));
+  const stats = computeWrappedStats([
+    ...at("Example Games", 2),
+    ...at("EXAMPLE  GAMES (1234567)", 3),
+    ...at("Riverside Hobbies", 4),
+    ...at("Road to Nationals Example Town", 6),
+    match("2026-05-02", "Round 1", Bye, { venue: "Bye Town Games" }),
+  ]);
+  assert.equal(stats.stores, 2);
+  assert.deepEqual(stats.homeVenue, { name: "Example Games", matches: 5, winRate: 100 });
+});
+
+test("a hero who only had a bye wasn't played", () => {
+  const stats = computeWrappedStats([
+    ...wins("2026-05-01", 5),
+    match("2026-05-02", "Round 1", Bye, { heroPlayed: "Dash I/O" }),
+  ]);
+  assert.equal(stats.heroesPlayed, 1);
+  assert.deepEqual(
+    stats.heroes.map((h) => h.name),
+    ["Fang"],
+  );
+});

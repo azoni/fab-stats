@@ -138,7 +138,7 @@ test("everybody is somebody, and the reason fits", () => {
   const plain = {
     mostPlayedHero: { name: "Fang", matches: 5, winRate: 50 },
     homeVenue: null,
-    venues: 1,
+    stores: 1,
     bigEventShare: 0,
     playoffAppearances: finishes(0),
     heroesPlayed: 3,
@@ -151,7 +151,7 @@ test("everybody is somebody, and the reason fits", () => {
   assert.equal(type({ ...plain, mostPlayedHero: { name: "Fang", matches: 16, winRate: 50 } }), "Loyalist");
   assert.equal(type({ ...plain, totalMatches: 200 }), "Grinder");
   assert.equal(type({ ...plain, heroesPlayed: 8 }), "Brewer");
-  assert.equal(type({ ...plain, venues: 6 }), "Wanderer");
+  assert.equal(type({ ...plain, stores: 6 }), "Wanderer");
   assert.equal(type({ ...plain, homeVenue: { name: "Example Games", matches: 14, winRate: 50 } }), "Regular");
   assert.equal(type({ ...plain, bigEventShare: 0.6 }), "Competitor");
   assert.match(
@@ -296,4 +296,8 @@ test("a card reads well aloud", () => {
     describeCard(grind),
     "The Grind: 80 Matches. 2 events. More matches than 79% of players on FaB Stats. Rarity: Majestic.",
   );
+  const home = cardsOf(stats({ homeVenue: { name: "Example Games", matches: 14, winRate: 50 }, stores: 1 })).find(
+    (c) => c.id === "home",
+  );
+  assert.equal(describeCard(home!), "Home Ground: 14 Matches at Example Games. Your place. They know your name there.");
 });

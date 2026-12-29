@@ -54,10 +54,8 @@ export function noPack(year = getWrappedSeason()) {
 /** A pack may open by itself on this page. It goes before the news. */
 export function mayPackOpen(): boolean {
   const year = getWrappedSeason();
-  return (
-    !!year &&
-    window.location.pathname === "/" &&
-    document.documentElement.hasAttribute("data-known") &&
-    packState(year) === null
-  );
+  if (!year || !document.documentElement.hasAttribute("data-known")) return false;
+  const { pathname } = window.location;
+  // Once on the home page, on its own page until it's open
+  return pathname === "/" ? packState(year) === null : pathname.startsWith("/wrapped") && packState(year) !== "opened";
 }

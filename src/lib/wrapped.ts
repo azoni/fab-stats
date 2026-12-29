@@ -11,6 +11,7 @@ import {
   computeVenueStats,
 } from "./stats";
 import { countOpponents } from "./opponent-groups";
+import { slugifyStoreName, storeName } from "./venue-normalize";
 
 export interface WrappedStats {
   totalMatches: number;
@@ -47,8 +48,8 @@ export interface WrappedStats {
   formatBreakdown: { name: string; count: number }[];
   favoriteFormat: { name: string; count: number; winRate: number } | null;
   homeVenue: { name: string; matches: number; winRate: number } | null;
-  /** Different places to play */
-  venues: number;
+  /** Different stores and other places to play */
+  stores: number;
   eventTypeBreakdown: { type: string; count: number; winRate: number }[];
   monthlyData: {
     month: string;
@@ -145,15 +146,26 @@ function longestWinStreakDates(matches: MatchRecord[]): WrappedStats["winStreakD
   return best.length > 0 ? { from: best.from, to: best.to } : null;
 }
 
+/** The matches with one spelling for every store. Some venues only repeat the title of the
+ *  event: those are no store. */
+function atStores(matches: MatchRecord[]): MatchRecord[] {
+  const spelled = new Map<string, string>();
+  return matches.flatMap((m) => {
+    const name = storeName(m.venue);
+    const store = slugifyStoreName(name);
+    if (store.length < 2) return [];
+    if (!spelled.has(store)) spelled.set(store, name);
+    return [{ ...m, venue: spelled.get(store) }];
+  });
+}
+
 export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
   const overall = computeOverallStats(matches);
   const heroStats = computeHeroStats(matches);
   const opponentStats = computeOpponentStats(matches);
   const eventStats = computeEventStats(matches);
   const eventTypeStats = computeEventTypeStats(matches);
-  const venueStats = computeVenueStats(matches).filter(
-    (v) => v.venue !== "Unknown"
-  );
+  const stores = computeVenueStats(atStores(matches)).filter((v) => v.totalMatches > 0);
 
   // Date range
   const sorted = [...matches].sort(
@@ -164,8 +176,8 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
     last: sorted[sorted.length - 1]?.date || "",
   };
 
-  // Hero stats — filter out "Unknown"
-  const realHeroes = heroStats.filter((h) => h.heroName !== "Unknown");
+  // Hero stats — without "Unknown", and without heroes who only had a bye
+  const realHeroes = heroStats.filter((h) => h.heroName !== "Unknown" && h.totalMatches > 0);
   const mostPlayedHero =
     realHeroes.length > 0
       ? {
@@ -255,11 +267,11 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
 
   // Home venue
   const homeVenue =
-    venueStats.length > 0
+    stores.length > 0
       ? {
-          name: venueStats[0].venue,
-          matches: venueStats[0].totalMatches,
-          winRate: venueStats[0].winRate,
+          name: stores[0].venue,
+          matches: stores[0].totalMatches,
+          winRate: stores[0].winRate,
         }
       : null;
 
@@ -340,7 +352,7 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
     formatBreakdown,
     favoriteFormat,
     homeVenue,
-    venues: venueStats.length,
+    stores: stores.length,
     eventTypeBreakdown,
     monthlyData,
     bestMonth,

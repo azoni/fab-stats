@@ -23,7 +23,7 @@ const VALUES: Record<RankedStat, (s: WrappedStats) => number | null> = {
   events: (s) => s.totalEvents,
   opponents: (s) => s.opponents,
   heroes: (s) => s.heroesPlayed,
-  stores: (s) => s.venues,
+  stores: (s) => s.stores,
   streak: (s) => s.longestWinStreak,
   winRate: (s) => (s.totalMatches >= MIN_RANKED_WIN_RATE_MATCHES ? s.record.winRate : null),
   top8s: (s) => s.playoffAppearances.top8,

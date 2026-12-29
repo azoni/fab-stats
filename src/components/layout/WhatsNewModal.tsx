@@ -61,7 +61,7 @@ export function WhatsNewModal() {
     } catch {
       return; // storage unavailable — would re-show every visit, so skip
     }
-    const t = setTimeout(() => setOpen(true), 600);
+    const t = setTimeout(() => setOpen(!document.querySelector('[role="dialog"]')), 600);
     return () => clearTimeout(t);
   }, []);
 

@@ -70,7 +70,7 @@ export function PackTeaser({
     : opened
       ? [
           `Your ${year} pack`,
-          `${contents.stats.totalMatches.toLocaleString("en-US")} matches${hero ? `, most of them with ${hero}` : ""}.`,
+          `${contents.stats.totalMatches.toLocaleString("en-US")} matches${hero ? `, most often with ${hero}` : ""}.`,
         ]
       : [
           afterImport ? `Your ${year} pack is ready` : `Your ${year} pack is still sealed`,

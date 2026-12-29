@@ -65,8 +65,8 @@ export interface PackView {
   stripAt?(x: number, y: number): number | null;
   /** The strip follows the finger. It only ever opens further. */
   pull?(to: number): void;
-  /** Let go of the strip: it opens if that was far enough. */
-  letGo?(): void;
+  /** Let go of the strip. True: that was far enough to open the pack. Otherwise it goes back. */
+  letGo?(): boolean;
   /** Follows the finger, this many pixels: to the left the top card, to the right the one before it. */
   drag?(pixels: number): void;
   /** Let go of the card too early: it goes back. */
@@ -78,7 +78,7 @@ export interface PackView {
 export interface Film {
   duration: number;
   at(seconds: number): HTMLCanvasElement;
-  /** Back to the year card on the screen */
+  /** Back to the year card on the screen, unless the pack was sealed again or closed meanwhile */
   end(): void;
 }
 

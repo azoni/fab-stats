@@ -130,6 +130,10 @@ export class PackScene implements PackView {
   private sway = 1;
   /** The card before is being pulled back */
   private fetching = false;
+  /** What the screen needs. While a film is made, the canvas has the size of the film. */
+  private readonly screen = { w: 1, h: 1, ratio: 1, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
+  private filming = false;
+  private gone = false;
 
   /** Fails without a graphics card that can do this. */
   constructor(
@@ -377,6 +381,12 @@ export class PackScene implements PackView {
   // ── Camera and movement ──
 
   resize(w: number, h: number, ratio: number, insets?: Partial<Insets>) {
+    Object.assign(this.screen, { w, h, ratio });
+    Object.assign(this.screen.insets, insets);
+    if (!this.filming) this.fill(w, h, ratio, insets);
+  }
+
+  private fill(w: number, h: number, ratio: number, insets?: Partial<Insets>) {
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.lookAt(w, h, insets);
@@ -392,7 +402,8 @@ export class PackScene implements PackView {
   }
 
   setInsets(insets: Partial<Insets>) {
-    gsap.to(this.insets, { ...insets, duration: 0.8, ease: "power3.inOut", overwrite: true });
+    Object.assign(this.screen.insets, insets);
+    if (!this.filming) gsap.to(this.insets, { ...insets, duration: 0.8, ease: "power3.inOut", overwrite: true });
   }
 
   private place() {
@@ -478,6 +489,7 @@ export class PackScene implements PackView {
   }
 
   start(onFrame?: (ms: number) => void) {
+    if (this.gone) return;
     this.stop();
     this.onFrame = onFrame;
     const loop = (now: number) => {
@@ -538,13 +550,16 @@ export class PackScene implements PackView {
   }
 
   pull(to: number) {
+    if (this.stage !== "sealed") return;
     const tear = Math.min(Math.max((to + 0.06) / 1.12, this.tear), 0.97);
     gsap.to(this, { tear, duration: 0.12, overwrite: true });
   }
 
-  letGo() {
-    if (this.tear > 0.45) this.open();
-    else gsap.to(this, { tear: 0, duration: 0.5, ease: "back.out(1.4)", overwrite: true });
+  letGo(): boolean {
+    if (this.stage !== "sealed") return false;
+    if (this.tear > 0.45) return true;
+    gsap.to(this, { tear: 0, duration: 0.5, ease: "back.out(1.4)", overwrite: true });
+    return false;
   }
 
   private opening(): gsap.core.Timeline {
@@ -656,6 +671,7 @@ export class PackScene implements PackView {
   }
 
   seal() {
+    this.leaveFilm();
     this.putBack(0);
     this.go("sealed");
   }
@@ -881,12 +897,24 @@ export class PackScene implements PackView {
     this.go(last ? "done" : "cards");
   }
 
+  /** The canvas belongs to the screen again. False if it already did. */
+  private leaveFilm(): boolean {
+    if (!this.filming || this.gone) return false;
+    this.filming = false;
+    const { w, h, ratio, insets } = this.screen;
+    this.fill(w, h, ratio, insets);
+    this.point(0, 0);
+    this.start(this.onFrame);
+    return true;
+  }
+
   film(w: number, h: number, insets: Insets): Film {
     const last = this.cards.length - 1;
-    const before = { w: this.size.x, h: this.size.y, ratio: this.renderer.getPixelRatio(), insets: { ...this.insets } };
     this.stop();
+    this.filming = true;
+    gsap.killTweensOf(this.insets);
     this.putBack(last);
-    this.resize(w, h, 1, insets);
+    this.fill(w, h, 1, insets);
     this.point(0, 0);
     this.tilt.set(0, 0);
     this.clock = 0;
@@ -906,6 +934,7 @@ export class PackScene implements PackView {
     return {
       duration: end + FILM_END,
       at: (seconds) => {
+        if (!this.filming) return this.renderer.domElement;
         tl.time(Math.min(seconds, tl.duration()));
         // At the end, the card turns in the light
         const t = Math.max(seconds - end, 0);
@@ -916,15 +945,13 @@ export class PackScene implements PackView {
         return this.renderer.domElement;
       },
       end: () => {
-        this.point(0, 0);
-        this.resize(before.w, before.h, before.ratio, before.insets);
-        this.skipTo(last);
-        this.start(this.onFrame);
+        if (this.leaveFilm()) this.skipTo(last);
       },
     };
   }
 
   dispose() {
+    this.gone = true;
     this.stop();
     this.still();
     gsap.killTweensOf(this.insets);

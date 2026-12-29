@@ -33,7 +33,7 @@ export const EXAMPLE_YEAR: WrappedStats = {
   ],
   favoriteFormat: { name: "Classic Constructed", count: 74, winRate: 60.8 },
   homeVenue: { name: "Your Store", matches: 58, winRate: 62.1 },
-  venues: 6,
+  stores: 6,
   eventTypeBreakdown: [],
   monthlyData: [9, 8, 14, 10, 12, 21, 6, 9, 13, 11, 8, 7].map((matches, i) => ({
     month: "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[i],

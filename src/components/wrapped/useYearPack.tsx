@@ -27,13 +27,19 @@ export function useYearPack(matches: MatchRecord[], year: string | null, opensIt
     };
   }, [year, played, yearMatches, matches, profile?.displayName]);
 
+  /** The year whose pack was already in the window: it doesn't open by itself any more. */
+  const done = useRef<string | null>(null);
+
   const show = useCallback(
-    (at?: WrappedCard["id"]) => year && setShown({ year, at, wasOpened: packState(year) === "opened" }),
+    (at?: WrappedCard["id"]) => {
+      if (!year) return;
+      done.current = year;
+      setShown({ year, at, wasOpened: packState(year) === "opened" });
+    },
     [year],
   );
 
   // Everything is loaded first, so nobody looks at an empty window
-  const done = useRef<string | null>(null);
   useEffect(() => {
     if (!opensItself || !year || done.current === year) return;
     if (!contents) return noPack(year);

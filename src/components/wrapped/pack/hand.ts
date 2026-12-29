@@ -51,7 +51,10 @@ export function followHand(element: HTMLElement, view: PackView, onForward: () =
     const { strip, moved, at, x } = from;
     from = null;
     if (e.pointerType !== "mouse") view.point?.(0, 0);
-    if (strip !== null && moved) return view.letGo?.();
+    if (strip !== null && moved) {
+      if (view.letGo?.()) onForward();
+      return;
+    }
     if (e.type === "pointercancel") return view.release?.();
     const dx = place(e).x - x;
     const far = Math.abs(dx) > FAR || (Math.abs(dx) > QUICK_PX && e.timeStamp - at < QUICK_MS);
