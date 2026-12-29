@@ -13,6 +13,8 @@ import { AchievementIcon } from "@/components/gamification/AchievementIcons";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { BADGE_ICON_MAP } from "@/components/profile/BadgeIcons";
 import { BadgeTierWrapper } from "@/components/profile/BadgeTierWrapper";
+import { WrappedCard } from "@/components/wrapped/WrappedCard";
+import { useMatches } from "@/hooks/useMatches";
 import { PlacementShareModal } from "./PlacementShareCard";
 
 const placementConfig: Record<PlayoffFinish["type"], { label: string; icon: string; color: string; bg: string; border: string }> = {
@@ -47,6 +49,7 @@ interface Props {
 export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMore, importedCount, skippedCount, completedCount, newAchievements, newPlacements, playerName, matchBadgeTierUp, quickMode, children }: Props) {
   const { wins, losses, draws, winRate, bestStreak, heroInsights, newOpponents, sessionMatchups, missingOpponentHeroCount, eventCount, day2EventCount, day2EventNames, newOverallWinRate, newTotalMatches, currentStreak } = recap;
   const total = wins + losses + draws;
+  const { matches } = useMatches();
 
   // Big imports (a new user dumping years of history) get a compact recap so
   // the celebration isn't a mile long. ≤10 events → full recap.
@@ -394,6 +397,8 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
           </p>
         </Link>
       )}
+
+      <WrappedCard matches={matches} afterImport />
 
       {/* Badge Tier Up */}
       {matchBadgeTierUp && (() => {

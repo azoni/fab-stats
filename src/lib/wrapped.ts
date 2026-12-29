@@ -9,12 +9,15 @@ import {
   computePlayoffFinishes,
   computeVenueStats,
 } from "./stats";
+import { countOpponents } from "./opponent-groups";
 
 export interface WrappedStats {
   totalMatches: number;
   totalEvents: number;
   dateRange: { first: string; last: string };
   record: { wins: number; losses: number; draws: number; winRate: number };
+  heroesPlayed: number;
+  opponents: number;
   mostPlayedHero: { name: string; matches: number; winRate: number } | null;
   bestHero: { name: string; matches: number; winRate: number } | null;
   /** The opponent faced most often */
@@ -45,7 +48,8 @@ export interface WrappedStats {
     winRate: number;
   }[];
   bestMonth: { month: string; matches: number; winRate: number } | null;
-  playoffAppearances: { top8: number; top4: number; finals: number };
+  busiestMonth: { month: string; matches: number } | null;
+  playoffAppearances: { top8: number; top4: number; finals: number; titles: number };
 }
 
 const MONTH_NAMES = [
@@ -67,6 +71,19 @@ const MONTH_NAMES = [
 export const MIN_WRAPPED_MATCHES = 5;
 
 const isPlayed = (m: MatchRecord) => m.result !== MatchResult.Bye;
+
+export const countPlayed = (matches: MatchRecord[]) => matches.filter(isPlayed).length;
+
+export const matchesOfYear = (matches: MatchRecord[], year: string) =>
+  matches.filter((m) => (m.date || "").startsWith(year));
+
+/** December and January are for looking back. The year the home page then offers,
+ *  or null in the rest of the year. */
+export function getWrappedSeason(today = new Date()): string | null {
+  const month = today.getUTCMonth();
+  if (month === 11) return String(today.getUTCFullYear());
+  return month === 0 ? String(today.getUTCFullYear() - 1) : null;
+}
 
 /** The years with enough matches, newest first. A mistyped date in the future
  *  must not make 2065 the year in review. */
@@ -253,12 +270,16 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
       ? [...activeMonths].sort((a, b) => b.winRate - a.winRate)[0]
       : null;
 
+  const busiest = [...monthlyData].sort((a, b) => b.matches - a.matches)[0];
+  const busiestMonth = busiest.matches > 0 ? { month: busiest.month, matches: busiest.matches } : null;
+
   // Events that ended in the top cut, each counted for every stage it reached:
   // whoever played a final also made that top 8.
   const finishes = computePlayoffFinishes(eventStats);
   const top8 = finishes.length;
   const top4 = finishes.filter((f) => f.type !== "top8").length;
   const finals = finishes.filter((f) => f.type === "finalist" || f.type === "champion").length;
+  const titles = finishes.filter((f) => f.type === "champion").length;
 
   return {
     totalMatches: overall.totalMatches,
@@ -270,6 +291,8 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
       draws: overall.totalDraws,
       winRate: overall.overallWinRate,
     },
+    heroesPlayed: realHeroes.length,
+    opponents: countOpponents(matches),
     mostPlayedHero,
     bestHero,
     nemesis,
@@ -282,6 +305,27 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
     eventTypeBreakdown,
     monthlyData,
     bestMonth,
-    playoffAppearances: { top8, top4, finals },
+    busiestMonth,
+    playoffAppearances: { top8, top4, finals, titles },
   };
+}
+
+/** What players call the formats whose names are too long for the picture. */
+const FORMAT_SHORT: Record<string, string> = { "Classic Constructed": "CC", "Ultimate Pit Fight": "UPF" };
+
+/** The four things the picture tells beside the record, the proudest first. The
+ *  picture is for everybody to see, so it names neither opponents nor stores. */
+export function getWrappedHighlights(stats: WrappedStats): { label: string; value: string }[] {
+  const { top8, titles } = stats.playoffAppearances;
+  const highlights: { label: string; value: string | number | false | undefined }[] = [
+    { label: titles === 1 ? "Event win" : "Event wins", value: titles > 0 && titles },
+    { label: top8 === 1 ? "Top 8" : "Top 8s", value: top8 > 0 && top8 },
+    { label: "Best streak", value: stats.longestWinStreak >= 2 && `${stats.longestWinStreak} wins` },
+    { label: "Opponents", value: stats.opponents > 0 && stats.opponents },
+    { label: "Busiest month", value: stats.busiestMonth?.month },
+    { label: "Heroes played", value: stats.heroesPlayed > 1 && stats.heroesPlayed },
+    { label: "Main format", value: FORMAT_SHORT[stats.favoriteFormat?.name ?? ""] ?? stats.favoriteFormat?.name },
+    { label: "Formats", value: stats.formatBreakdown.length },
+  ];
+  return highlights.flatMap(({ label, value }) => (value ? [{ label, value: String(value) }] : [])).slice(0, 4);
 }

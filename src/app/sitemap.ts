@@ -20,6 +20,7 @@ const PAGES = [
   "/tierlist",
   "/games",
   "/achievements",
+  "/wrapped",
   "/archive",
   "/search",
   "/import",

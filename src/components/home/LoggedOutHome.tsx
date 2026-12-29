@@ -9,6 +9,7 @@ import { VISIBLE_GAMES as GAMES } from "@/lib/games";
 import { heroHref, isLivingLegendHero } from "@/lib/heroes";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { ShieldIcon } from "@/components/icons/NavIcons";
+import { WrappedInvite } from "@/components/wrapped/WrappedInvite";
 
 /** The parts of the community's numbers that this page shows. */
 export interface HomeNumbers {
@@ -23,6 +24,8 @@ interface LoggedOutHomeProps extends HomeNumbers {
   user: User | null;
   lbEntries: LeaderboardEntry[];
   lbLoading: boolean;
+  /** The year to look back on, in December and January */
+  wrappedYear: string | null;
 }
 
 const PRODUCT_PATHS = [
@@ -61,7 +64,7 @@ function displayPlayerName(player: LeaderboardEntry): string {
   return player.displayName || player.username || "Player";
 }
 
-export function LoggedOutHome({ user, communityMeta, lbEntries, lbLoading, communityCounts }: LoggedOutHomeProps) {
+export function LoggedOutHome({ user, communityMeta, lbEntries, lbLoading, communityCounts, wrappedYear }: LoggedOutHomeProps) {
   const { overview, heroStats } = communityMeta;
   const totalPlayers = Math.max(overview.totalPlayers, communityCounts.userCount);
   const totalMatches = Math.max(overview.totalMatches, communityCounts.matchCount);
@@ -156,6 +159,8 @@ export function LoggedOutHome({ user, communityMeta, lbEntries, lbLoading, commu
           )}
         </div>
       </section>
+
+      {wrappedYear && <WrappedInvite year={wrappedYear} signedIn={!!user} />}
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="fab-card rounded-xl border border-fab-border bg-fab-surface/95 p-4 sm:p-5">

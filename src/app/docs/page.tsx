@@ -1459,7 +1459,7 @@ export default function DocsPage() {
               </p>
               <p>
                 <Link href="/wrapped" className="font-medium text-fab-gold hover:underline">Season Wrapped</Link> — Your year
-                in review: record, main hero, rival, streaks, and month-by-month form.
+                in review: record, main hero, rival, streaks, and month-by-month form, with a picture to share.
               </p>
               <p>
                 <Link href="/share-stats" className="font-medium text-fab-gold hover:underline">Share My Stats</Link> — A

@@ -34,6 +34,8 @@ import { GettingStartedCard } from "@/components/home/GettingStartedCard";
 import { DailyGamesStrip } from "@/components/home/DailyGamesStrip";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { HomeTabs } from "@/components/home/HomeTabs";
+import { WrappedCard } from "@/components/wrapped/WrappedCard";
+import { getWrappedSeason } from "@/lib/wrapped";
 
 // Modals — lazy-loaded (only rendered when opened)
 const ProfileShareModal = dynamic(() => import("@/components/profile/ProfileCard").then(m => ({ default: m.ProfileShareModal })), { ssr: false });
@@ -266,10 +268,13 @@ export function Dashboard() {
           lbEntries={lbEntries}
           lbLoading={lbLoading}
           communityCounts={communityCounts}
+          wrappedYear={getWrappedSeason()}
         />
       )}
 
       {hasMatches && <HomeTabs />}
+
+      {hasMatches && <WrappedCard matches={matches} />}
 
       {/* Daily games — the logged-in home never linked them before */}
       {hasMatches && <DailyGamesStrip />}

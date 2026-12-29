@@ -15,6 +15,38 @@ interface CaptureOptions {
   pixelRatio?: number;
   /** Retry without <img> elements on CORS failure. Defaults to true. */
   retryWithoutImages?: boolean;
+  /** Safari draws a card before the images on it are ready, and the picture comes out without
+   *  them. This draws until they are in. It takes about a second longer, so it's for pictures
+   *  that are made ahead of the tap. */
+  waitForImages?: boolean;
+}
+
+/** Safari, and every browser on an iPhone. */
+const isWebKit = () => /AppleWebKit\//.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent);
+
+/** The images show up from the second or third try on. While one is missing the file is
+ *  smaller, so the biggest file is the complete picture. */
+async function drawUntilComplete(svg: string, el: HTMLElement, ratio: number, backgroundColor: string): Promise<Blob | null> {
+  const canvas = document.createElement("canvas");
+  canvas.width = el.offsetWidth * ratio;
+  canvas.height = el.offsetHeight * ratio;
+  const context = canvas.getContext("2d")!;
+  let best: Blob | null = null;
+  for (let tries = 1; tries <= 8; tries++) {
+    const card = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => setTimeout(resolve, 100, img);
+      img.onerror = reject;
+      img.src = svg;
+    });
+    context.fillStyle = backgroundColor;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(card, 0, 0, canvas.width, canvas.height);
+    const next = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
+    if (next && next.size > (best?.size ?? 0)) best = next;
+    else if (tries > 3) break;
+  }
+  return best;
 }
 
 /**
@@ -44,7 +76,7 @@ export async function captureCardBlob(
   el: HTMLElement,
   opts: CaptureOptions,
 ): Promise<Blob | null> {
-  const { toBlob } = await import("html-to-image");
+  const { toBlob, toSvg } = await import("html-to-image");
   // Use lower pixel ratio on mobile to keep image size manageable for share sheets
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const defaultRatio = isMobile ? 1.5 : 2;
@@ -68,6 +100,9 @@ export async function captureCardBlob(
         img.src = dataUrl || TRANSPARENT_PX;
       }),
     );
+    if (opts.waitForImages && isWebKit()) {
+      return await drawUntilComplete(await toSvg(el, base), el, base.pixelRatio, base.backgroundColor);
+    }
     return await toBlob(el, base);
   } catch {
     if (opts.retryWithoutImages !== false) {
@@ -101,9 +136,32 @@ export async function copyCardImage(
   opts: CopyOptions,
 ): Promise<ShareResult> {
   if (!el) return "failed";
+  return handOverImage(await captureCardBlob(el, opts), opts);
+}
 
-  const blob = await captureCardBlob(el, opts);
+type HandOverOptions = Pick<CopyOptions, "fileName" | "shareTitle" | "shareText" | "fallbackText">;
 
+/** Phones and tablets have a share sheet that takes a picture to a chat or a post. */
+export function canShareImages(): boolean {
+  if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return false;
+  return !!navigator.canShare?.({ files: [new File([""], "picture.png", { type: "image/png" })] });
+}
+
+/** Opens the share sheet with a finished picture. Browsers only allow that right after
+ *  a tap, so there is no time to draw the picture first. False: it didn't open. */
+export async function shareImage(blob: Blob, opts: HandOverOptions): Promise<boolean> {
+  try {
+    const file = new File([blob], opts.fileName, { type: "image/png" });
+    await navigator.share({ title: opts.shareTitle, text: opts.shareText, files: [file] });
+    return true;
+  } catch (err) {
+    // Closed by the player: that's an answer, too
+    return err instanceof DOMException && err.name === "AbortError";
+  }
+}
+
+/** Clipboard, then share sheet (mobile), then text. */
+export async function handOverImage(blob: Blob | null, opts: HandOverOptions): Promise<ShareResult> {
   // 1. Try copying image to clipboard (works on desktop and modern mobile browsers)
   if (blob && navigator.clipboard?.write) {
     try {
@@ -147,16 +205,20 @@ export async function downloadCardImage(
   opts: CaptureOptions & { fileName: string },
 ): Promise<boolean> {
   if (!el) return false;
-  const blob = await captureCardBlob(el, opts);
+  return saveImage(await captureCardBlob(el, opts), opts.fileName);
+}
+
+export function saveImage(blob: Blob | null, fileName: string): boolean {
   if (!blob) return false;
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = opts.fileName;
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  // An iPhone asks first and only then reads the file
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return true;
 }

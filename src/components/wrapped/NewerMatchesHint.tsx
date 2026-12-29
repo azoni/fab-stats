@@ -1,0 +1,26 @@
+import Link from "next/link";
+import { localDate } from "@/lib/constants";
+import { getWrappedSeason } from "@/lib/wrapped";
+import type { MatchRecord } from "@/types";
+
+const QUIET_DAYS = 21;
+
+/** For a review that may miss the last weeks: many players import once and come back months later. */
+export function NewerMatchesHint({ matches, className = "" }: { matches: MatchRecord[]; className?: string }) {
+  const newest = matches.reduce((latest, m) => (m.date > latest ? m.date : latest), "");
+  const season = getWrappedSeason();
+  if (!newest || !season || !newest.startsWith(season)) return null;
+
+  // Counted to the end of that year: a quiet January says nothing about it
+  const end = Math.min(Date.now(), Date.UTC(Number(season), 11, 31));
+  if ((end - Date.parse(`${newest.slice(0, 10)}T00:00:00Z`)) / 86_400_000 < QUIET_DAYS) return null;
+
+  return (
+    <p className={`text-xs text-fab-dim ${className}`}>
+      Your newest match here is from {localDate(newest).toLocaleDateString("en-US", { month: "long", day: "numeric" })}. Played since?{" "}
+      <Link href="/import" className="font-semibold text-fab-gold hover:underline">
+        Import the rest
+      </Link>
+    </p>
+  );
+}

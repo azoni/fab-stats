@@ -14,7 +14,7 @@ import { LoggedOutHome, type HomeNumbers } from "./LoggedOutHome";
  * were signed in on this device, the script in layout.tsx shows the loading view
  * instead (`data-known`, see globals.css).
  */
-export function Home({ numbers }: { numbers: HomeNumbers }) {
+export function Home({ numbers, wrappedYear }: { numbers: HomeNumbers; wrappedYear: string | null }) {
   const { user, isGuest, loading } = useAuth();
 
   if (user || isGuest)
@@ -27,7 +27,7 @@ export function Home({ numbers }: { numbers: HomeNumbers }) {
   return (
     <>
       <div className={loading ? "for-visitors" : undefined}>
-        <VisitorHome numbers={numbers} />
+        <VisitorHome numbers={numbers} wrappedYear={wrappedYear} />
       </div>
       {loading && (
         <div className="for-known">
@@ -39,7 +39,7 @@ export function Home({ numbers }: { numbers: HomeNumbers }) {
 }
 
 /** Starts with the numbers of the last build, then takes the current ones. */
-function VisitorHome({ numbers }: { numbers: HomeNumbers }) {
+function VisitorHome({ numbers, wrappedYear }: { numbers: HomeNumbers; wrappedYear: string | null }) {
   const { loading: authLoading } = useAuth();
   const meta = useCommunityMeta(!authLoading);
   const counts = useCommunityStats();
@@ -52,6 +52,7 @@ function VisitorHome({ numbers }: { numbers: HomeNumbers }) {
       communityCounts={counts.matchCount > 0 ? counts : numbers.communityCounts}
       lbEntries={entries}
       lbLoading={loading}
+      wrappedYear={wrappedYear}
     />
   );
 }
