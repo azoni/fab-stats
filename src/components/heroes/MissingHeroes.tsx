@@ -26,7 +26,9 @@ export function MissingHeroes({ events, onSet, hint }: {
   const formats = [...perFormat.keys()].sort((a, b) => perFormat.get(b)!.length - perFormat.get(a)!.length);
   const format = perFormat.has(chosenFormat) ? chosenFormat : formats[0];
   const shown = perFormat.get(format) ?? [];
-  const picked = shown.filter((event) => ticked.has(event.ids[0]));
+  // A single one needs no tick: after a weekly sync only the hero is left to choose.
+  const single = shown.length === 1;
+  const picked = single ? shown : shown.filter((event) => ticked.has(event.ids[0]));
 
   function tick(some: HerolessEvent[], on: boolean) {
     const next = new Set(ticked);
@@ -60,7 +62,9 @@ export function MissingHeroes({ events, onSet, hint }: {
       <div>
         <h2 className="text-base font-bold text-fab-text">Which hero did you play?</h2>
         <p className="mt-0.5 text-sm text-fab-muted">
-          {countEvents(events.length)} {events.length === 1 ? "doesn't" : "don't"} say. Pick a hero, tick the events where you played it, and set them all at once.
+          {events.length === 1
+            ? "One event doesn't say. Pick the hero you played there."
+            : `${events.length} events don't say. Pick a hero, tick the events where you played it, and set them all at once.`}
           {hint && ` ${hint}`}
         </p>
       </div>
@@ -86,7 +90,7 @@ export function MissingHeroes({ events, onSet, hint }: {
       <HeroSelect value={hero} onChange={setHero} label={formats.length > 1 ? `Your hero in ${format}` : "Your hero"} format={format} />
 
       <div className="overflow-hidden rounded-md border border-fab-border bg-fab-bg">
-        {shown.length > 1 && (
+        {!single && (
           <label className="flex cursor-pointer items-center gap-3 border-b border-fab-border px-3 py-2.5 text-sm font-semibold text-fab-text">
             <input
               type="checkbox"
@@ -102,7 +106,8 @@ export function MissingHeroes({ events, onSet, hint }: {
             <label key={event.ids[0]} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-fab-surface-hover">
               <input
                 type="checkbox"
-                checked={ticked.has(event.ids[0])}
+                checked={single || ticked.has(event.ids[0])}
+                disabled={single}
                 onChange={(e) => tick([event], e.target.checked)}
                 className="h-4 w-4 shrink-0 accent-fab-gold"
               />
@@ -126,7 +131,7 @@ export function MissingHeroes({ events, onSet, hint }: {
         disabled={saving || !hero || picked.length === 0}
         className="min-h-[44px] w-full rounded-md bg-fab-gold px-4 py-2.5 text-sm font-semibold text-fab-bg transition-colors hover:bg-fab-gold-light disabled:opacity-50"
       >
-        {saving ? "Saving..." : `Set ${hero || "hero"} for ${countEvents(picked.length)}`}
+        {saving ? "Saving..." : !hero ? "Pick a hero first" : picked.length === 0 ? "Tick the events you played it at" : `Set ${hero} for ${countEvents(picked.length)}`}
       </button>
       {note && <p role="status" className={`text-sm ${note.failed ? "text-fab-loss" : "text-fab-win"}`}>{note.text}</p>}
     </section>
