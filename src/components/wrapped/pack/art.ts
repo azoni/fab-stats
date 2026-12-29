@@ -6,7 +6,7 @@ import type { WrappedCard } from "@/lib/wrapped-cards";
 import { canvas, drawArt, type Art, type Fonts, type Image } from "./canvas";
 import { drawCard, type CardFace } from "./draw-card";
 import { drawBack, drawPack } from "./draw-pack";
-import type { CardAssets, WrapperAssets } from "./view";
+import type { CardAssets, Side, WrapperAssets } from "./view";
 
 export interface Pack {
   year: string;
@@ -60,8 +60,8 @@ const images = new Map<string, Promise<Image>>();
 
 /** Unpacked beside everything else. An <img> would be unpacked in the middle of a drawing, and
  *  the pack stands still that long. */
-async function loadBitmap(src: string): Promise<Image> {
-  const response = await fetch(src);
+async function loadBitmap(src: string, priority: RequestPriority): Promise<Image> {
+  const response = await fetch(src, { priority });
   if (!response.ok) throw new Error(`No image: ${src}`);
   return createImageBitmap(await response.blob());
 }
@@ -79,7 +79,8 @@ const loadElement = (src: string) =>
 function loadImage(src: string): Promise<Image> {
   let image = images.get(src);
   if (!image) {
-    image = loadBitmap(src).catch(() => loadElement(src));
+    // The first one is what the wrapper waits for. The others mustn't slow it down.
+    image = loadBitmap(src, images.size ? "low" : "high").catch(() => loadElement(src));
     image.catch(() => images.delete(src));
     images.set(src, image);
   }
@@ -155,9 +156,16 @@ async function faceOf({ cards, year }: Pack, i: number, scale: number): Promise<
   };
 }
 
-/** Starts to load everything the pack is drawn with, so the cards don't wait for each other. */
-export const loadPaintings = (pack: Pack, scale: number) =>
-  Promise.all(pack.cards.map((_, i) => faceOf(pack, i, scale)));
+/** Starts to load everything the pack is drawn with, so the cards don't wait for each other. The
+ *  wrapper shows the same painting as the last card, so that one comes first, or alone. */
+export const loadPaintings = (pack: Pack, scale: number, onlyWrapper?: boolean) =>
+  Promise.all(
+    pack.cards
+      .map((_, i) => i)
+      .reverse()
+      .slice(0, onlyWrapper ? 1 : undefined)
+      .map((i) => faceOf(pack, i, scale)),
+  );
 
 export async function drawWrapper(
   { year, playerName, cards }: Pack,
@@ -173,12 +181,17 @@ export async function drawWrapper(
     art,
     tint,
   };
+  let back: Side | undefined;
   return {
     front: drawPack(face, fonts, { scale }),
     foil: drawPack(face, fonts, { scale: scale * 0.7, foil: true }),
     backdrop: blur(art),
     tint,
-    back: { front: drawBack(year, fonts, { scale }), foil: drawBack(year, fonts, { scale: scale * 0.7, foil: true }) },
+    back: () =>
+      (back ??= {
+        front: drawBack(year, fonts, { scale }),
+        foil: drawBack(year, fonts, { scale: scale * 0.7, foil: true }),
+      }),
   };
 }
 

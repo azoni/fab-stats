@@ -5,7 +5,9 @@ import Link from "next/link";
 import { ChevronLeft, X } from "lucide-react";
 import { logActivity } from "@/lib/activity-log";
 import { describeCard } from "@/lib/wrapped-cards";
+import { PackingText } from "../Packing";
 import css from "./pack.module.css";
+import { canEncode } from "./share";
 import { SharePanel } from "./SharePanel";
 import { usePack, type PackContents } from "./usePack";
 
@@ -48,6 +50,11 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
     getInsets,
     opened,
   );
+  // Asked while nothing moves yet
+  useEffect(() => {
+    if (!example) void canEncode();
+  }, [example]);
+
   const done = stage === "done";
   const busy = stage === "tearing" || stage === "turning";
   // The buttons stand beside the card where there is more room than below it
@@ -125,7 +132,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                   <p className={css.sub}>Check your connection and open it again.</p>
                 </div>
               ) : (
-                <p className={`${css.title} animate-pulse`}>Packing your cards</p>
+                <PackingText />
               )}
             </div>
           )}

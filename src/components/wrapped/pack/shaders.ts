@@ -2,7 +2,7 @@
 const STUDIO = /* glsl */ `
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
+  vec2 i = floor(p), f = p - i; // fract(p) can disagree with floor(p) by a hair, and that leaves dots
   f = f * f * f * (f * (f * 6. - 15.) + 10.);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
@@ -138,37 +138,38 @@ void main() {
 }
 `;
 
-/** The relief the foil is engraved with, worked out once from the painting: slopes in red and green, height in blue. */
+/** A height from 0 to 1 in two channels: the 256 steps of a single one would show as lines on the metal. */
+const HEIGHT = /* glsl */ `
+vec4 heightColor(float h) { h = clamp(h, 0., 1.) * 255.; return vec4(floor(h) / 255., fract(h), 0., 1.); }
+`;
+
+/** The relief the foil is engraved with, from the painting: how high it is. */
 export const ETCH_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform sampler2D uFront;
 varying vec2 vUv;
-float height(vec2 uv) {
+${HEIGHT}
+void main() {
   float h = 0., k = 0.;
   for (int i = 0; i < 28; i++) {
     float a = float(i) * 2.39996, r = sqrt(float(i) + .5) / 5.4;
     float w = exp(-r * r * 2.2);
-    h += dot(textureLod(uFront, uv + vec2(cos(a), sin(a) / 1.4) * r * .034, 3.).rgb, vec3(.33)) * w;
+    h += dot(textureLod(uFront, vUv + vec2(cos(a), sin(a) / 1.4) * r * .034, 3.).rgb, vec3(.33)) * w;
     k += w;
   }
-  return h / k;
-}
-void main() {
-  vec2 e = vec2(1. / 220., 0.);
-  float dx = (height(vUv + e.xy) - height(vUv - e.xy)), dy = (height(vUv + e.yx) - height(vUv - e.yx));
-  vec2 s = vec2(dx, dy) * 3.4;
-  s = s / (1. + length(s) * 1.1);
-  gl_FragColor = vec4(s * .5 + .5, height(vUv), 1.);
+  gl_FragColor = heightColor(h / k);
 }
 `;
 
-/** The creases of the wrapper, worked out once: slopes in red and green, height in blue. */
+/** The creases of the wrapper: how high they are, halved. */
 export const CREASE_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 ${STUDIO}
+${HEIGHT}
 float ridge(vec2 p, float soft) { float x = 2. * noise(p) - 1.; return 1. - sqrt(x * x + soft); }
-float height(vec2 uv) {
+void main() {
+  vec2 uv = vUv;
   float end = max(smoothstep(.70, .955, uv.y), smoothstep(.30, .045, uv.y));  // gathers at the sealed ends
   float edge = smoothstep(.34, .5, abs(uv.x - .5));
   vec2 wv = uv + .03 * vec2(noise(uv * 4.) - .5, noise(uv * 4. + 9.) - .5);
@@ -178,14 +179,24 @@ float height(vec2 uv) {
   h += .34 * noise(wv * vec2(2.3, 2.6) + 20.) * (1. - end * .6);                          // soft dents
   h += .07 * noise(wv * vec2(6., 7.) + 31.) * (1. - end);
   h += .22 * pow(max(ridge(vec2(wv.y * 9., wv.x * 4.) + 40., .03), 0.), 2.4) * edge;
-  return h;
+  gl_FragColor = heightColor(h * .5);
 }
+`;
+
+/** From heights to slopes, in red and green. A step of its own: working out the heights around every
+ *  point in one go takes a graphics card a second to learn. */
+export const SLOPE_FRAGMENT = /* glsl */ `
+precision highp float;
+uniform sampler2D uHeights;
+uniform vec2 uStep, uGain;
+uniform float uLimit;
+varying vec2 vUv;
+float height(vec2 uv) { vec2 h = texture2D(uHeights, uv).rg; return h.r + h.g / 255.; }
 void main() {
-  vec2 e = vec2(1. / 420., 0.);
-  float h = height(vUv);
-  float dx = (height(vUv + e.xy) - height(vUv - e.xy)) / (2. * e.x);
-  float dy = (height(vUv + e.yx) - height(vUv - e.yx)) / (2. * e.x) / 1.64;
-  gl_FragColor = vec4(clamp(vec2(dx, dy) * .055 + .5, 0., 1.), clamp(h, 0., 1.), 1.);
+  vec2 x = vec2(uStep.x, 0.), y = vec2(0., uStep.y);
+  vec2 s = vec2(height(vUv + x) - height(vUv - x), height(vUv + y) - height(vUv - y)) * uGain;
+  s /= 1. + length(s) * uLimit;
+  gl_FragColor = vec4(clamp(s * .5 + .5, 0., 1.), 0., 1.);
 }
 `;
 

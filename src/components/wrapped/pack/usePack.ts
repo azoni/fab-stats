@@ -42,13 +42,16 @@ export async function cardsOf(contents: PackContents, showWinRate: boolean) {
   return buildWrappedCards(contents.stats, { ...contents, ranks: await loadWrappedRanks(contents.year), showWinRate });
 }
 
-/** Loads everything that a pack is drawn with, so it can show up at once. */
-export async function warmUp(contents: PackContents) {
+/** Loads what a pack is drawn with, so it can show up at once: all of it, or only what the sealed
+ *  one needs. */
+export async function warmUp(contents: PackContents, onlySealed?: boolean) {
+  const scene = isCalm() ? null : loadScene();
   const cards = await cardsOf(contents, winRateOf(contents));
   await Promise.all([
-    isCalm() ? null : loadScene(),
+    scene,
     loadFonts(JSON.stringify([cards, contents.playerName])),
-    loadPaintings({ ...contents, cards }, scaleOf()),
+    loadPaintings({ ...contents, cards }, scaleOf(), onlySealed),
+    onlySealed ? null : canEncode(),
   ]);
 }
 
@@ -123,26 +126,35 @@ export function usePack(
       setNow({ stage, index });
     };
 
-    (async () => {
-      const [list, Scene] = await Promise.all([cardsOf(pack, at.winRate), flat ? null : loadScene()]);
-      const drawn = { year: pack.year, playerName: pack.playerName, cards: list };
-      const letters = await loadFonts(JSON.stringify([list, pack.playerName]));
-      void loadPaintings(drawn, scale);
-      if (Scene) void canEncode();
-      const wrapper = await drawWrapper(drawn, letters, scale);
-      if (gone) return;
-
-      if (Scene) {
-        try {
-          const canvas = addCanvas();
-          shown = new Scene(canvas, wrapper, onStage);
-          canvas.addEventListener("webglcontextlost", () => {
-            if (!gone) setFlat(true);
-          });
-        } catch {
-          // No 3D on this device
-        }
+    /** On its way as early as possible: it's the largest part, and it has to learn its effects. */
+    const startScene = async () => {
+      const Scene = await loadScene();
+      if (!Scene || gone) return null;
+      const canvas = addCanvas();
+      canvas.addEventListener("webglcontextlost", () => {
+        if (!gone) setFlat(true);
+      });
+      try {
+        const scene = new Scene(canvas, onStage);
+        shown = scene;
+        return scene;
+      } catch {
+        // No 3D on this device
+        return null;
       }
+    };
+
+    (async () => {
+      const starting = flat ? null : startScene();
+      const list = await cardsOf(pack, at.winRate);
+      const drawn = { year: pack.year, playerName: pack.playerName, cards: list };
+      void loadPaintings(drawn, scale);
+      const letters = await loadFonts(JSON.stringify([list, pack.playerName]));
+      const [scene, wrapper] = await Promise.all([starting, drawWrapper(drawn, letters, scale)]);
+      if (gone) return;
+      scene?.wrap(wrapper);
+      await scene?.ready();
+      if (gone) return;
       shown ??= new FlatPack(addCanvas(), wrapper, onStage);
       const mine = shown;
       setCards(list);
@@ -182,6 +194,7 @@ export function usePack(
         mine.addCard(assets, last);
         await wait();
       }
+      await mine.ready?.();
       if (gone) return;
       at.ready = true;
       if (resume >= 0) {

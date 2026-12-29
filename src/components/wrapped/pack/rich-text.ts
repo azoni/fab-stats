@@ -16,16 +16,19 @@ export interface RichFont {
 /** A full stop after a keyword belongs to it. */
 const sticks = (text: string) => /^[.,:;!?]/.test(text);
 
-function wrapWords(ctx: Ctx, text: string, width: number, font: RichFont): Word[][] {
-  const words: Word[] = [];
-  text.split("**").forEach((part, i) => {
-    for (const w of part.split(" ").filter(Boolean)) {
-      ctx.font = i % 2 ? font.bold : font.plain;
-      words.push({ text: w, bold: i % 2 === 1, width: ctx.measureText(w).width });
-    }
+function measure(ctx: Ctx, text: string, font: RichFont): { words: Word[]; space: number } {
+  const words = text.split("**").flatMap((part, i) => {
+    ctx.font = i % 2 ? font.bold : font.plain;
+    return part
+      .split(" ")
+      .filter(Boolean)
+      .map((w) => ({ text: w, bold: i % 2 === 1, width: ctx.measureText(w).width }));
   });
   ctx.font = font.plain;
-  const space = ctx.measureText(" ").width;
+  return { words, space: ctx.measureText(" ").width };
+}
+
+function wrapWords(words: Word[], space: number, width: number): Word[][] {
   const lines: Word[][] = [[]];
   let used = 0;
   for (const w of words) {
@@ -42,11 +45,12 @@ function wrapWords(ctx: Ctx, text: string, width: number, font: RichFont): Word[
 
 /** The narrowest text with as many lines as the full width gives, so no word is left alone on the last one */
 export function richLines(ctx: Ctx, text: string, width: number, font: RichFont): Word[][] {
-  let result = wrapWords(ctx, text, width, font);
+  const { words, space } = measure(ctx, text, font);
+  let result = wrapWords(words, space, width);
   if (result.length < 2) return result;
   const { length } = result;
   for (let w = width - 20; w > width * 0.5; w -= 20) {
-    const next = wrapWords(ctx, text, w, font);
+    const next = wrapWords(words, space, w);
     if (next.length > length) break;
     result = next;
   }

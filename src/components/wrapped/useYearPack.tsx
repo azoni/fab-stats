@@ -5,8 +5,11 @@ import { MIN_WRAPPED_MATCHES, computeWrappedStats, countPlayed, isFirstYear, mat
 import type { WrappedCard } from "@/lib/wrapped-cards";
 import { noPack, packState, setPackState, usePackState } from "@/lib/wrapped-pack-state";
 import type { MatchRecord } from "@/types";
-import { LazyPack } from "./LazyPack";
+import { LazyPack, preparePack } from "./LazyPack";
 import { NewerMatchesHint } from "./NewerMatchesHint";
+
+/** Later than this, a window that opens by itself is only in the way */
+const PATIENCE_MS = 10_000;
 
 /** The pack of one of the player's years: what is in it, whether it was opened on this device,
  *  and the window it opens in. */
@@ -45,9 +48,12 @@ export function useYearPack(matches: MatchRecord[], year: string | null, opensIt
     if (!contents) return noPack(year);
     if (state === "opened" || (state === "seen" && opensItself === "once")) return;
     let current = true;
-    Promise.all([import("./pack/WrappedPack"), import("./pack/usePack").then((m) => m.warmUp(contents))]).then(
+    const start = performance.now();
+    preparePack(contents).then(
       () => {
         if (!current || document.querySelector('[role="dialog"]')) return;
+        // Then it opens at the next visit
+        if (performance.now() - start > PATIENCE_MS || document.activeElement?.matches("input, textarea")) return;
         done.current = year;
         setPackState(year, "seen");
         setShown({ year, wasOpened: false });
@@ -61,6 +67,11 @@ export function useYearPack(matches: MatchRecord[], year: string | null, opensIt
     };
   }, [opensItself, year, contents, state]);
 
+  /** For when somebody is about to open it. If it doesn't work, it's loaded then. */
+  const prepare = useCallback(() => {
+    if (contents) preparePack(contents).catch(() => {});
+  }, [contents]);
+
   function close() {
     setShown(null);
     if (year && packState(year) !== "opened") setPackState(year, "seen");
@@ -73,6 +84,7 @@ export function useYearPack(matches: MatchRecord[], year: string | null, opensIt
     /** The page behind the window learns it when the window closes: its own drawing would hold up
      *  the wrapper as it tears. */
     opened: shown?.year === year ? shown.wasOpened : state === "opened",
+    prepare,
     /** Opens the window: with the sealed pack, or straight at a card */
     show,
     window: contents && shown?.year === year && (
