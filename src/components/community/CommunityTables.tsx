@@ -24,7 +24,7 @@ export function Panel({ title, note, children }: { title: string; note?: ReactNo
     <Card padding="none" className="overflow-hidden">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-fab-border/60 bg-fab-bg/50 px-3 py-2.5">
         <h2 className="text-sm font-bold text-fab-text">{title}</h2>
-        {note && <p className="text-[11px] text-fab-dim">{note}</p>}
+        {note && <p className="text-[11px] text-fab-muted">{note}</p>}
       </div>
       {children}
     </Card>
@@ -40,7 +40,7 @@ interface Column {
 function Table({ first, columns, children }: { first: string; columns: Column[]; children: ReactNode }) {
   return (
     <table className="w-full text-sm">
-      <thead className="bg-fab-bg/30 text-[10px] uppercase tracking-[0.1em] text-fab-dim">
+      <thead className="bg-fab-bg/30 text-[10px] uppercase tracking-[0.1em] text-fab-muted">
         <tr>
           <th scope="col" className="px-3 py-2 text-left font-semibold">
             {first}
@@ -74,7 +74,7 @@ function HeroCell({ name }: { name: string }) {
         <HeroImg name={name} size="md" />
         <span className="min-w-0">
           <span className="block font-semibold leading-snug text-fab-text group-hover/h:text-fab-gold">{name}</span>
-          <span className="block text-[11px] text-fab-dim">{note.filter(Boolean).join(" · ")}</span>
+          <span className="block text-[11px] text-fab-muted">{note.filter(Boolean).join(" · ")}</span>
         </span>
       </Link>
     </th>
@@ -161,7 +161,7 @@ export function FormatTable({
           <td className={`${NUMBER} text-fab-text`}>{n(tally.matches)}</td>
           <td className={`${NUMBER} hidden text-fab-muted sm:table-cell`}>{n(tally.players)}</td>
           <Rate tally={tally} />
-          <td className={`${NUMBER} text-fab-dim`}>{averages[format] ? percent(averages[format].winRate) : "–"}</td>
+          <td className={`${NUMBER} text-fab-muted`}>{averages[format] ? percent(averages[format].winRate) : "–"}</td>
         </Row>
       ))}
     </Table>
@@ -193,7 +193,7 @@ export function PairTable({ pairs }: { pairs: { hero: string; matchup: HeroMatch
     <Table first="Matchup" columns={[{ label: "Matches" }, { label: "First wins" }]}>
       {pairs.map(({ hero, matchup }) => (
         <Row key={`${hero}|${matchup[0]}`}>
-          <th scope="row" className="px-3 py-2 text-left font-normal text-fab-dim">
+          <th scope="row" className="px-3 py-2 text-left font-normal text-fab-muted">
             <Link
               href={heroHref(hero) ?? "/heroes"}
               prefetch={false}
