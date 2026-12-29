@@ -14,6 +14,7 @@ import { HeroImg } from "@/components/heroes/HeroImg";
 import { BADGE_ICON_MAP } from "@/components/profile/BadgeIcons";
 import { BadgeTierWrapper } from "@/components/profile/BadgeTierWrapper";
 import { PackTeaser } from "@/components/wrapped/PackTeaser";
+import { isPackOpen } from "@/lib/wrapped-pack-state";
 import { useMatches } from "@/hooks/useMatches";
 import { PlacementShareModal } from "./PlacementShareCard";
 
@@ -50,6 +51,8 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
   const { wins, losses, draws, winRate, bestStreak, heroInsights, newOpponents, sessionMatchups, missingOpponentHeroCount, eventCount, day2EventCount, day2EventNames, newOverallWinRate, newTotalMatches, currentStreak } = recap;
   const total = wins + losses + draws;
   const { matches } = useMatches();
+  // Many come to import because of it. Whoever knows their pack already sees the session first.
+  const [packFirst] = useState(() => !isPackOpen());
 
   // Big imports (a new user dumping years of history) get a compact recap so
   // the celebration isn't a mile long. ≤10 events → full recap.
@@ -118,6 +121,8 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
       </div>
 
       {children}
+
+      {packFirst && <PackTeaser matches={matches} afterImport />}
 
       {/* Placement Celebrations */}
       {hasPlacement && (
@@ -398,7 +403,7 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
         </Link>
       )}
 
-      <PackTeaser matches={matches} afterImport />
+      {!packFirst && <PackTeaser matches={matches} afterImport />}
 
       {/* Badge Tier Up */}
       {matchBadgeTierUp && (() => {
