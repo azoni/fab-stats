@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { consumeReturnTo } from "@/lib/return-to";
 import { auth } from "@/lib/firebase";
 import { waitForProfile } from "@/lib/firestore-storage";
+import { SignInLogo } from "@/components/auth/SignInLogo";
 
 const ERROR_MAP: Record<string, string> = {
   "auth/invalid-email": "Invalid email address.",
@@ -123,21 +124,7 @@ export default function LoginPage() {
   return (
     <div className="flex flex-col items-center justify-center min-h-[70vh]">
       <div className="w-full max-w-sm">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 mb-2">
-            <svg viewBox="0 0 24 24" className="w-10 h-10" fill="none">
-              <rect x="5" y="2" width="14" height="20" rx="2" stroke="#D9A05B" strokeWidth="2" />
-              <rect x="7.5" y="13" width="2" height="3" fill="#E53935" />
-              <rect x="11" y="10" width="2" height="6" fill="#FBC02D" />
-              <rect x="14.5" y="6" width="2" height="10" fill="#1E88E5" />
-            </svg>
-            <span className="text-2xl font-bold text-fab-gold">FaB Stats</span>
-          </div>
-          <p className="text-fab-muted text-sm">
-            Track your Flesh and Blood tournament results
-          </p>
-        </div>
+        <SignInLogo />
 
         {/* Google Sign In */}
         <button
