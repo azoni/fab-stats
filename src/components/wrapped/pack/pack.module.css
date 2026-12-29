@@ -39,9 +39,22 @@
   position: absolute;
   inset: auto 0 0;
   padding: 2.5rem 1.25rem max(1.25rem, env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, transparent, rgb(8 6 4 / 0.62) 45%);
   text-align: center;
   pointer-events: none;
+  isolation: isolate;
+}
+/* A shade below the buttons. It's gone while something moves, so it never falls on the card. */
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, transparent, rgb(8 6 4 / 0.62) 45%);
+  transition: opacity 0.6s 0.4s;
+}
+.panel.clear::before {
+  opacity: 0;
+  transition: opacity 0.3s;
 }
 .panel > * {
   pointer-events: auto;
@@ -54,8 +67,10 @@
   width: min(25rem, 46vw);
   overflow-y: auto;
   padding: 1rem max(1.75rem, env(safe-area-inset-right)) 1rem 0.25rem;
-  background: none;
   pointer-events: auto;
+}
+.panel.beside::before {
+  display: none;
 }
 .inner {
   width: 100%;
@@ -70,7 +85,8 @@
   pointer-events: none;
 }
 .arrive {
-  animation: arrive 0.6s ease-out both;
+  /* Once the card has made room */
+  animation: arrive 0.6s 0.4s ease-out both;
 }
 @keyframes arrive {
   from {
@@ -392,5 +408,8 @@
 @media (prefers-reduced-motion: reduce) {
   .arrive {
     animation: none;
+  }
+  .panel::before {
+    transition: none;
   }
 }
