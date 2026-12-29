@@ -46,6 +46,12 @@ export const usePackState = (year: string | null) =>
     () => null,
   );
 
+/** The pack of this season was opened on this device. */
+export function isPackOpen(): boolean {
+  const year = getWrappedSeason();
+  return !!year && packState(year) === "opened";
+}
+
 /** This player has too few matches for a pack, so the news needn't wait for it any longer. */
 export function noPack(year = getWrappedSeason()) {
   if (year && packState(year) === null) setPackState(year, "none");
