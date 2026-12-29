@@ -7,6 +7,7 @@ import { FlatPack } from "./flat";
 import { loadFonts } from "./fonts";
 import { followHand } from "./hand";
 import { canEncode } from "./share";
+import { Sharpness } from "./sharpness";
 import type { Insets, PackView, Stage } from "./view";
 
 export interface PackContents {
@@ -19,8 +20,6 @@ export interface PackContents {
   startAt?: WrappedCard["id"];
 }
 
-/** Slower than this for a while, and it's drawn with fewer pixels */
-const SLOW_MS = 24;
 const HINT_MS = 5200;
 
 /** What a phone does when the wrapper tears, and when the foil has turned over */
@@ -106,7 +105,7 @@ export function usePack(
     const at = place.current;
     const scale = scaleOf();
     let gone = false;
-    let ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const sharpness = new Sharpness(Math.min(window.devicePixelRatio || 1, 2));
     let shown: PackView | undefined;
     const tidy: (() => void)[] = [];
 
@@ -116,7 +115,8 @@ export function usePack(
       element.replaceChildren(canvas);
       return canvas;
     };
-    const fit = () => shown?.resize(element.clientWidth, element.clientHeight, ratio, calls.current.getInsets());
+    /** Without insets, the room for the buttons stays as it is: it may be changing just then. */
+    const fit = (insets?: Insets) => shown?.resize(element.clientWidth, element.clientHeight, sharpness.ratio, insets);
 
     const onStage = (stage: Stage, index: number) => {
       if (gone) return;
@@ -124,6 +124,7 @@ export function usePack(
       if (BUZZ[stage] && stage !== at.stage) navigator.vibrate?.(BUZZ[stage]);
       Object.assign(at, { stage, index });
       setNow({ stage, index });
+      if (sharpness.enter(stage === "done" ? "end" : "moving")) fit();
     };
 
     /** On its way as early as possible: it's the largest part, and it has to learn its effects. */
@@ -167,24 +168,21 @@ export function usePack(
         at.stage = "sealed";
         setNow({ stage: "sealed", index: 0 });
       }
-      fit();
-      const sizes = new ResizeObserver(fit);
+      const fill = () => fit(calls.current.getInsets());
+      fill();
+      const sizes = new ResizeObserver(fill);
       sizes.observe(element);
       tidy.push(
         () => sizes.disconnect(),
         followHand(element, mine, () => calls.current.forward()),
       );
 
-      let average = 0;
-      if (resume < 0)
+      const start = () =>
         mine.start?.((ms) => {
           // Slow while the cards are being drawn doesn't mean slow
-          if (at.ready) average = average * 0.96 + Math.min(ms, 200) * 0.04;
-          if (average < SLOW_MS || ratio <= 1) return;
-          ratio = Math.max(1, ratio - 0.5);
-          average = 0;
-          fit();
+          if (at.ready && sharpness.took(ms)) fit();
         });
+      if (resume < 0) start();
 
       for (let i = 0; i < list.length; i++) {
         const last = i === list.length - 1;
@@ -199,7 +197,7 @@ export function usePack(
       at.ready = true;
       if (resume >= 0) {
         mine.skipTo(resume);
-        mine.start?.();
+        start();
       } else if (at.wanted) mine.open();
       const hints = setInterval(() => mine.hint?.(), HINT_MS);
       const first = setTimeout(() => mine.hint?.(), 900);

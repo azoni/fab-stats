@@ -466,7 +466,12 @@ export class PackScene implements PackView {
   resize(w: number, h: number, ratio: number, insets?: Partial<Insets>) {
     Object.assign(this.screen, { w, h, ratio });
     Object.assign(this.screen.insets, insets);
-    if (!this.filming) this.fill(w, h, ratio, insets);
+    if (this.filming) return;
+    this.fill(w, h, ratio, insets);
+    if (!this.raf) return;
+    // A new size empties the canvas
+    this.update(0);
+    this.render();
   }
 
   private fill(w: number, h: number, ratio: number, insets?: Partial<Insets>) {
