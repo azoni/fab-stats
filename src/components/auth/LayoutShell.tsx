@@ -17,8 +17,8 @@ const HAS_OWN_GUARD = new Set([
 ]);
 
 function isPublicPath(pathname: string): boolean {
-  // Has its own check: visitors get their page at once (components/home/Home.tsx)
-  if (pathname === "/") return true;
+  // Have their own check: visitors get their page at once (components/home/Home.tsx)
+  if (pathname === "/" || pathname === "/wrapped") return true;
   if (pathname === "/login" || pathname === "/auth/action") return true;
   if (pathname.startsWith("/player/")) return true;
   if (pathname === "/search") return true;

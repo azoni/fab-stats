@@ -101,9 +101,32 @@ export async function copyCardImage(
   opts: CopyOptions,
 ): Promise<ShareResult> {
   if (!el) return "failed";
+  return handOverImage(await captureCardBlob(el, opts), opts);
+}
 
-  const blob = await captureCardBlob(el, opts);
+type HandOverOptions = Pick<CopyOptions, "fileName" | "shareTitle" | "shareText" | "fallbackText">;
 
+/** Phones and tablets have a share sheet that takes a picture to a chat or a post. */
+export function canShareImages(): boolean {
+  if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return false;
+  return !!navigator.canShare?.({ files: [new File([""], "picture.png", { type: "image/png" })] });
+}
+
+/** Opens the share sheet with a finished picture. Browsers only allow that right after
+ *  a tap, so there is no time to draw the picture first. False: it didn't open. */
+export async function shareImage(blob: Blob, opts: HandOverOptions): Promise<boolean> {
+  try {
+    const file = new File([blob], opts.fileName, { type: "image/png" });
+    await navigator.share({ title: opts.shareTitle, text: opts.shareText, files: [file] });
+    return true;
+  } catch (err) {
+    // Closed by the player: that's an answer, too
+    return err instanceof DOMException && err.name === "AbortError";
+  }
+}
+
+/** Clipboard, then share sheet (mobile), then text. */
+export async function handOverImage(blob: Blob | null, opts: HandOverOptions): Promise<ShareResult> {
   // 1. Try copying image to clipboard (works on desktop and modern mobile browsers)
   if (blob && navigator.clipboard?.write) {
     try {
@@ -147,13 +170,16 @@ export async function downloadCardImage(
   opts: CaptureOptions & { fileName: string },
 ): Promise<boolean> {
   if (!el) return false;
-  const blob = await captureCardBlob(el, opts);
+  return saveImage(await captureCardBlob(el, opts), opts.fileName);
+}
+
+export function saveImage(blob: Blob | null, fileName: string): boolean {
   if (!blob) return false;
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = opts.fileName;
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

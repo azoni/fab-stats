@@ -30,6 +30,7 @@ export type ActivityAction =
   | "trends_share"
   | "onthisday_share"
   | "team_share"
+  | "wrapped_share"
   | "background_change";
 
 export interface ActivityEvent {
@@ -113,6 +114,7 @@ export const ACTIVITY_LABELS: Record<ActivityAction, string> = {
   trends_share: "shared their stats summary",
   onthisday_share: "shared an on this day card",
   team_share: "shared a team card",
+  wrapped_share: "shared their year in review",
   background_change: "changed their background",
 };
 

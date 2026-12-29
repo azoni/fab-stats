@@ -61,7 +61,7 @@ ${heroes.join("\n")}
 
 - [GEM import](${SITE}/import): a browser extension (Chrome, Edge, Brave, Opera, and Firefox) with "Quick Sync" and "Export All", a [bookmarklet](${SITE}/bookmarklet) that also works on phones, copy and paste, or a file upload. Matches that are already saved are skipped. Matches that aren't in GEM can be added by hand.
 - What it tracks: win rate, streaks, hero matchups, opponent records with nemesis and rival, events, venues, playoff finishes, and trends over time.
-- Season Wrapped: a year in review for each year with at least 5 matches.
+- [Season Wrapped](${SITE}/wrapped): a year in review for each year with at least 5 matches, with a picture to share.
 - Achievements and Hero Mastery: badges for milestones, and a mastery level for every hero played.
 - Public profiles: at www.fabstats.net/player/{username}. Profiles are public by default and can be set to friends only or private in Settings. [Player search](${SITE}/search).
 
