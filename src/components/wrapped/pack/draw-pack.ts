@@ -51,20 +51,19 @@ function drawMark(ctx: Ctx, x: number, y: number, h: number, foil: boolean) {
   ctx.restore();
 }
 
-/** Fine lines in the plain parts above and below the painting */
-function drawLines(ctx: Ctx) {
+/** Fine rays from behind the painting. They fade out where it begins. */
+function drawRays(ctx: Ctx, color: string, alpha: number) {
+  const fade = ctx.createLinearGradient(0, 0, 0, PACK_H);
+  for (const [y, a] of [
+    [290, 1],
+    [450, 0],
+    [1180, 0],
+    [1330, 1],
+  ])
+    fade.addColorStop(y / PACK_H, `rgba(${color},${alpha * a})`);
+  ctx.strokeStyle = fade;
   ctx.lineWidth = 2.2;
-  for (const [y, top, bottom] of [
-    [250, CRIMP, 430],
-    [1440, 1240, PACK_H - CRIMP],
-  ]) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, top, PACK_W, bottom - top);
-    ctx.clip();
-    rosette(ctx, PACK_W / 2, y, 150, 640, 16, 11);
-    ctx.restore();
-  }
+  rosette(ctx, PACK_W / 2, 800, 380, 980, 24, 20);
 }
 
 /** The front of the wrapper */
@@ -84,8 +83,7 @@ export function drawPack(
   ctx.fillStyle = foil ? "#000" : dark;
   ctx.fillRect(0, 0, W, H);
   if (foil) {
-    ctx.strokeStyle = "rgba(255,255,255,0.24)";
-    drawLines(ctx);
+    drawRays(ctx, "255,255,255", 0.24);
   } else {
     if (face.art) drawArt(ctx, face.art, 0, 330, W, 1000);
     const fade = ctx.createLinearGradient(0, 0, 0, H);
@@ -96,8 +94,7 @@ export function drawPack(
     fade.addColorStop(1, dark);
     ctx.fillStyle = fade;
     ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = "rgba(255,214,140,0.11)";
-    drawLines(ctx);
+    drawRays(ctx, "255,214,140", 0.11);
     grain(ctx, 0, 0, W, H, 0.12);
   }
 
