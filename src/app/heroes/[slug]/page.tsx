@@ -22,6 +22,7 @@ import {
 } from "@/lib/community-numbers";
 import { heroHref } from "@/lib/heroes";
 import { breadcrumbJsonLd } from "@/lib/kg/json-ld";
+import { sharePicture } from "@/lib/share-picture";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -31,7 +32,7 @@ export const generateStaticParams = () => heroPages.map(({ hero }) => ({ slug: h
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = heroPageBySlug((await params).slug);
   if (!page) return {};
-  const { name } = page.hero;
+  const { name, cardIdentifier } = page.hero;
   const all = page.numbers?.allTime.all;
   return {
     title: `${name}: Win Rate and Matchups`,
@@ -39,6 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       all && all.matches >= MIN_RATE_MATCHES
         ? `${percent(winRate(all))} win rate in ${all.matches.toLocaleString("en-US")} Flesh and Blood matches. Formats, matchups and the last ${RECENT_DAYS} days of ${name}, counted from players' match logs.`
         : `Flesh and Blood stats of ${name}, counted from players' match logs.`,
+    ...sharePicture(`/og/hero/${cardIdentifier}.png`, `Win rate and matchups of ${name}`),
     // Too little to read for somebody who comes from a search
     ...(heroMatches(page) < MIN_HERO_MATCHES && { robots: { index: false, follow: true } }),
   };

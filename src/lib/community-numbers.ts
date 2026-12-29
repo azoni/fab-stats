@@ -122,6 +122,15 @@ export const formatsOf = (record: Record<string, HeroTally> | undefined): [strin
     .filter(([format]) => format !== "all")
     .sort((a, b) => b[1].matches - a[1].matches);
 
+/** A hero's best and hardest matchup, in the most played format with enough matches to name them. */
+export function namedMatchups(n: HeroNumbers): { format: string; best: HeroMatchup; hardest: HeroMatchup } | null {
+  for (const [format] of formatsOf(n.allTime)) {
+    const list = rankedMatchups(n.matchups[format]).filter((m) => matchupTotal(m) >= MIN_NAMED_MATCHUP);
+    if (list.length >= 3) return { format, best: list[0], hardest: list[list.length - 1] };
+  }
+  return null;
+}
+
 /** The heroes of a format in the recent window, most played first. */
 export function recentHeroes(format: string): { name: string; tally: HeroTally }[] {
   return communityNumbers.heroes
@@ -191,15 +200,12 @@ export function heroSentences({ hero, numbers: n }: HeroPage): string[] {
       `In the last ${RECENT_DAYS} days, players logged ${tally ? `only ${matchCount(n.recent.all.matches)}` : "no match"} with ${name}.`,
     );
 
-  for (const [main] of formatsOf(n.allTime)) {
-    const list = rankedMatchups(n.matchups[main]).filter((m) => matchupTotal(m) >= MIN_NAMED_MATCHUP);
-    if (list.length < 3) continue;
-    const against = (m: HeroMatchup) => `${m[0]} (${percent(matchupRate(m))} won in ${matchCount(matchupTotal(m))})`;
+  const named = namedMatchups(n);
+  const against = (m: HeroMatchup) => `${m[0]} (${percent(matchupRate(m))} won in ${matchCount(matchupTotal(m))})`;
+  if (named)
     sentences.push(
-      `The best ${main} matchup of ${name} is ${against(list[0])}, the hardest ${against(list[list.length - 1])}.`,
+      `The best ${named.format} matchup of ${name} is ${against(named.best)}, the hardest ${against(named.hardest)}.`,
     );
-    break;
-  }
   return sentences;
 }
 

@@ -2,6 +2,7 @@ import satori from "satori";
 import { Resvg } from "@resvg/resvg-js";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { GOLD, brandHeader, renderFormat, renderHero, renderMeta, type VNode } from "./lib/number-cards.ts";
 
 // ── Types ──
 
@@ -21,10 +22,6 @@ interface PlayerData {
   longestWinStreak: number;
   earnings: number;
 }
-
-// satori accepts a VDOM tree (not React elements)
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type VNode = any;
 
 // ── Firestore REST API ──
 
@@ -373,169 +370,6 @@ function renderGenericCard(): VNode {
   };
 }
 
-// ── Meta page data ──
-
-interface MetaHeroAgg {
-  hero: string;
-  matches: number;
-  wins: number;
-  players: number;
-}
-
-interface MetaPageData {
-  totalPlayers: number;
-  totalMatches: number;
-  totalHeroes: number;
-  mostPlayed: MetaHeroAgg | null;
-  bestWinRate: MetaHeroAgg | null;
-}
-
-/** One-doc read of community/_meta_summary, which community-aggregator publishes
- *  from the whole guest-visible leaderboard. Without it the card is a general one. */
-async function fetchMetaData(): Promise<MetaPageData | null> {
-  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  if (!projectId || !apiKey) return null;
-  const res = await fetch(
-    `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/community/_meta_summary?key=${apiKey}`,
-  );
-  if (!res.ok) return null;
-  const f = (await res.json())?.fields;
-  if (!f) return null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const num = (v: any) => Number(v?.integerValue ?? v?.doubleValue ?? 0);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const agg = (v: any): MetaHeroAgg | null => {
-    const m = v?.mapValue?.fields;
-    if (!m?.hero?.stringValue) return null;
-    return { hero: m.hero.stringValue, matches: num(m.matches), wins: num(m.wins), players: num(m.players) };
-  };
-  const totalPlayers = num(f.totalPlayers);
-  if (!totalPlayers) return null;
-  return {
-    totalPlayers,
-    totalMatches: num(f.totalMatches),
-    totalHeroes: num(f.totalHeroes),
-    mostPlayed: agg(f.mostPlayed),
-    bestWinRate: agg(f.bestWinRate),
-  };
-}
-
-function renderMetaCard(meta: MetaPageData | null): VNode {
-  const gold = "#c9a84c";
-  const muted = "#6b6580";
-  const cardBg = "#1a1625";
-  const cardBorder = "#2a2435";
-  const textLight = "#e8e4f0";
-
-  if (!meta) return renderGenericCard();
-
-  const mpShare = meta.mostPlayed && meta.totalMatches > 0
-    ? ((meta.mostPlayed.matches / meta.totalMatches) * 100).toFixed(1)
-    : "0";
-  const bwrRate = meta.bestWinRate && meta.bestWinRate.matches > 0
-    ? ((meta.bestWinRate.wins / meta.bestWinRate.matches) * 100).toFixed(1)
-    : "0";
-
-  return {
-    type: "div",
-    props: {
-      style: {
-        width: 1200,
-        height: 630,
-        display: "flex",
-        flexDirection: "column" as const,
-        background: "linear-gradient(135deg, #0c0a0e 0%, #161222 100%)",
-        fontFamily: "Inter",
-      },
-      children: [
-        { type: "div", props: { style: { width: 1200, height: 4, background: "linear-gradient(90deg, #c9a84c, #e8c860)" } } },
-        {
-          type: "div",
-          props: {
-            style: { display: "flex", flexDirection: "column" as const, padding: "48px 64px", flex: 1 },
-            children: [
-              // Header
-              {
-                type: "div",
-                props: {
-                  style: { display: "flex", alignItems: "center", marginBottom: 40 },
-                  children: [
-                    {
-                      type: "div",
-                      props: {
-                        style: { width: 32, height: 32, marginRight: 12, display: "flex" },
-                        children: {
-                          type: "svg",
-                          props: {
-                            width: 32, height: 32, viewBox: "0 0 24 24", fill: "none",
-                            children: [
-                              { type: "rect", props: { x: 5, y: 2, width: 14, height: 20, rx: 2, stroke: "#D9A05B", strokeWidth: 2 } },
-                              { type: "rect", props: { x: 8, y: 13, width: 2, height: 3, fill: "#E53935" } },
-                              { type: "rect", props: { x: 12, y: 10, width: 2, height: 6, fill: "#FBC02D" } },
-                              { type: "rect", props: { x: 16, y: 6, width: 2, height: 10, fill: "#1E88E5" } },
-                            ],
-                          },
-                        },
-                      },
-                    },
-                    { type: "span", props: { style: { fontSize: 22, fontWeight: 700, color: gold, letterSpacing: "-0.02em" }, children: "FaB Stats" } },
-                  ],
-                },
-              },
-              // Title
-              {
-                type: "div",
-                props: {
-                  style: { display: "flex", flexDirection: "column" as const, marginBottom: 40 },
-                  children: [
-                    { type: "div", props: { style: { fontSize: 56, fontWeight: 700, color: textLight, letterSpacing: "-0.02em", lineHeight: 1.1 }, children: "Community Meta" } },
-                    { type: "div", props: { style: { fontSize: 22, color: muted, marginTop: 12 }, children: `Hero usage & performance across ${meta.totalPlayers} players` } },
-                  ],
-                },
-              },
-              // Stats row
-              {
-                type: "div",
-                props: {
-                  style: { display: "flex", gap: 20, flex: 1 },
-                  children: [
-                    statBox("MOST PLAYED", meta.mostPlayed?.hero || "—", gold, cardBg, cardBorder),
-                    statBox("META SHARE", meta.mostPlayed ? `${mpShare}%` : "—", textLight, cardBg, cardBorder),
-                    statBox("TOP WIN RATE", meta.bestWinRate?.hero || "—", "#22c55e", cardBg, cardBorder),
-                    statBox("WIN RATE", meta.bestWinRate ? `${bwrRate}%` : "—", "#22c55e", cardBg, cardBorder),
-                  ],
-                },
-              },
-              // Bottom row
-              {
-                type: "div",
-                props: {
-                  style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 24 },
-                  children: [
-                    {
-                      type: "div",
-                      props: {
-                        style: { display: "flex", gap: 24, fontSize: 18, color: muted },
-                        children: [
-                          { type: "span", props: { children: `${meta.totalMatches.toLocaleString()} total matches` } },
-                          { type: "span", props: { children: `${meta.totalHeroes} heroes tracked` } },
-                        ],
-                      },
-                    },
-                    { type: "span", props: { style: { fontSize: 18, color: muted }, children: "fabstats.net/meta" } },
-                  ],
-                },
-              },
-            ],
-          },
-        },
-        { type: "div", props: { style: { width: 1200, height: 4, background: "linear-gradient(90deg, #c9a84c, #e8c860)" } } },
-      ],
-    },
-  };
-}
-
 // ── Article card ──
 
 interface ArticleCardData {
@@ -811,38 +645,6 @@ function renderArticleCard(article: ArticleCardData | null): VNode {
   };
 }
 
-// ── Brand header (shared) ──
-
-function brandHeader(): VNode {
-  return {
-    type: "div",
-    props: {
-      style: { display: "flex", alignItems: "center", marginBottom: 36 },
-      children: [
-        {
-          type: "div",
-          props: {
-            style: { width: 32, height: 32, marginRight: 12, display: "flex" },
-            children: {
-              type: "svg",
-              props: {
-                width: 32, height: 32, viewBox: "0 0 24 24", fill: "none",
-                children: [
-                  { type: "rect", props: { x: 5, y: 2, width: 14, height: 20, rx: 2, stroke: "#D9A05B", strokeWidth: 2 } },
-                  { type: "rect", props: { x: 8, y: 13, width: 2, height: 3, fill: "#E53935" } },
-                  { type: "rect", props: { x: 12, y: 10, width: 2, height: 6, fill: "#FBC02D" } },
-                  { type: "rect", props: { x: 16, y: 6, width: 2, height: 10, fill: "#1E88E5" } },
-                ],
-              },
-            },
-          },
-        },
-        { type: "span", props: { style: { fontSize: 22, fontWeight: 700, color: "#c9a84c", letterSpacing: "-0.02em" }, children: "FaB Stats" } },
-      ],
-    },
-  };
-}
-
 /** Generic "title + stat boxes + footer" card used for stores, leagues, teams, groups. */
 function renderEntityCard(opts: {
   eyebrow: string;
@@ -947,8 +749,6 @@ async function fetchQuery(collection: string, field: string, value: string): Pro
     return null;
   }
 }
-
-const GOLD = "#c9a84c";
 
 async function renderStore(slug: string): Promise<VNode> {
   const f = await fetchDoc(`storeAggregates/${encodeURIComponent(slug)}`);
@@ -1230,6 +1030,17 @@ async function renderTierList(id: string): Promise<VNode> {
 
 // ── Handler ──
 
+const CARDS_BY_SLUG = new Map<string, (slug: string) => Promise<VNode | null>>([
+  ["article", async (slug) => renderArticleCard(await fetchArticle(slug))],
+  ["format", renderFormat],
+  ["hero", renderHero],
+  ["store", renderStore],
+  ["league", renderLeague],
+  ["league-standings", renderLeagueStandings],
+  ["team", renderTeam],
+  ["group", renderGroup],
+]);
+
 export default async function handler(req: Request) {
   const url = new URL(req.url);
   let type = url.searchParams.get("type") || "";
@@ -1240,49 +1051,33 @@ export default async function handler(req: Request) {
   // Netlify rewrites may pass the original URL path instead of query params.
   // Parse type/slug from the path as fallback: /og/<type>/<slug>.png, /og/meta.png
   if (!username && !type && !slug && !id) {
-    const m = url.pathname.match(/\/og\/(player|article|store|league-standings|league|team|group)\/([^/]+)\.png$/i);
-    if (m) {
-      const kind = m[1].toLowerCase();
-      const val = decodeURIComponent(m[2]);
-      if (kind === "player") username = val;
-      else { type = kind; slug = val; }
-    } else if (/\/og\/meta\.png$/i.test(url.pathname)) {
-      type = "meta";
-    } else {
-      const tl = url.pathname.match(/\/og\/tierlist\/([^/]+)\.png$/i);
-      if (tl) { type = "tierlist"; id = decodeURIComponent(tl[1]); }
-    }
+    const m = url.pathname.match(/\/og\/([a-z-]+)(?:\/([^/]+))?\.png$/i);
+    const val = m?.[2] ? decodeURIComponent(m[2]) : "";
+    type = m?.[1].toLowerCase() ?? "";
+    if (type === "player") { username = val; type = ""; }
+    else if (type === "tierlist") id = val;
+    else if (type === "meta" && val) { type = "format"; slug = val; }
+    else slug = val;
   }
 
-  if ((type === "article" || type === "store" || type === "league" || type === "league-standings" || type === "team" || type === "group") && !slug) {
+  const bySlug = CARDS_BY_SLUG.get(type);
+  if (bySlug && !slug) {
     return new Response("Missing slug", { status: 400 });
   }
   if (type === "tierlist" && !id) {
     return new Response("Missing id", { status: 400 });
   }
-  if (!username && type !== "meta" && type !== "article" && type !== "store" && type !== "league" && type !== "league-standings" && type !== "team" && type !== "group" && type !== "tierlist") {
+  if (!username && !bySlug && type !== "meta" && type !== "tierlist") {
     return new Response("Missing username", { status: 400 });
   }
 
   try {
     let card: VNode;
 
-    if (type === "meta") {
-      const meta = await fetchMetaData().catch(() => null);
-      card = renderMetaCard(meta);
-    } else if (type === "article") {
-      const article = await fetchArticle(slug);
-      card = renderArticleCard(article);
-    } else if (type === "store") {
-      card = await renderStore(slug);
-    } else if (type === "league") {
-      card = await renderLeague(slug);
-    } else if (type === "league-standings") {
-      card = await renderLeagueStandings(slug);
-    } else if (type === "team") {
-      card = await renderTeam(slug);
-    } else if (type === "group") {
-      card = await renderGroup(slug);
+    if (bySlug) {
+      card = (await bySlug(slug)) ?? renderGenericCard();
+    } else if (type === "meta") {
+      card = await renderMeta();
     } else if (type === "tierlist") {
       card = await renderTierList(id);
     } else {

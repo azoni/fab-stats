@@ -88,7 +88,8 @@ npm run format:check      # Check formatting without writing
 ### OG Image System
 
 - Serverless function: `netlify/functions/og-image.mts`
-- Edge functions: `netlify/edge-functions/og-rewrite.ts` (player), `og-rewrite-meta.ts` (meta)
+- Edge functions: `netlify/edge-functions/og-rewrite*.ts` put the picture and the names into the heads of player, store, league, team, group and tier list pages
+- Pages that are finished at build time (Meta, format and hero pages) name their picture themselves, with `sharePicture()` from `src/lib/share-picture.ts`
 - Fonts: WOFF files in `netlify/functions/fonts/` (satori doesn't support WOFF2)
 - Domain: All URLs must use `www.fabstats.net` (bare domain 301-redirects)
 - `netlify.toml` must include `node_modules/@resvg/resvg-js-*/**` and fonts in `included_files`

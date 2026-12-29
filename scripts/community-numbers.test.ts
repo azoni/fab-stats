@@ -18,6 +18,7 @@ import {
 } from "@/lib/community-numbers";
 import { getHeroByName, heroHref } from "@/lib/heroes";
 import { GameFormat, type HeroMatchupDoc, type LeaderboardEntry } from "@/types";
+import { renderFormat, renderHero, renderMeta } from "../netlify/functions/lib/number-cards";
 import { countCommunity, doubt } from "./gen-community-numbers";
 
 const FANG = "Fang, Dracai of Blades";
@@ -142,6 +143,17 @@ test("the sitemap and llms.txt only name pages that exist", async () => {
     inText.filter((path) => !exists(path)),
     [],
   );
+});
+
+test("the Meta, format and hero pages have a share picture", async (t) => {
+  t.mock.method(globalThis, "fetch", () => Promise.reject(new Error("no portraits here")));
+  assert.match(JSON.stringify(await renderMeta()), /Silver Age.*fabstats\.net\/meta"/);
+  for (const { slug, format } of FORMAT_PAGES)
+    assert.ok(JSON.stringify(await renderFormat(slug)).includes(recentHeroes(format)[0].name), slug);
+  for (const { hero } of heroPages)
+    assert.ok(JSON.stringify(await renderHero(hero.cardIdentifier)).includes(hero.name.replace("α", "a")), hero.name);
+  assert.equal(await renderFormat("x"), null);
+  assert.equal(await renderHero("x"), null);
 });
 
 test("the browser doesn't load the whole file", () => {

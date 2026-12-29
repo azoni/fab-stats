@@ -32,11 +32,6 @@
   path = "/player/*"
   function = "og-rewrite"
 
-# Edge function rewrites OG meta tags for community meta page
-[[edge_functions]]
-  path = "/meta"
-  function = "og-rewrite-meta"
-
 # Edge function rewrites OG meta tags for individual store pages
 [[edge_functions]]
   path = "/stores/*"
@@ -67,6 +62,16 @@
 [[redirects]]
   from = "/og/meta.png"
   to = "/.netlify/functions/og-image?type=meta"
+  status = 200
+
+[[redirects]]
+  from = "/og/meta/:slug.png"
+  to = "/.netlify/functions/og-image?type=format&slug=:slug"
+  status = 200
+
+[[redirects]]
+  from = "/og/hero/:slug.png"
+  to = "/.netlify/functions/og-image?type=hero&slug=:slug"
   status = 200
 
 [[redirects]]

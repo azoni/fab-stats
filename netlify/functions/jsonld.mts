@@ -146,10 +146,12 @@ const HANDLERS: Record<string, (id: string) => Promise<JsonLd | null> | JsonLd |
 const handler = async (req: Request, _ctx: Context): Promise<Response> => {
   void _ctx; // Context unused; netlify function signature still requires it.
   const url = new URL(req.url);
-  const type = url.searchParams.get("type")?.toLowerCase();
-  const id = url.searchParams.get("id");
+  // Netlify hands over the address people asked for, /api/jsonld/<type>/<id>, without the redirect's parameters.
+  const [, pathType, pathId] = url.pathname.match(/\/api\/jsonld\/([^/]+)\/([^/]+)/) ?? [];
+  const type = (url.searchParams.get("type") ?? pathType)?.toLowerCase();
+  const id = url.searchParams.get("id") ?? (pathId && decodeURIComponent(pathId));
 
-  if (!type || !id) return badRequest("Missing 'type' or 'id' query param");
+  if (!type || !id) return badRequest("Missing 'type' or 'id'");
   const handler = HANDLERS[type];
   if (!handler) return badRequest(`Unknown entity type '${type}'. Valid: ${Object.keys(HANDLERS).join(", ")}`);
 

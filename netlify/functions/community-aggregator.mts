@@ -17,11 +17,6 @@
 // Writes:
 //   community/_players      — { v, players: CompactPlayer[], count, withStats,
 //                               truncated, bytes, updatedAt }
-//   community/_meta_summary — { v, totalPlayers, totalMatches, totalHeroes,
-//                               mostPlayed, bestWinRate, updatedAt } — the
-//                               headline numbers the /meta OG tags + image show;
-//                               previously recomputed from a 500-doc leaderboard
-//                               scan on EVERY /meta page view (and per OG render)
 //   Copies of names and privacy settings that differ from the profile, see
 //   ./lib/profile-copies.ts
 
@@ -40,7 +35,7 @@ const DOC_SIZE_LIMIT = 900_000;
 
 // The heavy arrays (per hero, per store) stay out of the read.
 const LEADERBOARD_FIELDS = [
-  "userId", "photoUrl", "topHero", "topHeroMatches", "totalMatches", "totalWins", "heroBreakdown", "winRate",
+  "userId", "photoUrl", "topHero", "totalMatches", "winRate",
   "eloRating", "teamName", "teamIconUrl", "teamVisibility", "createdAt", "updatedAt",
 ] as const;
 
@@ -52,10 +47,7 @@ interface LeaderboardDoc {
   userId: string;
   photoUrl?: string;
   topHero?: string;
-  topHeroMatches?: number;
   totalMatches?: number;
-  totalWins?: number;
-  heroBreakdown?: { hero: string; matches: number; wins: number }[];
   winRate?: number;
   eloRating?: number;
   teamName?: string;
@@ -94,94 +86,6 @@ function directoryLinks(links: SocialLinks | undefined): SocialLinks | undefined
   const shown = Object.fromEntries(LINK_FIELDS.filter((f) => links?.[f]?.length).map((f) => [f, links![f]]));
   const size = JSON.stringify(shown).length;
   return size > 2 && size <= LINKS_MAX ? shown : undefined;
-}
-
-// ── /meta headline summary ────────────────────────────────────────────────
-// Same aggregation the og-rewrite-meta edge function and og-image used to run
-// inline over a 500-doc slice of the leaderboard on every request. Computed
-// here over EVERY guest-visible entry instead (the slice made the totals an
-// arbitrary subset, the logged-out /meta page shows the same set) and published
-// as one small doc.
-
-interface MetaHeroAgg {
-  hero: string;
-  matches: number;
-  wins: number;
-  players: number;
-}
-
-interface MetaSummary {
-  totalPlayers: number;
-  totalMatches: number;
-  totalHeroes: number;
-  mostPlayed: MetaHeroAgg | null;
-  bestWinRate: MetaHeroAgg | null;
-}
-
-// Mirror of the edge function's filter — junk "hero" names that leaked into
-// heroBreakdown from bad imports.
-function isLikelyHeroName(name: string): boolean {
-  if (!name || name.length < 2) return false;
-  const lower = name.toLowerCase().trim();
-  const blocked = [
-    "not rated", "rated", "unrated", "competitive", "casual",
-    "classic constructed", "blitz", "draft", "sealed", "clash",
-    "ultimate pit fight", "other", "unknown",
-  ];
-  if (blocked.includes(lower)) return false;
-  if (/\b(19|20)\d{2}\b/.test(name)) return false;
-  return true;
-}
-
-function buildMetaSummary(docs: LeaderboardDoc[]): MetaSummary {
-  const heroMap = new Map<string, { matches: number; wins: number; players: Set<string> }>();
-  let totalMatches = 0;
-  let playerCount = 0;
-
-  for (const d of docs) {
-    if (!d.userId || BLOCKED_USER_IDS.has(d.userId)) continue;
-    playerCount++;
-    totalMatches += Number(d.totalMatches || 0);
-
-    if (Array.isArray(d.heroBreakdown) && d.heroBreakdown.length > 0) {
-      for (const item of d.heroBreakdown) {
-        const hero = item?.hero;
-        if (!hero || !isLikelyHeroName(hero)) continue;
-        const cur = heroMap.get(hero) || { matches: 0, wins: 0, players: new Set<string>() };
-        cur.matches += Number(item.matches || 0);
-        cur.wins += Number(item.wins || 0);
-        cur.players.add(d.userId);
-        heroMap.set(hero, cur);
-      }
-    } else if (d.topHero && isLikelyHeroName(d.topHero)) {
-      const matches = Number(d.topHeroMatches || 0);
-      const wins = Math.round(matches * (Number(d.winRate || 0) / 100));
-      const cur = heroMap.get(d.topHero) || { matches: 0, wins: 0, players: new Set<string>() };
-      cur.matches += matches;
-      cur.wins += wins;
-      cur.players.add(d.userId);
-      heroMap.set(d.topHero, cur);
-    }
-  }
-
-  const heroList: MetaHeroAgg[] = [...heroMap.entries()].map(([hero, v]) => ({
-    hero,
-    matches: v.matches,
-    wins: v.wins,
-    players: v.players.size,
-  }));
-  const mostPlayed = heroList.length > 0 ? heroList.reduce((best, h) => (h.matches > best.matches ? h : best)) : null;
-  const eligible = heroList.filter((h) => h.matches >= 50);
-  const bestWinRate =
-    eligible.length > 0
-      ? eligible.reduce((best, h) => {
-          const hWr = h.matches > 0 ? h.wins / h.matches : 0;
-          const bWr = best.matches > 0 ? best.wins / best.matches : 0;
-          return hWr > bWr ? h : best;
-        })
-      : null;
-
-  return { totalPlayers: playerCount, totalMatches, totalHeroes: heroMap.size, mostPlayed, bestWinRate };
 }
 
 function buildPlayers(
@@ -288,9 +192,6 @@ async function run() {
   const profiles = new Map(profileDocs.docs.map((d) => [d.ref.parent.parent!.id, d.data() as ProfileDoc]));
   const entries = leaderboard.docs.map((d) => d.data() as LeaderboardDoc);
   const { all, guest, withStats } = buildPlayers(usernames, profiles, entries, visits);
-  const metaSummary = buildMetaSummary(
-    entries.filter((d) => profiles.get(d.userId)?.isPublic && !profiles.get(d.userId)?.hideFromGuests),
-  );
   const now = new Date().toISOString();
 
   // Two docs enforce hideFromGuests at the rules layer (a client-side flag on a
@@ -319,11 +220,6 @@ async function run() {
       bytes: authFit.bytes,
       updatedAt: now,
     }),
-    db.collection("community").doc("_meta_summary").set({
-      v: 1,
-      ...metaSummary,
-      updatedAt: now,
-    }),
   ]);
 
   const corrected = await correctProfileCopies(db, profiles, usernames.docs, leaderboard.docs);
@@ -333,12 +229,6 @@ async function run() {
     guestCount: guest.length,
     withStats,
     corrected,
-    metaSummary: {
-      players: metaSummary.totalPlayers,
-      matches: metaSummary.totalMatches,
-      heroes: metaSummary.totalHeroes,
-      mostPlayed: metaSummary.mostPlayed?.hero ?? null,
-    },
     guestWritten: guestFit.list.length,
     authWritten: authFit.list.length,
     guestTruncated: guestFit.truncated,

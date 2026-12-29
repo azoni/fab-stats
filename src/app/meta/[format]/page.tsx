@@ -16,6 +16,7 @@ import {
   recentHeroes,
 } from "@/lib/community-numbers";
 import { breadcrumbJsonLd, datasetJsonLd } from "@/lib/kg/json-ld";
+import { sharePicture } from "@/lib/share-picture";
 
 type Props = { params: Promise<{ format: string }> };
 
@@ -31,7 +32,13 @@ const descriptionOf = (format: string) => {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = bySlug((await params).format);
-  return page ? { title: titleOf(page.format), description: descriptionOf(page.format) } : {};
+  if (!page) return {};
+  const { format, slug } = page;
+  return {
+    title: titleOf(format),
+    description: descriptionOf(format),
+    ...sharePicture(`/og/meta/${slug}.png`, `The most played ${format} heroes of the last ${RECENT_DAYS} days`),
+  };
 }
 
 export default async function FormatMetaPage({ params }: Props) {

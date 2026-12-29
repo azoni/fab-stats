@@ -23,6 +23,7 @@ import { WalletReconcile } from "@/components/WalletReconcile";
 import { AprilFoolsProvider, FoolsBanner } from "@/contexts/AprilFoolsContext";
 import { FoolsScrambler } from "@/components/april-fools/FoolsScrambler";
 import { websiteJsonLd, renderJsonLdScript } from "@/lib/kg/json-ld";
+import { sharePicture } from "@/lib/share-picture";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -59,7 +60,6 @@ export const viewport: Viewport = {
 };
 
 const SITE_URL = "https://www.fabstats.net";
-const SITE_NAME = "FaB Stats";
 const SITE_DESCRIPTION =
   "Track your Flesh and Blood TCG match history, win rates, hero matchups, opponent records, and event performance. Import from GEM in one click.";
 
@@ -74,25 +74,7 @@ export const metadata: Metadata = {
     icon: "/favicon.svg",
     apple: "/favicon.svg",
   },
-  openGraph: {
-    type: "website",
-    locale: "en_US",
-    // No title or description here: then every page's own ones are used
-    url: "./",
-    siteName: SITE_NAME,
-    images: [
-      {
-        url: "/og-preview.png",
-        width: 1200,
-        height: 630,
-        alt: "FaB Stats - Track your Flesh and Blood match history",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    images: ["/og-preview.png"],
-  },
+  ...sharePicture("/og-preview.png", "FaB Stats - Track your Flesh and Blood match history"),
   keywords: [
     "Flesh and Blood",
     "FaB",
