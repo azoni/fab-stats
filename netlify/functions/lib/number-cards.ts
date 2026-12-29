@@ -6,13 +6,13 @@ import {
   RECENT_DAYS,
   communityNumbers,
   heroPageBySlug,
+  legalHeroes,
   longDate,
   matchCount,
   matchupRate,
   namedMatchups,
   percent,
   playerCount,
-  recentHeroes,
   winRate,
   type HeroMatchup,
 } from "../../../src/lib/community-numbers";
@@ -145,7 +145,7 @@ export async function renderMeta(): Promise<VNode> {
         { flexDirection: "column", flex: 1 },
         text(format, { fontSize: 26, fontWeight: 700, color: GOLD, marginBottom: 14 }),
         ...(await Promise.all(
-          recentHeroes(format)
+          legalHeroes(format)
             .slice(0, 4)
             .map(async ({ name, tally }) =>
               box(
@@ -171,7 +171,7 @@ export async function renderMeta(): Promise<VNode> {
 export async function renderFormat(slug: string): Promise<VNode | null> {
   const format = FORMAT_PAGES.find((f) => f.slug === slug)?.format;
   if (!format) return null;
-  const heroes = recentHeroes(format).slice(0, 5);
+  const heroes = legalHeroes(format).slice(0, 5);
   const average = communityNumbers.recent[format].winRate;
   const head = { fontSize: 18, fontWeight: 700, color: SOFT, letterSpacing: "0.08em" };
   const rows = await Promise.all(

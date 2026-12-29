@@ -138,12 +138,16 @@ export function recentHeroes(format: string): { name: string; tally: HeroTally }
     .sort((a, b) => b.tally.share - a.tally.share || b.tally.matches - a.tally.matches);
 }
 
+/** The same without the heroes that nobody can bring any more, because they reached Living Legend. */
+export const legalHeroes = (format: string) =>
+  recentHeroes(format).filter((h) => getHeroByName(h.name)?.legalFormats.includes(format));
+
 /** The pairs that met most often in a format, seen from the hero that won more. Only heroes
  *  people can bring now: legal, and played lately (the card data doesn't know who is benched). */
 export function largestMatchups(format: string, count: number): { hero: string; matchup: HeroMatchup }[] {
   const current = new Set(
-    recentHeroes(format)
-      .filter((h) => h.tally.matches >= MIN_RATE_MATCHES && getHeroByName(h.name)?.legalFormats.includes(format))
+    legalHeroes(format)
+      .filter((h) => h.tally.matches >= MIN_RATE_MATCHES)
       .map((h) => h.name),
   );
   return communityNumbers.heroes
@@ -212,7 +216,13 @@ export function heroSentences({ hero, numbers: n }: HeroPage): string[] {
 /** A format's recent numbers in sentences. */
 export function formatSentences(format: string): string[] {
   const o = communityNumbers.recent[format];
-  const heroes = recentHeroes(format);
+  const heroes = legalHeroes(format);
+  // Heroes leave Classic Constructed only: an adult hero in Silver Age was logged by mistake.
+  const gone = recentHeroes(format)
+    .filter((h) => format === "Classic Constructed" && h.tally.matches >= MIN_RATE_MATCHES)
+    .filter((h) => isLivingLegendHero(h.name) && !getHeroByName(h.name)?.young)
+    .map((h) => h.name);
+  const legal = gone.length > 0 ? "heroes that are still legal" : "";
   const share = (h: (typeof heroes)[number]) => `${h.name} (${percent(h.tally.share)})`;
   const [first, ...next] = heroes.slice(0, 4);
   const rated = heroes
@@ -223,9 +233,10 @@ export function formatSentences(format: string): string[] {
   return [
     `In the ${RECENT_DAYS} days up to ${longDate(communityNumbers.asOf)}, ${playerCount(o.players)} on FaB Stats logged ` +
       `${matchCount(o.matches)} of ${format} with ${o.heroes} heroes at ${o.events.toLocaleString("en-US")} events.`,
-    `Most played: ${share(first)}, ahead of ${listOf(next.map(share))}.`,
-    `Highest win rates among heroes with at least ${MIN_HERO_MATCHES} matches: ${listOf(rated.slice(0, 3).map(rate))}. ` +
+    `Most played ${legal || "heroes"}: ${share(first)}, ahead of ${listOf(next.map(share))}.`,
+    `Highest win rates (${legal && `${legal}, `}at least ${MIN_HERO_MATCHES} matches): ${listOf(rated.slice(0, 3).map(rate))}. ` +
       `The average is ${percent(o.winRate)}.`,
+    ...(gone.length > 0 ? [`Played in these days, but no longer legal in ${format}: ${gone.join("; ")}.`] : []),
   ];
 }
 

@@ -13,6 +13,7 @@ import {
   heroPages,
   heroSentences,
   largestMatchups,
+  legalHeroes,
   recentHeroes,
   type CommunityNumbers,
 } from "@/lib/community-numbers";
@@ -115,7 +116,13 @@ test("every hero has a page, and its sentences are complete", () => {
 
 test("a format page is about heroes that people can play now", () => {
   for (const { format } of FORMAT_PAGES) {
-    assert.doesNotMatch(formatSentences(format).join(" "), /undefined|null|NaN/);
+    const [, most, best, gone = ""] = formatSentences(format);
+    assert.doesNotMatch(most + best + gone, /undefined|null|NaN/);
+    for (const { name } of recentHeroes(format)) {
+      const legal = getHeroByName(name)!.legalFormats.includes(format);
+      if (!legal) assert.ok(!most.includes(name) && !best.includes(name), `${name} in ${format}`);
+      else assert.ok(!gone.includes(name), `${name} in ${format}`);
+    }
     const played = new Set(recentHeroes(format).map((h) => h.name));
     const pairs = largestMatchups(format, 20);
     assert.equal(pairs.length, 20);
@@ -149,7 +156,7 @@ test("the Meta, format and hero pages have a share picture", async (t) => {
   t.mock.method(globalThis, "fetch", () => Promise.reject(new Error("no portraits here")));
   assert.match(JSON.stringify(await renderMeta()), /Silver Age.*fabstats\.net\/meta"/);
   for (const { slug, format } of FORMAT_PAGES)
-    assert.ok(JSON.stringify(await renderFormat(slug)).includes(recentHeroes(format)[0].name), slug);
+    assert.ok(JSON.stringify(await renderFormat(slug)).includes(legalHeroes(format)[0].name), slug);
   for (const { hero } of heroPages)
     assert.ok(JSON.stringify(await renderHero(hero.cardIdentifier)).includes(hero.name.replace("α", "a")), hero.name);
   assert.equal(await renderFormat("x"), null);
