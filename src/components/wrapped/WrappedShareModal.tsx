@@ -23,9 +23,12 @@ export function WrappedShareModal({ year, playerName, stats, onClose }: {
   const cardRef = useRef<HTMLDivElement>(null);
   const picture = useRef<Promise<Blob | null> | null>(null);
   const [showWinRate, setShowWinRate] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [drawn, setDrawn] = useState<boolean | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [note, setNote] = useState("");
   const [sheet] = useState(canShareImages);
+  const drawing = drawn !== showWinRate;
+  const busy = drawing || sharing;
 
   const fileName = `fab-stats-${year}-wrapped.png`;
   const text = {
@@ -35,15 +38,17 @@ export function WrappedShareModal({ year, playerName, stats, onClose }: {
     fallbackText: `My ${year} in Flesh and Blood: ${stats.totalMatches} matches at ${stats.totalEvents} events. Get yours: https://www.fabstats.net/wrapped`,
   };
 
-  // Drawn as soon as the window is open: a phone only shows its share sheet right after the tap
+  // Drawn as soon as the window is open: a phone only shows its share sheet right after the tap.
+  // Until then the buttons wait.
   useEffect(() => {
     let current = true;
     picture.current = (async () => {
       const card = cardRef.current;
       if (!card) return null;
       await Promise.all(Array.from(card.querySelectorAll("img"), (img) => img.decode().catch(() => {})));
-      return current ? captureCardBlob(card, { backgroundColor: "#12100a", pixelRatio: 3 }) : null;
+      return current ? captureCardBlob(card, { backgroundColor: "#12100a", pixelRatio: 3, waitForImages: true }) : null;
     })();
+    picture.current.catch(() => {}).then(() => { if (current) setDrawn(showWinRate); });
     return () => { current = false; };
   }, [showWinRate]);
 
@@ -55,19 +60,17 @@ export function WrappedShareModal({ year, playerName, stats, onClose }: {
 
   async function share() {
     logActivity("wrapped_share", year);
-    setBusy(true);
+    setSharing(true);
     setNote("");
     const blob = (await picture.current) ?? null;
     const done = sheet && blob && (await shareImage(blob, text));
     setNote(DONE[done ? "shared" : await handOverImage(blob, text)]);
-    setBusy(false);
+    setSharing(false);
   }
 
   async function save() {
     logActivity("wrapped_share", year);
-    setBusy(true);
     setNote(saveImage((await picture.current) ?? null, fileName) ? "Picture saved." : "The picture couldn't be made. Please try again.");
-    setBusy(false);
   }
 
   return (
@@ -94,7 +97,7 @@ export function WrappedShareModal({ year, playerName, stats, onClose }: {
 
         <div className="space-y-3 px-4 pb-4">
           <label className="flex w-fit cursor-pointer items-center gap-2.5 text-sm text-fab-muted">
-            <input type="checkbox" checked={showWinRate} onChange={(e) => setShowWinRate(e.target.checked)} className="h-4 w-4 accent-fab-gold" />
+            <input type="checkbox" checked={showWinRate} onChange={(e) => { setShowWinRate(e.target.checked); setNote(""); }} className="h-4 w-4 accent-fab-gold" />
             Show my win rate
           </label>
           <div className="flex gap-2">
@@ -117,7 +120,7 @@ export function WrappedShareModal({ year, playerName, stats, onClose }: {
               Save
             </button>
           </div>
-          <p role="status" className="min-h-5 text-xs text-fab-muted">{note}</p>
+          <p role="status" className="min-h-5 text-xs text-fab-muted">{drawing ? "Drawing your picture…" : note}</p>
         </div>
       </div>
     </div>
