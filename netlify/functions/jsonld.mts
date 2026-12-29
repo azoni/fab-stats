@@ -22,6 +22,7 @@ import {
   withContext,
   type JsonLd,
 } from "../../src/lib/kg/json-ld.ts";
+import { getHeroByName, heroHref } from "../../src/lib/heroes.ts";
 
 const HEADERS = {
   "Content-Type": "application/ld+json; charset=utf-8",
@@ -125,10 +126,14 @@ async function lookupTeam(id: string): Promise<JsonLd | null> {
 }
 
 function lookupHero(name: string): JsonLd | null {
-  // Hero data is canonical from the @flesh-and-blood/cards npm package; we
-  // don't need a Firestore round-trip. For the v1 endpoint we emit a minimal
-  // schema.org "Thing" stub. A richer version can hydrate from the cards pkg.
-  return heroJsonLd({ name });
+  const hero = getHeroByName(name);
+  if (!hero) return null;
+  return heroJsonLd({
+    name: hero.name,
+    classes: hero.classes,
+    talents: hero.talents,
+    url: `https://www.fabstats.net${heroHref(hero.name)}`,
+  });
 }
 
 const HANDLERS: Record<string, (id: string) => Promise<JsonLd | null> | JsonLd | null> = {

@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build:ext": "node scripts/zip-extension.mjs",
     "build": "npm run build:ext && next build",
+    "numbers": "tsx scripts/gen-community-numbers.ts",
     "start": "next start",
     "lint": "eslint",
     "test": "tsx --test scripts/*.test.ts",

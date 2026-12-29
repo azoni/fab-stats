@@ -79,6 +79,7 @@ export const navLinks: NavLink[] = [
   // /leagues → "My leagues" tab floats the leagues you're in to the top.
   { href: "/leagues", label: "Leagues", icon: <Trophy className="w-5 h-5" />, color: "text-orange-400", bg: "bg-orange-400/10" },
   { href: "/meta", label: "Meta", icon: <NavAssetIcon name="meta" />, color: "text-teal-400", bg: "bg-teal-400/10", subItems: [
+    { href: "/heroes", label: "Heroes", icon: <Shield className="w-3.5 h-3.5" /> },
     { href: "/matchups", label: "Matchup Matrix" },
     // Rankings deliberately NOT here — /leaderboard belongs to Prestige, and
     // listing it twice made both sidebar buckets highlight at once.
@@ -129,7 +130,7 @@ export const BUCKET_ROUTES = {
   activity: ["/activity", "/community", "/friends", "/feed"],
   // "/player" also covers "/players" via prefix matching.
   discover: ["/discover", "/player", "/search", "/stores", "/leagues", "/teams", "/group"],
-  meta: ["/meta", "/leaderboard", "/matchups", "/archive"],
+  meta: ["/meta", "/heroes", "/leaderboard", "/matchups", "/archive"],
   extras: [
     "/extras",
     "/achievements",

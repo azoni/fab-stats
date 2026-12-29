@@ -84,6 +84,7 @@ export const HOME_BUCKET: BucketSubNavItem[] = [
 
 export const META_BUCKET: BucketSubNavItem[] = [
   { href: "/leaderboard", label: "Rankings" },
+  { href: "/heroes", label: "Heroes" },
   { href: "/matchups", label: "Matchup Matrix" },
   { href: "/archive", label: "Event Archive" },
   { href: "/meta/reports", label: "Reports" },

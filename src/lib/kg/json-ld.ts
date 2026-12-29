@@ -77,6 +77,8 @@ export interface HeroJsonLdInput {
   imageUrl?: string;
   classes?: string[];
   talents?: string[];
+  /** The hero's page, from heroHref(). */
+  url?: string;
 }
 
 export function heroJsonLd(h: HeroJsonLdInput): JsonLd {
@@ -85,7 +87,7 @@ export function heroJsonLd(h: HeroJsonLdInput): JsonLd {
     "@id": entityUri("Hero", h.name),
     additionalType: "https://www.fabstats.net/ontology#Hero",
     name: h.name,
-    url: entityUrl("Hero", h.name),
+    url: h.url ?? entityUrl("Hero", h.name),
     ...(h.imageUrl ? { image: h.imageUrl } : {}),
     ...(h.classes?.length ? { keywords: [...h.classes, ...(h.talents ?? [])].join(", ") } : {}),
   };
@@ -196,7 +198,7 @@ export function articleJsonLd(a: ArticleJsonLdInput): JsonLd {
       url: "https://www.fabstats.net",
       logo: {
         "@type": "ImageObject",
-        url: "https://www.fabstats.net/icon-192.png",
+        url: "https://www.fabstats.net/fab-stats-logo-1024.png",
       },
     },
     mainEntityOfPage: {
@@ -231,16 +233,27 @@ export function teamJsonLd(t: TeamJsonLdInput): JsonLd {
 // ── Site-level schemas ──
 
 /**
- * Site-wide WebSite + SearchAction. Embed once in the root layout. Earns the
- * SERP "sitelinks search box" feature.
+ * The site itself, on every page. Google takes the name it shows above a result
+ * from here, and AI assistants learn which accounts belong to the site.
  */
 export function websiteJsonLd(): JsonLd {
   return {
     "@type": "WebSite",
     "@id": "https://www.fabstats.net/#website",
-    name: "fab-stats",
-    url: "https://www.fabstats.net",
-    description: "Flesh and Blood TCG community stats, leaderboards, and daily minigames.",
+    name: "FaB Stats",
+    alternateName: ["FabStats", "fabstats.net"],
+    url: "https://www.fabstats.net/",
+    description:
+      "Free match tracker for the Flesh and Blood trading card game, with hero win rates, matchups, leaderboards and daily games.",
+    about: { "@type": "Game", name: "Flesh and Blood" },
+    publisher: {
+      "@type": "Organization",
+      "@id": "https://www.fabstats.net/#organization",
+      name: "FaB Stats",
+      url: "https://www.fabstats.net/",
+      logo: "https://www.fabstats.net/fab-stats-logo-1024.png",
+      sameAs: ["https://x.com/FabStats", "https://discord.gg/WPP5aqCUHY"],
+    },
     potentialAction: {
       "@type": "SearchAction",
       target: {
@@ -252,6 +265,21 @@ export function websiteJsonLd(): JsonLd {
       },
       "query-input": "required name=search_term_string",
     },
+  };
+}
+
+/** Numbers that a page publishes, for dataset search and for whoever cites them. */
+export function datasetJsonLd(d: { name: string; description: string; path: string; asOf: string; since?: string }): JsonLd {
+  return {
+    "@type": "Dataset",
+    name: d.name,
+    description: d.description,
+    url: `https://www.fabstats.net${d.path}`,
+    dateModified: d.asOf,
+    ...(d.since ? { temporalCoverage: `${d.since}/${d.asOf}` } : {}),
+    variableMeasured: ["Matches", "Win rate", "Share of heroes played"],
+    isAccessibleForFree: true,
+    creator: { "@type": "Organization", "@id": "https://www.fabstats.net/#organization", name: "FaB Stats" },
   };
 }
 

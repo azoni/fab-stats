@@ -111,8 +111,9 @@ export function getHeroPortraitUrl(name: string): string | null {
   // Check dynamic portraits from auto-scrape
   if (dynamicPortraits?.[name]) return dynamicPortraits[name];
 
-  // Trigger async load of dynamic portraits if not loaded yet
-  if (!dynamicPortraits && !dynamicPortraitsLoading) {
+  // Trigger async load of dynamic portraits if not loaded yet. Not in the build:
+  // the pages it writes start with the default address, as the browser does.
+  if (!dynamicPortraits && !dynamicPortraitsLoading && typeof window !== "undefined") {
     loadDynamicPortraits();
   }
 
@@ -142,6 +143,12 @@ export function getHeroByName(name: string): HeroInfo | undefined {
   // O(1): the matchup grids resolve every pair through this on each filter
   // toggle (~1M string compares at 154 heroes).
   return heroMap.get(name);
+}
+
+/** The address of a hero's page, or null for a name that isn't a hero. */
+export function heroHref(name: string): string | null {
+  const hero = getHeroByName(name);
+  return hero ? `/heroes/${hero.cardIdentifier}` : null;
 }
 
 /**
