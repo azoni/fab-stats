@@ -11,6 +11,7 @@ import {
   playerCount,
   winRate,
 } from "@/lib/community-numbers";
+import { SUPPORT_EMAIL } from "@/lib/constants";
 import { heroHref } from "@/lib/heroes";
 
 export const dynamic = "force-static";
@@ -77,7 +78,7 @@ ${heroes.join("\n")}
 - [Changelog](${SITE}/changelog)
 - [Terms of Service](${SITE}/terms)
 - [Privacy Policy](${SITE}/privacy)
-- Email: charltonuw@gmail.com
+- Email: ${SUPPORT_EMAIL}
 - Built by [azoni](https://azoni.ai)
 
 Flesh and Blood is a registered trademark of Legend Story Studios (LSS). FaB Stats is a fan-made tool and is not produced, endorsed, supported, or affiliated with Legend Story Studios.

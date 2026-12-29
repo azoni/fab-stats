@@ -2,6 +2,7 @@
 
 import { type ReactNode } from "react";
 import { Bot, ExternalLink, HeartHandshake, MessageCircle, Megaphone, ShoppingCart, Sparkles } from "lucide-react";
+import { SupportEmail } from "@/components/support/SupportEmail";
 import { trackSupportClick } from "@/lib/analytics";
 
 type SupportLink = {
@@ -179,7 +180,7 @@ export default function SupportPageContent() {
             <h2 className="text-sm font-bold text-fab-text">Feedback keeps the site sharp</h2>
             <p className="mt-1 text-sm leading-6 text-fab-muted">
               Use Send Feedback from the Support sidebar menu or Settings when something feels broken,
-              confusing, too slow, or worth improving.
+              confusing, too slow, or worth improving. If you can&apos;t sign in, write to <SupportEmail />.
             </p>
           </div>
         </div>

@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { submitFeedback } from "@/lib/feedback";
 import { getAdminUid } from "@/lib/admin-check";
-import { MessageCircle, X } from "lucide-react";
+import { SUPPORT_EMAIL } from "@/lib/constants";
+import { Mail, MessageCircle, X } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -147,7 +148,15 @@ export function FeedbackModal({ open, onClose }: FeedbackModalProps) {
 
           <div className="mt-4 pt-4 border-t border-fab-border">
             <p className="text-xs text-fab-dim text-center mb-2">Or reach out directly</p>
-            <div className="flex items-center justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="inline-flex items-center gap-1.5 text-sm text-fab-muted hover:text-fab-gold transition-colors"
+                title={SUPPORT_EMAIL}
+              >
+                <Mail className="w-4 h-4" />
+                Email
+              </a>
               {adminUid && !isAdmin && (
                 <button
                   onClick={() => {

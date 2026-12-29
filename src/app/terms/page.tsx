@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { FileIcon } from "@/components/icons/NavIcons";
+import { SupportEmail } from "@/components/support/SupportEmail";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -18,7 +19,7 @@ export default function TermsPage() {
         <h1 className="text-lg font-bold text-fab-text leading-tight">Terms of Service</h1>
       </div>
       <div className="space-y-6 text-sm text-fab-muted leading-relaxed">
-        <p className="text-fab-text">Last updated: February 2026</p>
+        <p className="text-fab-text">Last updated: December 2026</p>
 
         <section>
           <h2 className="text-lg font-semibold text-fab-text mb-2">1. Acceptance of Terms</h2>
@@ -158,9 +159,7 @@ export default function TermsPage() {
           <h2 className="text-lg font-semibold text-fab-text mb-2">13. Contact</h2>
           <p>
             For questions about these terms, contact{" "}
-            <a href="mailto:charltonuw@gmail.com" className="text-fab-gold hover:underline">
-              charltonuw@gmail.com
-            </a>
+            <SupportEmail />
           </p>
         </section>
       </div>

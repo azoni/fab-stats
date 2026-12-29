@@ -7,6 +7,7 @@ import { consumeReturnTo } from "@/lib/return-to";
 import { auth } from "@/lib/firebase";
 import { waitForProfile } from "@/lib/firestore-storage";
 import { SignInLogo } from "@/components/auth/SignInLogo";
+import { SupportEmail } from "@/components/support/SupportEmail";
 
 const ERROR_MAP: Record<string, string> = {
   "auth/invalid-email": "Invalid email address.",
@@ -263,6 +264,9 @@ export default function LoginPage() {
                 : "Create Account"}
           </button>
         </form>
+        <p className="mt-3 text-center text-xs text-fab-dim">
+          Trouble signing in? Write to <SupportEmail />
+        </p>
 
         {/* Guest mode */}
         <div className="relative my-6">

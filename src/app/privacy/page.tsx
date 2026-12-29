@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LockIcon } from "@/components/icons/NavIcons";
+import { SupportEmail } from "@/components/support/SupportEmail";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -98,6 +99,7 @@ export default function PrivacyPage() {
           <p className="mt-2">These services also help to run FaB Stats:</p>
           <ul className="list-disc list-inside mt-2 space-y-1">
             <li><strong className="text-fab-text">Netlify</strong> hosts the site and runs its server functions</li>
+            <li><strong className="text-fab-text">Google Workspace</strong> runs our mailbox. When you write to us, your email and our answer are stored there</li>
             <li><strong className="text-fab-text">Anthropic:</strong> the assistant and the screenshot reader use Claude, an AI model by Anthropic. When you use them, Anthropic receives your question and the stats needed to answer it, or the picture you upload. We don&apos;t keep the picture</li>
             <li><strong className="text-fab-text">Neo4j:</strong> Player Scout searches a Neo4j database with the names and stats of public players. If you make your profile private, hide it from guests or delete your account, you are taken out within a day</li>
             <li><strong className="text-fab-text">Pictures and videos:</strong> some load directly from other sites, such as TCGplayer and YouTube. Like any website, these see your IP address when they do</li>
@@ -219,9 +221,7 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-semibold text-fab-text mb-2">14. Contact</h2>
           <p>
             For questions about this privacy policy or to exercise your data rights, contact{" "}
-            <a href="mailto:charltonuw@gmail.com" className="text-fab-gold hover:underline">
-              charltonuw@gmail.com
-            </a>
+            <SupportEmail />
           </p>
         </section>
       </div>

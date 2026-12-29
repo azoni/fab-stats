@@ -7,6 +7,7 @@
  *   - https://search.google.com/test/rich-results
  *   - https://validator.schema.org
  */
+import { SUPPORT_EMAIL } from "../constants";
 import {
   EntityType,
   SCHEMA_ORG_TYPE,
@@ -253,6 +254,7 @@ export function websiteJsonLd(): JsonLd {
       url: "https://www.fabstats.net/",
       logo: "https://www.fabstats.net/fab-stats-logo-1024.png",
       sameAs: ["https://x.com/FabStats", "https://discord.gg/WPP5aqCUHY"],
+      contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: SUPPORT_EMAIL },
     },
     potentialAction: {
       "@type": "SearchAction",
