@@ -1,6 +1,6 @@
 "use client";
 import { getHeroByName, getHeroPortraitUrl, resolveHeroName } from "@/lib/heroes";
-import { cdnImageUrl, nextHeroPicture } from "@/lib/image-cdn";
+import { cdnImageUrl } from "@/lib/image-cdn";
 import { buildOptimizedImageUrl } from "@/lib/profile-backgrounds";
 import { CardBackgroundPattern, OrnamentalDivider } from "@/components/share/CardOrnaments";
 import { getWrappedHighlights, type WrappedStats } from "@/lib/wrapped";
@@ -19,7 +19,11 @@ const C = {
 export const PICTURE_WIDTH = 380;
 export const PICTURE_HEIGHT = 475;
 
-/** The main hero fills the top. Without one it's the artwork other share cards use. */
+/** What other share cards use, too */
+const KEY_ART = buildOptimizedImageUrl("/backgrounds/fab-official/monarch-key-art.webp", 1080, 70);
+
+/** The main hero fills the top. Without a portrait of them, as for the newest ones, it's the
+ *  key art: their card art is on a site that doesn't let it into a saved picture. */
 function Backdrop({ heroName }: { heroName?: string }) {
   const hero = heroName ? getHeroByName(resolveHeroName(heroName) || heroName) : undefined;
   const portrait = hero ? getHeroPortraitUrl(hero.name) : null;
@@ -27,12 +31,12 @@ function Backdrop({ heroName }: { heroName?: string }) {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       key={heroName}
-      src={portrait ? cdnImageUrl(portrait, { w: 900, q: 80 }) : buildOptimizedImageUrl("/backgrounds/fab-official/monarch-key-art.webp", 1080, 70)}
+      src={portrait ? cdnImageUrl(portrait, { w: 900, q: 80 }) : KEY_ART}
       alt=""
       className="absolute inset-x-0 top-0 h-[300px] w-full object-cover"
       style={{ objectPosition: "50% 12%" }}
       onError={(e) => {
-        if (!nextHeroPicture(e.currentTarget, portrait, hero?.imageUrl)) e.currentTarget.style.display = "none";
+        if (e.currentTarget.getAttribute("src") !== KEY_ART) e.currentTarget.src = KEY_ART;
       }}
     />
   );
@@ -71,7 +75,7 @@ export function WrappedPicture({ year, playerName, stats, showWinRate = true }: 
         <p className="mt-0.5 text-[40px] font-black leading-none tracking-tight" style={{ color: C.gold }}>{year} Wrapped</p>
         {playerName && <p className="mt-2 truncate text-lg font-bold leading-tight">{playerName}</p>}
         {hero && (
-          <p className="mt-0.5 truncate text-xs" style={{ color: C.muted }}>
+          <p className={`${playerName ? "mt-0.5" : "mt-2.5"} truncate text-xs`} style={{ color: C.muted }}>
             Main hero: <span className="font-semibold" style={{ color: C.text }}>{hero.name}</span>, {hero.matches.toLocaleString("en-US")} match{hero.matches === 1 ? "" : "es"}
           </p>
         )}
