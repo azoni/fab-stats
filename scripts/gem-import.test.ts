@@ -12,6 +12,7 @@ import heroData from "@/lib/generated/hero-data.json";
 import { gzipSync } from "node:zlib";
 import { parseExtensionJson, readImportLink } from "@/lib/gem-paste-import";
 import { findHeroByText } from "@/lib/heroes";
+import { localDateStr } from "@/lib/rolling-windows";
 import { GameFormat } from "@/types";
 import { parseHistoryPage } from "../netlify/functions/lib/gem-scraper";
 
@@ -90,6 +91,12 @@ test("text that is not a hero's full name stays Unknown", () => {
 test("the site reads the format names the importers send", () => {
   assert.equal(imported({ format: "Golden Age" }).format, GameFormat.GoldenAge);
   assert.equal(imported({ format: "Commoner" }).format, GameFormat.Other);
+});
+
+test("an event that is still running gets today's date, marked as a guess", () => {
+  const { date, dateGuessed } = imported({ date: "" });
+  assert.deepEqual([date, dateGuessed], [localDateStr(0), true]);
+  assert.deepEqual([imported({ date: "2026-12-05" }).date, imported({ date: "2026-12-05" }).dateGuessed], ["2026-12-05", undefined]);
 });
 
 test("the address from GEM opens packed and unpacked", async () => {

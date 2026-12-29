@@ -41,13 +41,10 @@ export function addMatch(match: Omit<MatchRecord, "id" | "createdAt">): MatchRec
   return newMatch;
 }
 
-export function updateMatch(id: string, updates: MatchUpdates): MatchRecord | null {
+export function updateMatches(ids: string[], updates: MatchUpdates): void {
   const data = getAppData();
-  const index = data.matches.findIndex((m) => m.id === id);
-  if (index === -1) return null;
-  data.matches[index] = { ...data.matches[index], ...updates };
-  setAppData(data);
-  return data.matches[index];
+  const edited = new Set(ids);
+  setAppData({ ...data, matches: data.matches.map((m) => (edited.has(m.id) ? { ...m, ...updates } : m)) });
 }
 
 export function deleteMatch(id: string): boolean {

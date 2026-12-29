@@ -45,6 +45,7 @@ export function MissingHeroes({ events, onSet, hint }: {
     try {
       await onSet(picked.flatMap((event) => event.ids), hero);
       setNote({ text: `${hero} is set for ${countEvents(picked.length)}.` });
+      setChosenFormat(format); // Another one may have more events now
       setTicked(new Set());
       setHero("");
     } catch {

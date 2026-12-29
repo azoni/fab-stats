@@ -765,15 +765,24 @@ export interface HerolessEvent {
 }
 
 /** The events that don't say which hero the player used, newest first. One that went from
- *  Sealed to Draft comes once for each, as it takes a new hero there. */
+ *  Sealed to Draft comes once for each, as it takes a new hero there. So does each of two
+ *  events that only GEM's number tells apart (On Demand, two Armories on one day). */
 export function eventsWithoutHero(matches: MatchRecord[]): HerolessEvent[] {
-  return computeEventStats(matches).flatMap(({ eventName, eventDate, formats, matches: rounds }) =>
-    formats.flatMap((format) => {
-      const heroless = rounds.filter((m) => m.format === format && (!m.heroPlayed || m.heroPlayed === "Unknown"));
+  return computeEventStats(matches).flatMap(({ eventName, eventDate, matches: rounds }) => {
+    const severalEvents = new Set(rounds.map((m) => m.gemEventId).filter(Boolean)).size > 1;
+    const parts = new Map<string, MatchRecord[]>();
+    for (const m of rounds) {
+      if (m.heroPlayed && m.heroPlayed !== "Unknown") continue;
+      const part = severalEvents ? `${m.format}|${m.gemEventId ?? ""}` : m.format;
+      parts.set(part, [...(parts.get(part) ?? []), m]);
+    }
+    return [...parts.values()].flatMap((heroless) => {
       const { wins, losses, draws } = countResults(heroless);
-      return wins + losses + draws > 0 ? [{ eventName, eventDate, format, wins, losses, draws, ids: heroless.map((m) => m.id) }] : [];
-    })
-  );
+      return wins + losses + draws > 0
+        ? [{ eventName, eventDate, format: heroless[0].format, wins, losses, draws, ids: heroless.map((m) => m.id) }]
+        : [];
+    });
+  });
 }
 
 // ── Tournament Analytics ──

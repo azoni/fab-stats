@@ -179,3 +179,10 @@ test("events that miss a hero are listed by format, newest first", () => {
   );
   assert.deepEqual(eventsWithoutHero(complete), []);
 });
+
+test("two events that only GEM's number tells apart ask for a hero each", () => {
+  const onDemand = (rounds: string, gemEventId?: string) => played(rounds, { heroPlayed: "Unknown", gemEventId }, "On Demand");
+  const records = (matches: MatchRecord[]) => eventsWithoutHero(matches).map((e) => `${e.wins}-${e.losses}`);
+  assert.deepEqual(records([...onDemand("1W 2W", "1"), ...onDemand("1L", "2")]), ["2-0", "0-1"]);
+  assert.deepEqual(records([...onDemand("1W 2W", "1"), ...onDemand("3L")]), ["2-1"], "one event, partly from a CSV file");
+});

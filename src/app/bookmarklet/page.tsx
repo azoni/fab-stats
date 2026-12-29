@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { BookmarkletLink } from "@/components/import/BookmarkletLink";
 
 const BOOKMARKLET_CODE = `javascript:void(function(){var s=document.createElement('script');s.id='fab-stats-bookmarklet';s.src='https://www.fabstats.net/bookmarklet.js?v=2';document.body.appendChild(s)})()`;
 
@@ -170,10 +171,8 @@ export default function BookmarkletPage() {
             <span className="text-fab-gold font-bold">Option 1:</span> Drag this button to your bookmarks bar:
           </p>
           <div className="flex items-center gap-3 mb-4">
-            <a
-              href={BOOKMARKLET_CODE}
-              onClick={(e) => e.preventDefault()}
-              draggable
+            <BookmarkletLink
+              code={BOOKMARKLET_CODE}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light transition-colors text-sm cursor-grab active:cursor-grabbing"
             >
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -182,7 +181,7 @@ export default function BookmarkletPage() {
                 <line x1="12" y1="3" x2="12" y2="15" />
               </svg>
               FaB Stats Sync
-            </a>
+            </BookmarkletLink>
             <span className="text-xs text-fab-muted">Drag me to your bookmarks bar</span>
           </div>
 

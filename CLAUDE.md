@@ -69,7 +69,7 @@ npm run format:check      # Check formatting without writing
 
 ### Import Pipeline
 
-6 import methods all feed into `importMatchesFirestore()`. Duplicates are recognised in one place, `src/lib/match-dedup.ts`, which guests, the sandbox and the server sync use too: an import adds new matches and fills in what stored ones were missing, it never changes a stored value.
+6 import methods all feed into `importMatchesFirestore()`. Duplicates are recognised in one place, `src/lib/match-dedup.ts`, which guests, the sandbox and the server sync use too: an import adds new matches and fills in what stored ones were missing, it never changes a stored value. The one exception is the date of an event that was still running: GEM doesn't show it yet, so it's a guess (`dateGuessed`) until an import brings the real one.
 1. **Browser Extension** (`content.js`) — scrapes all pages of the GEM history, opens /import with the matches in the address
 2. **Bookmarklet** (`public/bookmarklet.js`) — the same without an extension; its address is packed with gzip. Both are read by `readImportLink()`
 3. **Copy-Paste** (`gem-paste-import.ts`) — heuristic parsing with 20+ regex patterns

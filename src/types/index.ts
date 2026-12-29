@@ -18,6 +18,9 @@ export interface MatchRecord {
   source?: "extension" | "bookmarklet" | "csv" | "paste" | "manual";
   extensionVersion?: string;
   gemEventId?: string;
+  /** GEM shows no date while an event is running, so `date` is the day of the import.
+   *  The next import that knows the real one corrects it (match-dedup.ts). */
+  dateGuessed?: boolean;
   heroSuggestionSent?: string;
   /** ISO timestamp of the last user-initiated edit. Set automatically by
    *  the edit handler in the UI whenever a user manually changes match

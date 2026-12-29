@@ -276,7 +276,7 @@
       var played = findHero(heroTexts);
       events.push({
         gemEventId: eventEl.id || "", name: titleEl ? titleEl.textContent.trim() : "",
-        date: meta.date || (details ? "" : new Date().toISOString().split("T")[0]),
+        date: meta.date, // Empty while an event is running: the site takes today and corrects it later
         venue: meta.venue, eventType: meta.eventType, format: meta.format, rated: meta.rated,
         xpModifier: meta.xpModifier, hero: played.hero, heroText: played.heroText, matches: matches,
       });
@@ -318,8 +318,14 @@
   function eventsSoFar() {
     var history = [];
     for (var n = 1; n <= pageCount; n++) history = history.concat(pages[n] || []);
-    var ids = new Set(history.map(function (e) { return e.gemEventId; }).filter(Boolean));
-    return playerEvents.filter(function (e) { return !ids.has(e.gemEventId); }).concat(history);
+    // On the player page and in the history, or on two pages because GEM got a new event meanwhile
+    var seen = new Set();
+    function isNew(e) {
+      if (!e.gemEventId) return true;
+      return !seen.has(e.gemEventId) && !!seen.add(e.gemEventId);
+    }
+    history = history.filter(isNew);
+    return playerEvents.filter(isNew).concat(history);
   }
 
   function countMatches(events) {
