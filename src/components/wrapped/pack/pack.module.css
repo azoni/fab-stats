@@ -1,0 +1,396 @@
+/* The window around the pack looks like the cards in it, and the same in every theme of the site.
+   That's why it has rules of its own: the themes restyle headings, gold buttons and focus rings. */
+
+.window {
+  --color-fab-gold: #f0bd55;
+  --color-fab-gold-light: #ffdc82;
+  --color-fab-text: #f8f1e6;
+  --color-fab-muted: #d9c8ab;
+  --color-fab-dim: #b3a287;
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+  background: #080604;
+  color: var(--color-fab-text);
+  outline: none;
+  color-scheme: dark;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 1;
+  transition: opacity 0.7s;
+}
+.stage.away {
+  opacity: 0;
+}
+.stage.tappable {
+  cursor: pointer;
+}
+
+/* ── The buttons and texts, below the card or beside it ── */
+
+.panel {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 2.5rem 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, transparent, rgb(8 6 4 / 0.62) 45%);
+  text-align: center;
+  pointer-events: none;
+}
+.panel > * {
+  pointer-events: auto;
+}
+.panel.beside {
+  inset: 0 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  width: min(25rem, 46vw);
+  overflow-y: auto;
+  padding: 1rem max(1.75rem, env(safe-area-inset-right)) 1rem 0.25rem;
+  background: none;
+  pointer-events: auto;
+}
+.inner {
+  width: 100%;
+  max-width: 24rem;
+  margin: 0 auto;
+}
+.busy {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.busy * {
+  pointer-events: none;
+}
+.arrive {
+  animation: arrive 0.6s ease-out both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.window .title {
+  font-family: var(--font-cinzel), Georgia, "Times New Roman", serif;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+  color: transparent;
+  background: linear-gradient(180deg, #fff0c2 12%, #f3c765 50%, #c98d34 62%, #ffdf97 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  /* Every line gets the metal, not all of them together */
+  display: inline;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.window .title:focus {
+  outline: none;
+}
+.beside .title {
+  font-size: clamp(1.6rem, 2.6vw, 2.1rem);
+}
+.sub {
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--color-fab-muted);
+  text-wrap: balance;
+}
+.beside .sub {
+  font-size: 0.95rem;
+}
+
+/* A plate with its corners cut in, like the name on a card */
+.window .plate {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3.1rem;
+  padding: 0 1rem;
+  font-family: var(--font-cinzel), Georgia, "Times New Roman", serif;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: #ffe3a1;
+  cursor: pointer;
+  border-radius: 0;
+  transition:
+    filter 0.15s,
+    transform 0.15s;
+}
+.plate::before,
+.plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.plate::before {
+  --cut: 9px;
+  --corner: transparent calc(var(--cut) - 0.5px), #000 var(--cut);
+  background: linear-gradient(90deg, rgb(240 189 85 / 0.42) var(--done, 0%), rgb(20 12 6 / 0.72) 0);
+  -webkit-mask:
+    radial-gradient(circle at 0 0, var(--corner)) 0 0 / 51% 51% no-repeat,
+    radial-gradient(circle at 100% 0, var(--corner)) 100% 0 / 51% 51% no-repeat,
+    radial-gradient(circle at 0 100%, var(--corner)) 0 100% / 51% 51% no-repeat,
+    radial-gradient(circle at 100% 100%, var(--corner)) 100% 100% / 51% 51% no-repeat;
+  mask:
+    radial-gradient(circle at 0 0, var(--corner)) 0 0 / 51% 51% no-repeat,
+    radial-gradient(circle at 100% 0, var(--corner)) 100% 0 / 51% 51% no-repeat,
+    radial-gradient(circle at 0 100%, var(--corner)) 0 100% / 51% 51% no-repeat,
+    radial-gradient(circle at 100% 100%, var(--corner)) 100% 100% / 51% 51% no-repeat;
+}
+.plate::after {
+  border: 12px solid transparent;
+  border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36'%3E%3Cpath d='M9 .75H27A8.25 8.25 0 0 0 35.25 9V27A8.25 8.25 0 0 0 27 35.25H9A8.25 8.25 0 0 0 .75 27V9A8.25 8.25 0 0 0 9 .75Z' fill='none' stroke='%23d9a94c' stroke-width='1.5'/%3E%3C/svg%3E")
+    12;
+}
+.window .gold {
+  color: #1d1206;
+}
+.gold::before {
+  background: linear-gradient(180deg, #ffecb4, #f7d077 32%, #e0a846 55%, #ecbb58 72%, #ffe3a3);
+}
+.gold::after {
+  inset: 3px;
+  border-width: 8px;
+  opacity: 0.55;
+  border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M7 .5H17A6.5 6.5 0 0 0 23.500 7V17A6.5 6.5 0 0 0 17 23.500H7A6.5 6.5 0 0 0 .5 17V7A6.5 6.5 0 0 0 7 .5Z' fill='none' stroke='%237a4d12' stroke-width='1'/%3E%3C/svg%3E")
+    8;
+}
+.window .plate:hover {
+  filter: brightness(1.12);
+}
+.window .plate:active {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+}
+.window .plate:disabled {
+  cursor: default;
+  filter: none;
+  transform: none;
+}
+.window .plate:disabled > * {
+  opacity: 0.65;
+}
+
+.window .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-fab-muted);
+  cursor: pointer;
+  text-underline-offset: 4px;
+}
+.window .link:hover {
+  color: var(--color-fab-gold-light);
+  text-decoration: underline;
+}
+
+.window .close {
+  position: absolute;
+  top: max(0.5rem, env(safe-area-inset-top));
+  right: max(0.5rem, env(safe-area-inset-right));
+  padding: 0.75rem;
+  color: var(--color-fab-muted);
+  cursor: pointer;
+}
+.window .close:hover {
+  color: var(--color-fab-gold-light);
+}
+
+.window :is(.plate, .link, .close):focus-visible,
+.shapes label:has(:focus-visible),
+.check:has(:focus-visible) {
+  outline: 2px solid var(--color-fab-gold-light);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+/* ── How many cards are left ── */
+
+.pips {
+  display: flex;
+  justify-content: center;
+  gap: 0.375rem;
+}
+.pips li {
+  width: 10px;
+  height: 14px;
+  border: 1px solid rgb(240 189 85 / 0.5);
+  border-radius: 2px;
+  transition: background-color 0.3s;
+}
+.pips .seen {
+  background: rgb(240 189 85 / 0.38);
+}
+.pips .now {
+  background: #ffdc82;
+  border-color: #ffdc82;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.875rem;
+}
+.main {
+  flex: 1;
+  max-width: 15rem;
+  min-width: 0;
+}
+.window .back {
+  width: 3.1rem;
+  flex: none;
+  padding: 0;
+}
+.spacer {
+  width: 3.1rem;
+  flex: none;
+}
+
+/* ── Sharing ── */
+
+.options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--color-fab-muted);
+}
+.shapes {
+  display: flex;
+  gap: 0.25rem;
+}
+.shapes label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.7rem;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.shapes label:has(:checked) {
+  background: rgb(240 189 85 / 0.17);
+  color: var(--color-fab-gold-light);
+}
+.shape {
+  width: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  cursor: pointer;
+}
+.check input {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--color-fab-gold);
+  outline: none;
+}
+
+.preview {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  align-items: center;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+.preview .options {
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0;
+}
+.thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 10.7rem;
+}
+.thumb canvas {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px rgb(240 189 85 / 0.35),
+    0 14px 30px -12px #000;
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+}
+.window .buttons .plate {
+  padding: 0 0.6rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.preview + .buttons {
+  margin-top: 1.25rem;
+}
+.wide {
+  grid-column: 1 / -1;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 1.5rem;
+  margin-top: 0.25rem;
+}
+.hint {
+  margin-top: 0.25rem;
+  text-wrap: balance;
+}
+
+/* Beside the card everything starts at the left */
+.panel.beside {
+  text-align: left;
+}
+.beside :is(.row, .pips, .links) {
+  justify-content: flex-start;
+}
+.beside .links {
+  gap: 0 1.25rem;
+  margin: 0.75rem 0 0 -0.25rem;
+}
+.beside .spacer {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrive {
+    animation: none;
+  }
+}

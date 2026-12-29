@@ -8,7 +8,6 @@ import { GameFormat, MatchResult, type MatchRecord } from "@/types";
 import {
   computeWrappedStats,
   getDefaultWrappedYear,
-  getWrappedHighlights,
   getWrappedSeason,
   getWrappedYears,
 } from "@/lib/wrapped";
@@ -74,30 +73,6 @@ test("the home page offers the review in December and January", () => {
   assert.equal(getWrappedSeason(new Date("2027-02-01T00:00:00Z")), null);
 });
 
-test("the picture tells the proudest things first, and names nobody", () => {
-  const final = ["Round P1", "Round P2", "Round P3"].map((round) => match("2026-05-01", round, Win));
-  const tournament = computeWrappedStats([...wins("2026-05-01", 5), ...final, match("2026-06-01", "Round 1", Loss)]);
-  assert.deepEqual(getWrappedHighlights(tournament), [
-    { label: "Event win", value: "1" },
-    { label: "Top 8", value: "1" },
-    { label: "Best streak", value: "8 wins" },
-    { label: "Opponents", value: "9" },
-  ]);
-
-  // Someone who lost every match at one store has something to show as well
-  const armory = Array.from({ length: 5 }, (_, i) =>
-    match("2026-03-07", `Round ${i + 1}`, Loss, { opponentName: "Robin Example", venue: "Example Games", eventType: "Armory" }),
-  );
-  const highlights = getWrappedHighlights(computeWrappedStats(armory));
-  assert.deepEqual(highlights, [
-    { label: "Opponents", value: "1" },
-    { label: "Busiest month", value: "Mar" },
-    { label: "Main format", value: "CC" },
-    { label: "Formats", value: "1" },
-  ]);
-  assert.doesNotMatch(JSON.stringify(highlights), /Robin|Example/);
-});
-
 test("byes are in none of the counts", () => {
   const stats = computeWrappedStats([
     ...wins("2026-05-01", 5),
@@ -142,4 +117,30 @@ test("nobody is a nemesis to a player who beats everyone", () => {
   );
   assert.equal(stats.nemesis, null);
   assert.equal(stats.rival?.name, "Robin Example");
+});
+
+test("a store is one store however it is spelled, and an event title is none", () => {
+  const at = (venue: string, count: number) =>
+    wins("2026-05-01", count).map((m, i) => ({ ...m, id: `${venue}-${i}`, venue }));
+  const stats = computeWrappedStats([
+    ...at("Example Games", 2),
+    ...at("EXAMPLE  GAMES (1234567)", 3),
+    ...at("Riverside Hobbies", 4),
+    ...at("Road to Nationals Example Town", 6),
+    match("2026-05-02", "Round 1", Bye, { venue: "Bye Town Games" }),
+  ]);
+  assert.equal(stats.stores, 2);
+  assert.deepEqual(stats.homeVenue, { name: "Example Games", matches: 5, winRate: 100 });
+});
+
+test("a hero who only had a bye wasn't played", () => {
+  const stats = computeWrappedStats([
+    ...wins("2026-05-01", 5),
+    match("2026-05-02", "Round 1", Bye, { heroPlayed: "Dash I/O" }),
+  ]);
+  assert.equal(stats.heroesPlayed, 1);
+  assert.deepEqual(
+    stats.heroes.map((h) => h.name),
+    ["Fang"],
+  );
 });

@@ -13,7 +13,7 @@ import { AchievementIcon } from "@/components/gamification/AchievementIcons";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { BADGE_ICON_MAP } from "@/components/profile/BadgeIcons";
 import { BadgeTierWrapper } from "@/components/profile/BadgeTierWrapper";
-import { WrappedCard } from "@/components/wrapped/WrappedCard";
+import { PackTeaser } from "@/components/wrapped/PackTeaser";
 import { useMatches } from "@/hooks/useMatches";
 import { PlacementShareModal } from "./PlacementShareCard";
 
@@ -398,7 +398,7 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
         </Link>
       )}
 
-      <WrappedCard matches={matches} afterImport />
+      <PackTeaser matches={matches} afterImport />
 
       {/* Badge Tier Up */}
       {matchBadgeTierUp && (() => {

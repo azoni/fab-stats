@@ -1,0 +1,84 @@
+/* A page of a card binder: nine pockets of clear film on black */
+.page {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(6px, 1.6vw, 12px);
+  width: 100%;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: clamp(8px, 2vw, 16px);
+  border-radius: 14px;
+  background: linear-gradient(160deg, #1c1712, #0d0a08);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.05),
+    0 30px 60px -30px rgb(0 0 0 / 0.8);
+}
+.pocket {
+  position: relative;
+  aspect-ratio: 5 / 7;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.025);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+/* The film shines a little */
+.pocket::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    115deg,
+    rgb(255 255 255 / 0.1),
+    transparent 28%,
+    transparent 72%,
+    rgb(255 255 255 / 0.05)
+  );
+  pointer-events: none;
+}
+.page .slot {
+  position: absolute;
+  inset: 3%;
+  cursor: pointer;
+  perspective: 700px;
+  border-radius: 6px;
+  transition: transform 0.25s;
+}
+.page .slot:hover {
+  transform: translateY(-3px);
+}
+.page .slot:focus-visible {
+  outline: 2px solid #ffdc82;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.turn {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+.faceUp {
+  transform: rotateY(180deg);
+}
+.card {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 5.4% / 3.9%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.card + .card {
+  transform: rotateY(180deg);
+}
+.card canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn,
+  .page .slot {
+    transition: none;
+  }
+}

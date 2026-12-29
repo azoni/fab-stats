@@ -34,8 +34,9 @@ import { GettingStartedCard } from "@/components/home/GettingStartedCard";
 import { DailyGamesStrip } from "@/components/home/DailyGamesStrip";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { HomeTabs } from "@/components/home/HomeTabs";
-import { WrappedCard } from "@/components/wrapped/WrappedCard";
+import { PackTeaser } from "@/components/wrapped/PackTeaser";
 import { getWrappedSeason } from "@/lib/wrapped";
+import { noPack } from "@/lib/wrapped-pack-state";
 
 // Modals — lazy-loaded (only rendered when opened)
 const ProfileShareModal = dynamic(() => import("@/components/profile/ProfileCard").then(m => ({ default: m.ProfileShareModal })), { ssr: false });
@@ -87,6 +88,10 @@ export function Dashboard() {
       .then(() => localStorage.setItem("fab_lb_sync", String(Date.now())))
       .catch(() => {});
   }, [isLoaded, profile, matches]);
+
+  useEffect(() => {
+    if (isLoaded && matches.length === 0) noPack();
+  }, [isLoaded, matches]);
 
   // Filtered matches
   const filteredMatches = useMemo(() => {
@@ -274,7 +279,7 @@ export function Dashboard() {
 
       {hasMatches && <HomeTabs />}
 
-      {hasMatches && <WrappedCard matches={matches} />}
+      {hasMatches && <PackTeaser matches={matches} />}
 
       {/* Daily games — the logged-in home never linked them before */}
       {hasMatches && <DailyGamesStrip />}

@@ -36,8 +36,8 @@ const changelog: Entry[] = [
     date: "Late December 2026",
     id: "late-december-2026",
     changes: [
+      { type: "new", text: "Your 2026 Wrapped is a booster pack. Tear it open on the home page: up to eight cards about your year, as rare as your numbers are among all players, and a cold foil to share as a picture or a video. The foil names none of your opponents, and you decide whether it shows your win rate." },
       { type: "new", text: "Your first import is done in one step: everything is saved right away, and heroes that GEM doesn't know can wait. Pick a hero and tick all the events where you played it, right after the import or any time with \"Set heroes\" on the Events page." },
-      { type: "new", text: "Your 2026 Wrapped is on the home page, with a picture of your year to share. It names none of your opponents, and you decide whether it shows your win rate." },
       { type: "improved", text: "The bookmarklet reads your whole GEM history with one tap, on phones too, and brings along events that are still running. It used to read one page at a time. If you have it already, there's nothing to set up again." },
       { type: "fixed", text: "You can drag the bookmarklet to your bookmarks bar again. The bookmark you got that way did nothing." },
       { type: "fixed", text: "Events you import while they are still running end up on the right day. If one of yours is a day off, your next import corrects it." },

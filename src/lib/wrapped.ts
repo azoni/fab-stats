@@ -1,6 +1,7 @@
 import type { MatchRecord } from "@/types";
 import { MatchResult } from "@/types";
 import {
+  inOrderPlayed,
   computeOverallStats,
   computeHeroStats,
   computeOpponentStats,
@@ -10,13 +11,18 @@ import {
   computeVenueStats,
 } from "./stats";
 import { countOpponents } from "./opponent-groups";
+import { slugifyStoreName, storeName } from "./venue-normalize";
 
 export interface WrappedStats {
   totalMatches: number;
   totalEvents: number;
   dateRange: { first: string; last: string };
   record: { wins: number; losses: number; draws: number; winRate: number };
+  /** Days with at least one match */
+  daysPlayed: number;
   heroesPlayed: number;
+  /** All heroes, the most played first */
+  heroes: { name: string; matches: number; wins: number }[];
   opponents: number;
   mostPlayedHero: { name: string; matches: number; winRate: number } | null;
   bestHero: { name: string; matches: number; winRate: number } | null;
@@ -36,10 +42,14 @@ export interface WrappedStats {
     winRate: number;
   } | null;
   longestWinStreak: number;
+  /** The days it began and ended */
+  winStreakDates: { from: string; to: string } | null;
   longestLossStreak: number;
   formatBreakdown: { name: string; count: number }[];
   favoriteFormat: { name: string; count: number; winRate: number } | null;
   homeVenue: { name: string; matches: number; winRate: number } | null;
+  /** Different stores and other places to play */
+  stores: number;
   eventTypeBreakdown: { type: string; count: number; winRate: number }[];
   monthlyData: {
     month: string;
@@ -50,7 +60,12 @@ export interface WrappedStats {
   bestMonth: { month: string; matches: number; winRate: number } | null;
   busiestMonth: { month: string; matches: number } | null;
   playoffAppearances: { top8: number; top4: number; finals: number; titles: number };
+  /** How many of all matches were at events above the level of an Armory, 0 to 1 */
+  bigEventShare: number;
 }
+
+/** All others are events people prepare for or travel to. */
+const EVERYDAY_EVENTS = new Set(["Armory", "Super Armory", "Pre-Release", "On Demand", "Practice", "Other"]);
 
 const MONTH_NAMES = [
   "Jan",
@@ -69,6 +84,10 @@ const MONTH_NAMES = [
 
 /** Matches a year needs before there is anything to look back on. */
 export const MIN_WRAPPED_MATCHES = 5;
+
+/** What a player reads who has some, but not enough. */
+export const tooFewMatches = (played: number, year: string) =>
+  `Only ${played} match${played === 1 ? "" : "es"} from ${year} ${played === 1 ? "is" : "are"} here. From ${MIN_WRAPPED_MATCHES} on, your year comes as a booster pack.`;
 
 const isPlayed = (m: MatchRecord) => m.result !== MatchResult.Bye;
 
@@ -110,15 +129,43 @@ export function getDefaultWrappedYear(matches: MatchRecord[], today = new Date()
   return years[0] ?? String(today.getUTCFullYear());
 }
 
+/** Nothing here is older than this year. */
+export const isFirstYear = (matches: MatchRecord[], year: string) =>
+  matches.length > 0 && matches.every((m) => (m.date || "") >= year);
+
+/** When the longest run of wins was. It counts like the streak itself: byes neither
+ *  end nor extend it. */
+function longestWinStreakDates(matches: MatchRecord[]): WrappedStats["winStreakDates"] {
+  let best = { length: 0, from: "", to: "" };
+  let run = { length: 0, from: "" };
+  for (const m of inOrderPlayed(matches)) {
+    if (!isPlayed(m)) continue;
+    run = m.result === MatchResult.Win ? { length: run.length + 1, from: run.length ? run.from : m.date } : { length: 0, from: "" };
+    if (run.length > best.length) best = { ...run, to: m.date };
+  }
+  return best.length > 0 ? { from: best.from, to: best.to } : null;
+}
+
+/** The matches with one spelling for every store. Some venues only repeat the title of the
+ *  event: those are no store. */
+function atStores(matches: MatchRecord[]): MatchRecord[] {
+  const spelled = new Map<string, string>();
+  return matches.flatMap((m) => {
+    const name = storeName(m.venue);
+    const store = slugifyStoreName(name);
+    if (store.length < 2) return [];
+    if (!spelled.has(store)) spelled.set(store, name);
+    return [{ ...m, venue: spelled.get(store) }];
+  });
+}
+
 export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
   const overall = computeOverallStats(matches);
   const heroStats = computeHeroStats(matches);
   const opponentStats = computeOpponentStats(matches);
   const eventStats = computeEventStats(matches);
   const eventTypeStats = computeEventTypeStats(matches);
-  const venueStats = computeVenueStats(matches).filter(
-    (v) => v.venue !== "Unknown"
-  );
+  const stores = computeVenueStats(atStores(matches)).filter((v) => v.totalMatches > 0);
 
   // Date range
   const sorted = [...matches].sort(
@@ -129,8 +176,8 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
     last: sorted[sorted.length - 1]?.date || "",
   };
 
-  // Hero stats — filter out "Unknown"
-  const realHeroes = heroStats.filter((h) => h.heroName !== "Unknown");
+  // Hero stats — without "Unknown", and without heroes who only had a bye
+  const realHeroes = heroStats.filter((h) => h.heroName !== "Unknown" && h.totalMatches > 0);
   const mostPlayedHero =
     realHeroes.length > 0
       ? {
@@ -220,11 +267,11 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
 
   // Home venue
   const homeVenue =
-    venueStats.length > 0
+    stores.length > 0
       ? {
-          name: venueStats[0].venue,
-          matches: venueStats[0].totalMatches,
-          winRate: venueStats[0].winRate,
+          name: stores[0].venue,
+          matches: stores[0].totalMatches,
+          winRate: stores[0].winRate,
         }
       : null;
 
@@ -291,41 +338,29 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
       draws: overall.totalDraws,
       winRate: overall.overallWinRate,
     },
+    daysPlayed: new Set(matches.filter(isPlayed).map((m) => m.date)).size,
     heroesPlayed: realHeroes.length,
+    heroes: realHeroes.map(({ heroName, totalMatches, wins }) => ({ name: heroName, matches: totalMatches, wins })),
     opponents: countOpponents(matches),
     mostPlayedHero,
     bestHero,
     nemesis,
     rival,
     longestWinStreak: overall.streaks.longestWinStreak,
+    winStreakDates: longestWinStreakDates(matches),
     longestLossStreak: overall.streaks.longestLossStreak,
     formatBreakdown,
     favoriteFormat,
     homeVenue,
+    stores: stores.length,
     eventTypeBreakdown,
     monthlyData,
     bestMonth,
     busiestMonth,
     playoffAppearances: { top8, top4, finals, titles },
+    bigEventShare:
+      overall.totalMatches > 0
+        ? eventTypeStats.reduce((n, e) => (EVERYDAY_EVENTS.has(e.eventType) ? n : n + e.totalMatches), 0) / overall.totalMatches
+        : 0,
   };
-}
-
-/** What players call the formats whose names are too long for the picture. */
-const FORMAT_SHORT: Record<string, string> = { "Classic Constructed": "CC", "Ultimate Pit Fight": "UPF" };
-
-/** The four things the picture tells beside the record, the proudest first. The
- *  picture is for everybody to see, so it names neither opponents nor stores. */
-export function getWrappedHighlights(stats: WrappedStats): { label: string; value: string }[] {
-  const { top8, titles } = stats.playoffAppearances;
-  const highlights: { label: string; value: string | number | false | undefined }[] = [
-    { label: titles === 1 ? "Event win" : "Event wins", value: titles > 0 && titles },
-    { label: top8 === 1 ? "Top 8" : "Top 8s", value: top8 > 0 && top8 },
-    { label: "Best streak", value: stats.longestWinStreak >= 2 && `${stats.longestWinStreak} wins` },
-    { label: "Opponents", value: stats.opponents > 0 && stats.opponents },
-    { label: "Busiest month", value: stats.busiestMonth?.month },
-    { label: "Heroes played", value: stats.heroesPlayed > 1 && stats.heroesPlayed },
-    { label: "Main format", value: FORMAT_SHORT[stats.favoriteFormat?.name ?? ""] ?? stats.favoriteFormat?.name },
-    { label: "Formats", value: stats.formatBreakdown.length },
-  ];
-  return highlights.flatMap(({ label, value }) => (value ? [{ label, value: String(value) }] : [])).slice(0, 4);
 }

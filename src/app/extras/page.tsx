@@ -8,7 +8,7 @@ const extras = [
   {
     href: "/wrapped",
     title: "Season Wrapped",
-    text: "Your year in review: record, main hero, nemesis, streaks, and month-by-month form, with a picture to share.",
+    text: "Your year in a booster pack: cards about your record, main hero, rival, and best streak, and a cold foil to share.",
     icon: <Gift className="h-5 w-5" />,
     accent: "text-amber-300",
   },

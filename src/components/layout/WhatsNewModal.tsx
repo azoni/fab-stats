@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { trackSupportClick } from "@/lib/analytics";
+import { mayPackOpen } from "@/lib/wrapped-pack-state";
 import { CalendarDays, EyeOff, Grid3x3, Pencil, Trophy, Zap } from "lucide-react";
 
 const WHATS_NEW_VERSION = "2026-12";
@@ -55,10 +56,12 @@ export function WhatsNewModal() {
         return;
       }
       localStorage.setItem("fab-visited", new Date().toISOString());
+      // Two windows at once would be too much: the news waits for the next page
+      if (mayPackOpen()) return;
     } catch {
       return; // storage unavailable — would re-show every visit, so skip
     }
-    const t = setTimeout(() => setOpen(true), 600);
+    const t = setTimeout(() => setOpen(!document.querySelector('[role="dialog"]')), 600);
     return () => clearTimeout(t);
   }, []);
 
