@@ -17,7 +17,8 @@ import {
   type WrappedCard,
   type WrappedRanks,
 } from "@/lib/wrapped-cards";
-import { rankYears } from "./gen-wrapped-ranks";
+import counted from "@/lib/generated/wrapped-ranks.json";
+import { numbersOf, rankYears } from "@/lib/wrapped-ranks";
 
 const { Win, Loss, Draw, Bye } = MatchResult;
 
@@ -93,9 +94,8 @@ test("the rarities go from Super Rare to Fabled", () => {
   assert.deepEqual([49, 50, 75, 90, 98].map(rarityOf), [undefined, "Super Rare", "Majestic", "Legendary", "Fabled"]);
 });
 
-test("the counted year of 2026 has every number the cards ask for", async () => {
-  const counted = (await loadWrappedRanks("2026"))!;
-  assert.equal(counted.year, 2026);
+test("the comparison that comes with the site has every number the cards ask for", async () => {
+  assert.ok(counted.year >= 2026);
   assert.ok(counted.players > 1000);
   for (const [stat, values] of Object.entries(counted.stats)) {
     assert.equal(values.length, 99, stat);
@@ -124,7 +124,7 @@ test("counting the years of all players keeps nothing but sorted numbers", () =>
       ],
     }),
   );
-  const counted = rankYears(2026, "2026-12-29", players);
+  const counted = rankYears(2026, "2026-12-29", players.map(numbersOf));
   assert.equal(counted.players, 200);
   assert.equal(counted.stats.matches.length, 99);
   // 100 of the 200 have less than 101. The steps round down, so no card claims more than is true.

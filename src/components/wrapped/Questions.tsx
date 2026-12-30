@@ -22,7 +22,7 @@ export function Questions({
     },
     {
       ask: "What makes a card Majestic or Legendary?",
-      answer: `Real numbers. Your year is compared with the ${season ?? "2026"} of ${players.toLocaleString("en-US")} players on FaB Stats: ahead of half of them is Super Rare, of 75% Majestic, of 90% Legendary, and of 98% Fabled.`,
+      answer: `Real numbers. Your year is compared with the ${season ?? "year"} of more than ${(Math.floor(players / 100) * 100).toLocaleString("en-US")} players on FaB Stats: ahead of half of them is Super Rare, of 75% Majestic, of 90% Legendary, and of 98% Fabled.${season ? " Everybody who imports is counted within minutes, so a rarity can still change." : ""}`,
     },
     {
       ask: "Who sees my cards?",

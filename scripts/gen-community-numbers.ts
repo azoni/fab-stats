@@ -1,6 +1,8 @@
 /**
  * Writes src/lib/generated/community-numbers.json: what the community's matches say
  * about each hero, as of today. See src/lib/community-numbers.ts for what it's for.
+ * In December and January also wrapped-ranks.json, what the years in the Wrapped packs are
+ * compared with, for packs that don't get the current comparison in time.
  *
  * Runs before every build and reads only what a signed-out visitor may read. When that
  * fails or looks incomplete, the last file stays and the build goes on: old numbers with
@@ -20,9 +22,12 @@ import {
   type MatchupRow,
 } from "../src/lib/matchup-snapshot-format";
 import type { CommunityNumbers, CommunityOverview, HeroMatchup, HeroTally } from "../src/lib/community-numbers";
+import { getWrappedSeason } from "../src/lib/wrapped";
+import type { WrappedRanks } from "../src/lib/wrapped-cards";
 import { GameFormat, type HeroMatchupDoc, type LeaderboardEntry } from "../src/types";
 
 const FILE = "src/lib/generated/community-numbers.json";
+const RANKS_FILE = "src/lib/generated/wrapped-ranks.json";
 const RECENT_DAYS = 90;
 /** Smaller matchups would only make the file larger: pages list them from 20 on. */
 const MIN_MATCHUP = 10;
@@ -210,6 +215,20 @@ export function doubt(next: CommunityNumbers, last: CommunityNumbers | null): st
   return null;
 }
 
+/** `netlify/functions/wrapped-ranks.mts` keeps it up to date. */
+async function storeRanks() {
+  const season = getWrappedSeason();
+  if (!season) return;
+  try {
+    const { data } = await read(`_wrapped_${season}`);
+    const ranks = JSON.parse(String(data)) as WrappedRanks;
+    writeFileSync(RANKS_FILE, `${JSON.stringify(ranks)}\n`);
+    console.log(`[community-numbers] The ${season} of ${ranks.players} players is what the packs compare with`);
+  } catch (err) {
+    console.warn(`[community-numbers] Kept the comparison in the packs: ${err instanceof Error ? err.message : err}`);
+  }
+}
+
 async function main() {
   const last = existsSync(FILE) ? (JSON.parse(readFileSync(FILE, "utf8")) as CommunityNumbers) : null;
   try {
@@ -225,6 +244,7 @@ async function main() {
     if (!last) throw err;
     console.warn(`[community-numbers] Kept the numbers of ${last.asOf}: ${err instanceof Error ? err.message : err}`);
   }
+  await storeRanks();
 }
 
 if (process.argv[1]?.replaceAll("\\", "/").endsWith("scripts/gen-community-numbers.ts")) void main();

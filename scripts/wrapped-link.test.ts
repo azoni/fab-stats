@@ -12,7 +12,7 @@ import {
   usernameOf,
 } from "@/lib/wrapped-link";
 import { buildWrappedCards, type WrappedRanks } from "@/lib/wrapped-cards";
-import ranks from "@/lib/generated/wrapped-2026.json";
+import ranks from "@/lib/generated/wrapped-ranks.json";
 import { EXAMPLE_NAME, EXAMPLE_YEAR } from "@/lib/wrapped-example";
 import rewrite from "../netlify/edge-functions/og-rewrite-wrapped";
 import { HANDLED } from "../netlify/functions/lib/account-deletion";

@@ -24,7 +24,7 @@ export type RankedStat =
   /** How much the best result counts: `finishScore()` */
   | "finish";
 
-/** What all players' years look like next to each other: `scripts/gen-wrapped-ranks.ts` counts it.
+/** What all players' years look like next to each other: `wrapped-ranks.ts` works it out.
  *  The values that 1%, 2%, ... 99% of the players stay within, or larger steps where there are fewer. */
 export interface WrappedRanks {
   year: number;
@@ -71,14 +71,30 @@ export interface WrappedCard {
 /** The two cards printed on cold foil: the biggest result, and the year itself */
 export const isFoil = ({ id }: Pick<WrappedCard, "id">) => id === "big" || id === "year";
 
-/** The years that were counted */
-const COUNTED: Record<string, () => Promise<{ default: WrappedRanks }>> = {
-  "2026": () => import("./generated/wrapped-2026.json"),
-};
+/** Years before this one were never counted. */
+const FIRST_COUNTED = "2026";
+/** How long a pack waits for the current comparison */
+const PATIENCE_MS = 2000;
 
-/** Null for a year that wasn't counted, or if it doesn't load: then its cards have no rarity. */
-export async function loadWrappedRanks(year: string): Promise<WrappedRanks | null> {
-  return (await COUNTED[year]?.().catch(() => null))?.default ?? null;
+async function findRanks(year: string): Promise<WrappedRanks | null> {
+  if (year < FIRST_COUNTED) return null;
+  const nothing = () => null;
+  const live = import("./wrapped-live").then((m) => m.readLiveRanks(year)).catch(nothing);
+  // From the day the site was built
+  const stored = import("./generated/wrapped-ranks.json").then((m): WrappedRanks => m.default, nothing);
+  const late = new Promise<null>((resolve) => setTimeout(resolve, PATIENCE_MS, null));
+  const found = (await Promise.race([live, late])) ?? (await stored);
+  return found?.year === Number(year) ? found : null;
+}
+
+const asked = new Map<string, Promise<WrappedRanks | null>>();
+
+/** What a year is compared with, the same for as long as the page is open. Null for a year that
+ *  wasn't counted, or if it doesn't load: then its cards have no rarity. */
+export function loadWrappedRanks(year: string): Promise<WrappedRanks | null> {
+  const ranks = asked.get(year) ?? findRanks(year);
+  asked.set(year, ranks);
+  return ranks;
 }
 
 const HAVE_A_RANK_FROM = 50;

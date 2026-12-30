@@ -1,4 +1,4 @@
-import ranks from "@/lib/generated/wrapped-2026.json";
+import ranks from "@/lib/generated/wrapped-ranks.json";
 import { getWrappedSeason } from "@/lib/wrapped";
 import { WrappedPageContent } from "./WrappedPageContent";
 

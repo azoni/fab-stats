@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { LINK_PICTURE } from "@/components/wrapped/pictures";
-import ranks from "@/lib/generated/wrapped-2026.json";
+import ranks from "@/lib/generated/wrapped-ranks.json";
 import { sharePicture } from "@/lib/share-picture";
 import { getWrappedSeason } from "@/lib/wrapped";
 import { SharedFoilPage } from "./SharedFoilPage";
