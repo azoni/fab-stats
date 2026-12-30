@@ -35,6 +35,11 @@ export function SharedFoilPage({ season, players }: { season: string | null; pla
     };
   }, [id]);
 
+  // The page came with this title, but the one of the build takes over when it comes alive
+  useEffect(() => {
+    if (link) document.title = link.title;
+  }, [link]);
+
   return (
     <>
       {link === null ? (
