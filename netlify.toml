@@ -17,9 +17,9 @@
   # (src/lib/image-cdn.ts). Unset locally: `next dev` has no /.netlify/images.
   NEXT_PUBLIC_IMAGE_CDN = "1"
 
-# Remote hosts the Image CDN may fetch from (hero portraits).
+# Remote hosts the Image CDN may fetch from (hero portraits, scans of cards).
 [images]
-  remote_images = ["https://dgmi4fxzalveh.cloudfront.net/.*"]
+  remote_images = ["https://dgmi4fxzalveh.cloudfront.net/.*", "https://tcgplayer-cdn.tcgplayer.com/product/.*"]
 
 # Only og-image renders with satori + resvg. Scoping the native binary + WOFF
 # fonts to it keeps ~4–5 MB out of the other 30 function bundles (log-visit,
