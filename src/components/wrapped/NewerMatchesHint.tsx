@@ -15,10 +15,10 @@ export function NewerMatchesHint({ matches, className = "" }: { matches: MatchRe
   const end = Math.min(Date.now(), Date.UTC(Number(season), 11, 31));
   if ((end - Date.parse(`${newest.slice(0, 10)}T00:00:00Z`)) / 86_400_000 < QUIET_DAYS) return null;
 
+  const day = localDate(newest).toLocaleDateString("en-US", { month: "long", day: "numeric" });
   return (
     <p className={`text-base leading-snug text-fab-dim ${className}`}>
-      Your newest match here is from {localDate(newest).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.
-      Played since?{" "}
+      Your newest match here is from {day.replace(" ", "\u00a0")}. Played since?{" "}
       <Link href="/import" className="whitespace-nowrap font-semibold text-fab-gold hover:underline">
         Import the rest
       </Link>

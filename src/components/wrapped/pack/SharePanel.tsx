@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { Copy, Download, Film, Share2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Film, Share2 } from "lucide-react";
 import { logActivity } from "@/lib/activity-log";
-import { canShareImages, handOverImage, saveImage, shareImage } from "@/lib/share-image";
+import { canShareImages, copyImage, saveImage, shareImage } from "@/lib/share-image";
 import type { Fonts } from "./canvas";
 import plates from "../plates.module.css";
 import css from "./pack.module.css";
+import { PLACES, type Place } from "./places";
 import { canMakeFilm, makeFilm, makePicture, SHAPES, type Picture, type Shape } from "./share";
 import type { PackView } from "./view";
 
@@ -14,15 +15,24 @@ const CALM_MS = 1100;
 
 const LABELS: Record<Shape, string> = { post: "Post", story: "Story" };
 
-type Note = "copied" | "words" | "unshared" | "saved" | "failed" | "filmed" | "film saved" | "no film";
+interface Note {
+  /** "kept": saved, because this browser can't copy pictures */
+  what: "copied" | "kept" | "saved" | "failed" | "filmed" | "film saved" | "no film";
+  /** Where the player wants to paste it */
+  place?: Place;
+}
 
-/** The year card as a picture or a film, for wherever the player posts. */
+/** The keys for pasting. None on a touch screen. */
+const pasteKeys = () =>
+  window.matchMedia("(hover: none)").matches ? null : [/Mac/.test(navigator.userAgent) ? "\u2318" : "Ctrl", "V"];
+
+/** The year card as a picture or a film, for wherever the player posts. A phone hands it to its
+ *  apps. A computer copies it for the places where pasting works, and saves it for the others. */
 export function SharePanel({
   view,
   fonts,
   year,
   text,
-  about,
   preview,
   edition,
   showWinRate,
@@ -33,8 +43,6 @@ export function SharePanel({
   year: string;
   /** What goes along with it */
   text: string;
-  /** Stands under the title until there is news */
-  about?: string;
   /** Shows the picture before it's shared */
   preview: boolean;
   /** Another drawing of the card needs another picture */
@@ -50,7 +58,8 @@ export function SharePanel({
   const [percent, setPercent] = useState<number | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [changing, setChanging] = useState(false);
-  const [phone] = useState(canShareImages);
+  const [sheet] = useState(canShareImages);
+  const [keys] = useState(pasteKeys);
   const thumb = useRef<HTMLDivElement>(null);
   const stop = useRef<AbortController | null>(null);
 
@@ -60,7 +69,7 @@ export function SharePanel({
   const drawing = changing || picture?.of !== what;
   const blob = picture?.made?.blob ?? null;
   const name = (extension: string) => `fab-stats-${year}-wrapped.${extension}`;
-  const words = { shareTitle: `${year} Wrapped`, shareText: text, fallbackText: text };
+  const words = { shareTitle: `${year} Wrapped`, shareText: text };
 
   // Made ahead of the tap: a phone only opens its share sheet right after one
   useEffect(() => {
@@ -107,23 +116,27 @@ export function SharePanel({
     }
   }
 
+  async function copyPicture(place?: Place) {
+    logActivity("wrapped_share", year);
+    if (blob && (await copyImage(blob))) return setNote({ what: "copied", place });
+    setNote({ what: saveImage(blob, name("png")) ? "kept" : "failed", place });
+  }
+
   async function sharePicture() {
     logActivity("wrapped_share", year);
-    if (phone && blob && (await shareImage(blob, { ...words, fileName: name("png") }))) return;
-    const done = await handOverImage(blob, { ...words, fileName: name("png") });
-    setNote(done === "image" ? "copied" : done === "text" ? "words" : done === "failed" ? "unshared" : null);
+    if (!blob || !(await shareImage(blob, { ...words, fileName: name("png") }))) await copyPicture();
   }
 
   function savePicture() {
     logActivity("wrapped_share", year);
-    setNote(saveImage(blob, name("png")) ? "saved" : "failed");
+    setNote({ what: saveImage(blob, name("png")) ? "saved" : "failed" });
   }
 
   async function handOverFilm(made: Blob) {
     logActivity("wrapped_share", year);
-    if (phone && (await shareImage(made, { ...words, fileName: name("mp4") }))) return;
+    if (sheet && (await shareImage(made, { ...words, fileName: name("mp4") }))) return;
     saveImage(made, name("mp4"));
-    setNote("film saved");
+    setNote({ what: "film saved" });
   }
 
   async function startFilm() {
@@ -136,38 +149,57 @@ export function SharePanel({
       const made = await makeFilm(view, shape, fonts, setPercent, abort.signal);
       setFilm({ blob: made, of: what });
       // A phone wants a new tap before it opens its share sheet
-      if (phone) setNote("filmed");
+      if (sheet) setNote({ what: "filmed" });
       else await handOverFilm(made);
     } catch {
-      if (!abort.signal.aborted) setNote("no film");
+      if (!abort.signal.aborted) setNote({ what: "no film" });
     }
     setPercent(null);
   }
 
-  const news: Record<Note, React.ReactNode> = {
-    copied: (
-      <>
-        Picture copied. Paste it into a chat or a{" "}
-        <a
-          href={`https://x.com/intent/post?text=${encodeURIComponent(text)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-semibold text-fab-gold-light underline underline-offset-4"
-        >
-          post on X
-        </a>
-        .
-      </>
-    ),
-    words: "This browser can't copy pictures, so the text was copied. Save the picture to post it.",
-    unshared: "That didn't work. Save the picture instead.",
-    saved: "Picture saved.",
-    failed: "The picture couldn't be made. Please try again.",
-    filmed: "Your video is ready.",
-    "film saved": "Video saved. It's ready to post.",
-    "no film": "The video couldn't be made on this device. The picture works.",
-  };
+  const place = note?.place;
   const ready = film?.of === what;
+
+  /** What happened, and what to do next */
+  function news(): [happened: string | null, next?: ReactNode] {
+    if (filming) return ["Making your video", !sheet && "The pack opens once more for it."];
+    switch (note?.what) {
+      case "copied": {
+        const where = place?.where ?? "in any chat or post";
+        if (!keys) return ["Picture copied", `Paste it ${where}.`];
+        return [
+          "Picture copied",
+          <>
+            Press{" "}
+            <span className={css.keys}>
+              <kbd>{keys[0]}</kbd> + <kbd>{keys[1]}</kbd>
+            </span>{" "}
+            {where}.
+          </>,
+        ];
+      }
+      case "kept":
+        return ["This browser can't copy pictures", "Upload it from your downloads."];
+      case "saved":
+        return ["Picture saved", "It's in your downloads. Upload it anywhere."];
+      case "failed":
+        return ["The picture couldn't be made", "Please try again."];
+      case "filmed":
+        return ["Your video is ready"];
+      case "film saved":
+        return ["Video saved", "Drag it from your downloads into any chat or post."];
+      case "no film":
+        return ["The video couldn't be made", "The picture works on this device."];
+      default:
+        return [
+          null,
+          sheet
+            ? "Straight to Discord, Instagram, X or any chat."
+            : "For Instagram, Reddit or TikTok, save it and upload it there.",
+        ];
+    }
+  }
+  const [happened, next] = news();
 
   const options = (
     <div className={css.options}>
@@ -199,16 +231,28 @@ export function SharePanel({
           aria-disabled={filming || changing}
           onChange={(e) => chooseWinRate(e.target.checked)}
         />
-        Show my win rate
+        Show win rate
       </label>
     </div>
   );
 
+  const filmButton = films && (
+    <button
+      type="button"
+      onClick={startFilm}
+      disabled={filming || changing}
+      style={{ "--done": `${percent ?? 0}%` } as React.CSSProperties}
+      className={`${plates.plate} ${sheet && ready ? plates.gold : ""} ${sheet ? "" : css.third}`}
+    >
+      {sheet && <Film className="h-4 w-4" />}
+      <span className="tabular-nums">
+        {filming ? `Making it, ${percent}%` : !sheet ? "Save video" : ready ? "Share video" : "Make a video"}
+      </span>
+    </button>
+  );
+
   return (
     <div>
-      <p role="status" className={css.sub}>
-        {note ? news[note] : about}
-      </p>
       {preview ? (
         <div className={css.preview}>
           <div ref={thumb} aria-hidden="true" className={css.thumb} />
@@ -217,40 +261,78 @@ export function SharePanel({
       ) : (
         options
       )}
-      <div className={css.buttons}>
-        <button
-          type="button"
-          onClick={sharePicture}
-          disabled={drawing || filming}
-          className={`${plates.plate} ${ready && phone ? "" : plates.gold} ${phone && films ? "" : css.wide}`}
-        >
-          {phone ? <Share2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          <span>{phone ? "Share picture" : "Copy picture"}</span>
-        </button>
-        {!phone && (
+      {sheet ? (
+        <div className={css.buttons}>
           <button
             type="button"
-            onClick={savePicture}
+            onClick={sharePicture}
             disabled={drawing || filming}
-            className={`${plates.plate} ${films ? "" : css.wide}`}
+            className={`${plates.plate} ${ready ? "" : plates.gold} ${films ? "" : css.wide}`}
           >
-            <Download className="h-4 w-4" />
-            <span>Save picture</span>
+            <Share2 className="h-4 w-4" />
+            <span>Share picture</span>
           </button>
-        )}
-        {films && (
-          <button
-            type="button"
-            onClick={startFilm}
-            disabled={filming || changing}
-            style={{ "--done": `${percent ?? 0}%` } as React.CSSProperties}
-            className={`${plates.plate} ${ready && phone ? plates.gold : ""}`}
+          {filmButton}
+        </div>
+      ) : (
+        <>
+          <h3 className={css.shareOn}>Share it on</h3>
+          <div className={css.buttons}>
+            {PLACES.map((p) => (
+              <button
+                key={p.name}
+                type="button"
+                aria-label={`Copy the picture for ${p.name}`}
+                onClick={() => copyPicture(p)}
+                disabled={drawing || filming}
+                // Gold is where it goes on. After a press that's the note, or the link in it.
+                className={`${plates.plate} ${css.place} ${place || filming ? css.quiet : plates.gold} ${p === place ? css.picked : ""}`}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d={p.logo} />
+                </svg>
+                <span>{p.name}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => copyPicture()}
+              disabled={drawing || filming}
+              className={`${plates.plate} ${films ? css.third : ""}`}
+            >
+              <span>Copy picture</span>
+            </button>
+            <button
+              type="button"
+              onClick={savePicture}
+              disabled={drawing || filming}
+              className={`${plates.plate} ${films ? css.third : ""}`}
+            >
+              <span>Save picture</span>
+            </button>
+            {filmButton}
+          </div>
+        </>
+      )}
+      <div role="status" className={`${css.note} ${sheet ? "" : css.steps}`}>
+        <p>
+          {happened && (
+            <strong>
+              {note && !["kept", "failed", "no film"].includes(note.what) && <Check aria-hidden="true" />}
+              {happened}
+            </strong>
+          )}
+          {next}
+        </p>
+        {place?.link && (
+          <a
+            href={place.link(text)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${plates.plate} ${plates.gold}`}
           >
-            <Film className="h-4 w-4" />
-            <span className="tabular-nums">
-              {filming ? `Making it, ${percent}%` : phone ? (ready ? "Share video" : "Make a video") : "Save video"}
-            </span>
-          </button>
+            Open {place.name}
+          </a>
         )}
       </div>
     </div>

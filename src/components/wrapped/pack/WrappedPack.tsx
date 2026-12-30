@@ -165,20 +165,21 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                     </div>
                   </>
                 ) : (
-                  view &&
-                  fonts && (
-                    <SharePanel
-                      view={view}
-                      fonts={fonts}
-                      year={year}
-                      text={shareText}
-                      about={last.because}
-                      preview={side && box.h >= 620}
-                      edition={edition}
-                      showWinRate={showWinRate}
-                      onShowWinRate={changeWinRate}
-                    />
-                  )
+                  <>
+                    {last.because && <p className={css.sub}>{last.because}</p>}
+                    {view && fonts && (
+                      <SharePanel
+                        view={view}
+                        fonts={fonts}
+                        year={year}
+                        text={shareText}
+                        preview={side && box.h >= 700}
+                        edition={edition}
+                        showWinRate={showWinRate}
+                        onShowWinRate={changeWinRate}
+                      />
+                    )}
+                  </>
                 )}
                 <div className={css.links}>
                   {!example && (
