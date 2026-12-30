@@ -1,0 +1,71 @@
+/* A display case for the pack on the pages of the site: dark, with a warm light on what's in it, and
+   the same in every theme. The themes restyle headings, so those count twice. */
+
+.case {
+  --color-fab-gold: #e6c06a;
+  --color-fab-dim: #a3937a;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgb(214 184 122 / 0.26);
+  border-radius: 16px;
+  background:
+    radial-gradient(var(--glow, 26rem 18rem at 4.5rem 60%), rgb(150 104 46 / 0.5), transparent 72%),
+    linear-gradient(180deg, #15100a, #080605);
+  box-shadow: 0 24px 50px -36px rgb(0 0 0 / 0.9);
+  color: #f4ead2;
+  font-family: var(--font-pack-text), Georgia, "Times New Roman", serif;
+  font-weight: 500;
+  color-scheme: dark;
+}
+/* On a phone from one side of the screen to the other */
+@media (max-width: 39.99rem) {
+  .wide {
+    margin-inline: -1rem;
+    border-width: 1px 0;
+    border-radius: 0;
+  }
+}
+
+.case .title {
+  font-family: var(--font-pack-title), Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0;
+  text-transform: none;
+  text-wrap: balance;
+  color: #f4ead2;
+}
+.case .text {
+  font-size: 1.125rem;
+  line-height: 1.45;
+  color: #c9b999;
+}
+.case .number {
+  font-family: var(--font-pack-title), Georgia, "Times New Roman", serif;
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: lining-nums;
+  color: #f4ead2;
+}
+.case .steps {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: #a3937a;
+}
+.steps li::marker {
+  color: #e6c06a;
+}
+
+.case .hide {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  padding: 0.5rem;
+  color: #a3937a;
+  cursor: pointer;
+}
+.case .hide:hover {
+  color: #f4ead2;
+}

@@ -6,6 +6,8 @@ import { ChevronLeft, X } from "lucide-react";
 import { logActivity } from "@/lib/activity-log";
 import { describeCard } from "@/lib/wrapped-cards";
 import { PackingText } from "../Packing";
+import { packFonts } from "./fonts";
+import plates from "../plates.module.css";
 import css from "./pack.module.css";
 import { canEncode } from "./share";
 import { SharePanel } from "./SharePanel";
@@ -107,7 +109,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
       <RadixDialog.Portal>
         <RadixDialog.Content
           aria-describedby={undefined}
-          className={css.window}
+          className={`${packFonts} ${css.window}`}
           onKeyDown={onKeyDown}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
@@ -153,7 +155,11 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                       It&apos;s free.
                     </p>
                     <div className={css.row}>
-                      <Link href={example.href} onClick={onClose} className={`${css.plate} ${css.gold} ${css.main}`}>
+                      <Link
+                        href={example.href}
+                        onClick={onClose}
+                        className={`${plates.plate} ${plates.gold} ${css.main}`}
+                      >
                         Get my own pack
                       </Link>
                     </div>
@@ -176,11 +182,11 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                 )}
                 <div className={css.links}>
                   {!example && (
-                    <Link href={`/wrapped?year=${year}`} onClick={onClose} className={css.link}>
+                    <Link href={`/wrapped?year=${year}`} onClick={onClose} className={plates.link}>
                       See all my numbers
                     </Link>
                   )}
-                  <button type="button" onClick={() => view?.seal()} className={css.link}>
+                  <button type="button" onClick={() => view?.seal()} className={plates.link}>
                     Open it again
                   </button>
                 </div>
@@ -216,16 +222,16 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                       type="button"
                       onClick={() => view?.prev()}
                       aria-label="Previous card"
-                      className={`${css.plate} ${css.back}`}
+                      className={`${plates.plate} ${css.back}`}
                     >
-                      <ChevronLeft className="h-5 w-5" />
+                      <ChevronLeft className="h-6 w-6" strokeWidth={1.5} />
                     </button>
                   )}
                   <button
                     type="button"
                     aria-disabled={busy}
                     onClick={busy ? undefined : forward}
-                    className={`${css.plate} ${css.main} ${stage === "cards" ? "" : css.gold}`}
+                    className={`${plates.plate} ${css.main} ${stage === "cards" ? "" : plates.gold}`}
                   >
                     {stage === "cards"
                       ? "Next card"
@@ -236,7 +242,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                   {(stage === "cards" || stage === "last") && index > 0 && <span className={css.spacer} />}
                 </div>
                 {(stage === "sealed" || stage === "loading") && (
-                  <button type="button" onClick={onClose} className={css.link}>
+                  <button type="button" onClick={onClose} className={plates.link}>
                     Later
                   </button>
                 )}
@@ -245,7 +251,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
           </div>
 
           <RadixDialog.Close aria-label="Close" className={css.close}>
-            <X className="h-6 w-6" />
+            <X className="h-7 w-7" strokeWidth={1.25} />
           </RadixDialog.Close>
         </RadixDialog.Content>
       </RadixDialog.Portal>

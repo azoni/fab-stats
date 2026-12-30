@@ -38,25 +38,27 @@ export const MIN_RANKED_WIN_RATE_MATCHES = 30;
 export interface WrappedCard {
   id: "grind" | "hero" | "bench" | "calendar" | "streak" | "rival" | "home" | "cut" | "year";
   name: string;
-  /** What a real card says at its foot */
-  type: string;
+  /** The large one in the painting */
   number?: string;
-  unit?: string;
-  /** Rules text, one line each. **Keywords** are bold. */
-  text: string[];
+  /** What it means */
+  text?: string;
   flavor?: string;
   rarity?: Rarity;
   /** Matches in each of the twelve months */
   months?: number[];
-  /** Heroes shown as small portraits */
+  /** Heroes who share the painting */
   portraits?: string[];
-  /** The hero whose portrait is the art. Without one, it's the painting that belongs to the card. */
+  /** The hero whose portrait is the painting. Without one, it's the one that belongs to the card. */
   hero?: string;
-  /** The three numbers and the ribbon of the year card */
-  columns?: { value: string; label: string }[];
-  ribbon?: string;
-  /** Why the player is what the year card calls them. Said beside the card. */
+
+  // Only on the year card
+
+  /** What kind of player it is */
+  type?: string;
+  /** And why. Said beside the card. */
   because?: string;
+  /** The three numbers */
+  columns?: { value: string; label: string }[];
 }
 
 /** The years that were counted */
@@ -84,26 +86,32 @@ export function rarityOf(percent: number): Rarity | undefined {
   return percent >= HAVE_A_RANK_FROM ? "Super Rare" : undefined;
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const day = (date: string) => localDate(date).toLocaleDateString("en-US", { month: "long", day: "numeric" });
 
 /** "March 7 to 21", "March 7 to April 2", or only "March 7" */
-function span(from: string, to: string): string {
+export function span(from: string, to: string): string {
   if (from === to) return day(from);
   const end = from.slice(0, 7) === to.slice(0, 7) ? String(localDate(to).getDate()) : day(to);
   return `${day(from)} to ${end}`;
 }
 
-const MONTHS = "January February March April May June July August September October November December".split(" ");
+export const MONTHS = "January February March April May June July August September October November December".split(
+  " ",
+);
 
 /** "Fang, Dracai of Blades" is Fang to everybody. */
 const firstName = (hero: string) => hero.split(",")[0];
 
+/** A name stays on one line. */
+const together = (name: string) => name.replaceAll(" ", "\u00a0");
+
 /** Young and grown up, a character is on two cards, and both in one pack need more than the first name. */
 function nameBeside(main: string, hero: string): string {
   const [first, other] = [hero, main].map((name) => name.split(/[ ,]/)[0]);
-  if (first !== other) return firstName(hero);
-  return getHeroByName(hero)?.young ? `Young ${first}` : hero;
+  if (first !== other) return together(firstName(hero));
+  return getHeroByName(hero)?.young ? together(`Young ${first}`) : hero;
 }
 
 const classOf = (hero: string | undefined) => {
@@ -166,9 +174,6 @@ function bestRank(stats: WrappedStats, ranks: WrappedRanks, showWinRate: boolean
     .sort((a, b) => b.percent + b.proud - (a.percent + a.proud))[0];
 }
 
-/** "Warrior Contender" */
-const withClass = (hero: string | undefined, what: string) => `${classOf(hero)} ${what}`.trim();
-
 /** The cards in the order they come out of the pack. A year leaves out what it doesn't have. */
 export function buildWrappedCards(
   stats: WrappedStats,
@@ -199,17 +204,13 @@ export function buildWrappedCards(
   };
   const than = (what: string) => (percent: number) => `${what} than ${percent}% of players on FaB Stats.`;
 
+  const matches = (n: number) => count(n, "match", "matches");
+
   cards.push({
     id: "grind",
     name: "The Grind",
-    type: "Season",
     number: totalMatches.toLocaleString("en-US"),
-    unit: totalMatches === 1 ? "Match" : "Matches",
-    text: [
-      stats.daysPlayed > totalEvents
-        ? `${count(totalEvents, "event")} on ${count(stats.daysPlayed, "day")}.`
-        : `${count(totalEvents, "event")}.`,
-    ],
+    text: `${matches(totalMatches)} at ${count(totalEvents, "event")}${stats.daysPlayed > totalEvents ? ` on ${count(stats.daysPlayed, "day")}` : ""}.`,
     ...rank(ranks?.stats.matches, totalMatches, than("More matches"), `${span(dateRange.first, dateRange.last)}.`),
   });
 
@@ -219,18 +220,12 @@ export function buildWrappedCards(
     cards.push({
       id: "hero",
       name: main.name,
-      type: withClass(main.name, "Hero"),
       hero: main.name,
       number: main.matches.toLocaleString("en-US"),
-      unit: main.matches === 1 ? "Match" : "Matches",
       text: [
-        share >= 95 ? "Always at your side." : `${share}% of your year.`,
-        wins === 0
-          ? "The wins will come."
-          : wins === 1
-            ? "You won one of them."
-            : `You won ${wins.toLocaleString("en-US")} of them.`,
-      ],
+        `${matches(main.matches)}, ${share >= 95 ? "always at your side" : `${share}% of your year`}.`,
+        wins === 0 ? "The wins will come." : `You won ${wins === 1 ? "one" : wins.toLocaleString("en-US")}.`,
+      ].join(" "),
       ...rank(
         ranks?.heroes[main.name],
         main.matches,
@@ -246,13 +241,11 @@ export function buildWrappedCards(
     cards.push({
       id: "bench",
       name: "The Bench",
-      type: "Inventory",
       portraits: others.slice(0, 5).map((h) => h.name),
-      text: [
+      text:
         others.length === 1
-          ? `${next} got a turn, too: ${count(others[0].matches, "match", "matches")}.`
-          : `${others.length} more heroes got their turn. ${next} came closest, with ${count(others[0].matches, "match", "matches")}.`,
-      ],
+          ? `${next} got a turn, too: ${matches(others[0].matches)}.`
+          : `${others.length} more heroes got their turn. ${next} came closest, with ${matches(others[0].matches)}.`,
       ...rank(ranks?.stats.heroes, stats.heroesPlayed, than("More heroes")),
     });
   }
@@ -264,9 +257,8 @@ export function buildWrappedCards(
     cards.push({
       id: "calendar",
       name: "The Calendar",
-      type: "Season",
       months,
-      text: [`${MONTHS[months.indexOf(most)]} was your month: ${count(most, "match", "matches")}.`],
+      text: `${MONTHS[months.indexOf(most)]} was your month: ${matches(most)}.`,
       flavor: active === 12 ? "You played in every single month." : `You played in ${active} of 12 months.`,
     });
   }
@@ -276,10 +268,8 @@ export function buildWrappedCards(
     cards.push({
       id: "streak",
       name: "On Fire",
-      type: "Attack Action",
       number: String(streak),
-      unit: "Wins in a row",
-      text: [`${dates.from === dates.to ? "All on " : ""}${span(dates.from, dates.to)}.`, "**Go again**"],
+      text: `${streak} wins in a row, ${dates.from === dates.to ? "all on " : ""}${span(dates.from, dates.to)}. Go again.`,
       ...rank(ranks?.stats.streak, streak, than("A longer streak")),
     });
   }
@@ -295,10 +285,8 @@ export function buildWrappedCards(
     cards.push({
       id: "rival",
       name: "The Rival",
-      type: "Clash",
       number: draws > 0 ? `${rival.wins}–${rival.losses}–${draws}` : `${rival.wins}–${rival.losses}`,
-      unit: `against ${rival.name}`,
-      text: [`You met ${rival.matches} times, ${now}.`],
+      text: `You met ${rival.name} ${rival.matches} times, ${now}.`,
       flavor: "This card stays with you. It's never on a picture you share.",
     });
   }
@@ -307,10 +295,8 @@ export function buildWrappedCards(
     cards.push({
       id: "home",
       name: "Home Ground",
-      type: "Landmark",
       number: home.matches.toLocaleString("en-US"),
-      unit: "Matches",
-      text: [stats.stores > 1 ? `at **${home.name}**, more than anywhere else.` : `at **${home.name}**. Your place.`],
+      text: `${matches(home.matches)} at ${home.name}${stats.stores > 1 ? ", more than anywhere else." : ". Your place."}`,
       ...rank(
         ranks?.stats.stores,
         stats.stores,
@@ -321,20 +307,17 @@ export function buildWrappedCards(
   }
 
   if (top8 > 0) {
-    const reached = finals > titles ? count(finals, "final") : "";
+    const reached = [count(top8, "Top 8")];
+    if (finals > titles) reached.push(count(finals, "final"));
+    if (titles > 0) reached.push(count(titles, "event win"));
     cards.push({
       id: "cut",
       name: "The Top Cut",
-      type: "Trophy",
       number: String(top8),
-      unit: top8 === 1 ? "Top 8" : "Top 8s",
       text: [
-        titles > 0
-          ? `${[reached, count(titles, "event win")].filter(Boolean).join(" and ")}.`
-          : reached
-            ? `${reached}. So close.`
-            : "You made the cut.",
-      ],
+        `${reached.join(", ").replace(/, (?=[^,]*$)/, " and ")}.`,
+        ...(titles > 0 ? [] : [finals > 0 ? "So close." : "You made the cut."]),
+      ].join(" "),
       ...rank(ranks?.stats.top8s, top8, than("More Top 8s")),
     });
   }
@@ -343,18 +326,10 @@ export function buildWrappedCards(
   const player = getPlayerType(stats, firstYear);
   // Not the wins: beside the matches they would tell the win rate all the same
   const instead: [number, string] = stats.opponents > 0 ? [stats.opponents, "Opponent"] : [stats.daysPlayed, "Day"];
-  const lines = [
-    titles > 0 && count(titles, "event win"),
-    top8 > 0 && count(top8, "Top 8"),
-    streak >= 3 && `${streak} wins in a row`,
-    showWinRate && stats.opponents > 0 && count(stats.opponents, "opponent"),
-    stats.heroesPlayed > 1 && count(stats.heroesPlayed, "hero", "heroes"),
-    stats.stores > 1 && count(stats.stores, "store"),
-  ].filter((line) => typeof line === "string");
   cards.push({
     id: "year",
     name: playerName || "My Year",
-    type: withClass(main?.name, player.name),
+    type: `${classOf(main?.name)} ${player.name}`.trim(),
     because: player.because,
     hero: main?.name,
     number: year,
@@ -365,8 +340,6 @@ export function buildWrappedCards(
         ? { value: `${Math.round(stats.record.winRate)}%`, label: "Won" }
         : { value: instead[0].toLocaleString("en-US"), label: instead[0] === 1 ? instead[1] : `${instead[1]}s` },
     ],
-    ribbon: main?.name,
-    text: [lines.slice(0, 3).join(", ")],
     flavor: best ? than(best.line)(best.percent) : `${span(dateRange.first, dateRange.last)}.`,
     rarity: best ? rarityOf(best.percent) : ranks ? "Rare" : undefined,
   });
@@ -374,20 +347,17 @@ export function buildWrappedCards(
 }
 
 /** The card in words, for screen readers. */
-export function describeCard(card: WrappedCard): string {
-  const parts = [
-    `${card.name}: ${[card.number, card.unit].filter(Boolean).join(" ")}`.replace(/: $/, ""),
-    card.columns?.map((c) => `${c.value} ${c.label}`).join(", "),
-    ...card.text.map((t) => t.replaceAll("**", "")),
-    card.flavor,
-    card.rarity && `Rarity: ${card.rarity}`,
-    card.id === "year" && card.type,
-  ];
-  return (
-    parts
-      .filter((p): p is string => !!p)
-      // "58 Matches at Your Store."
-      .map((p, i, all) => (/[.!?]$/.test(p) || /^[a-z]/.test(all[i + 1] ?? "") ? p : `${p}.`))
-      .join(" ")
-  );
+export function describeCard({ name, number, text, columns, flavor, rarity, type }: WrappedCard): string {
+  return [
+    // Most texts repeat the number
+    number && !text?.includes(number) ? `${name}: ${number}` : name,
+    type,
+    columns?.map((c) => `${c.value} ${c.label}`).join(", "),
+    text,
+    flavor,
+    rarity && `Rarity: ${rarity}`,
+  ]
+    .filter((part) => !!part)
+    .map((part) => (/[.!?]$/.test(part!) ? part : `${part}.`))
+    .join(" ");
 }

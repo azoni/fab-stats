@@ -10,6 +10,11 @@ const ENOUGH = 45;
 const LEAST = { moving: 1, end: 1.5 };
 type Part = keyof typeof LEAST;
 
+/** Thin gold lines and small letters need more pixels than an ordinary monitor has. A very large one
+ *  has enough of them as it is. */
+const FINE = { ratio: 1.5, pixels: 5_000_000 };
+const MOST = 2;
+
 interface Fineness {
   ratio: number;
   /** How it was before there were fewer pixels */
@@ -24,8 +29,15 @@ export class Sharpness {
   /** Fewer pixels don't help here */
   private decided = false;
 
-  constructor(finest: number) {
-    this.parts = { moving: { ratio: finest }, end: { ratio: finest } };
+  constructor(
+    /** The pixels of the screen for each one of the page */
+    private readonly own: number,
+    width: number,
+    height: number,
+  ) {
+    const fine = Math.min(FINE.ratio, Math.sqrt(FINE.pixels / (width * height)));
+    const ratio = Math.max(fine, Math.min(own, MOST));
+    this.parts = { moving: { ratio }, end: { ratio } };
   }
 
   get ratio(): number {
@@ -54,7 +66,7 @@ export class Sharpness {
       now.ratio = before.ratio;
       this.decided = true;
     } else {
-      const fewer = Math.max(LEAST[this.part], now.ratio - 0.5);
+      const fewer = Math.max(Math.min(LEAST[this.part], this.own), now.ratio - 0.5);
       if (fewer >= now.ratio) return false;
       now.before = { ratio: now.ratio, ms: this.average };
       now.ratio = fewer;

@@ -1,22 +1,35 @@
 import type { Rarity } from "@/lib/wrapped-cards";
+import type { Image } from "./canvas";
+import type { Picture } from "./picture";
 
-/** A drawing and where it has metal on it */
-export interface Side {
-  front: HTMLCanvasElement;
-  foil: HTMLCanvasElement;
+/** What a card is made of in 3D */
+export interface CardLayers {
+  picture: Picture;
+  /** The print, one color for every ink */
+  plates: HTMLCanvasElement;
+  /** Where the painting ends and the ink begins */
+  fade: [number, number];
 }
 
-export interface CardAssets extends Side {
-  /** The painting, tiny: it's only seen out of focus, behind the card */
+export interface CardAssets {
+  /** The whole card in one drawing */
+  flat(): HTMLCanvasElement;
+  layers(): CardLayers;
+  /** The colors of the painting, tiny: they're only seen as light on the wall */
   backdrop: HTMLCanvasElement;
   rarity?: Rarity;
 }
 
-export interface WrapperAssets extends Side {
+export interface WrapperAssets {
+  flat(): HTMLCanvasElement;
+  /** The print, and the places for the gold on it */
+  layers(): { print: HTMLCanvasElement; gold: HTMLCanvasElement };
+  /** How the wrapper is creased, in four tiles: slopes, folds and height */
+  film: Image;
+  /** What every card of the pack has on its back: painted, or only the places for the gold */
+  back(): HTMLCanvasElement;
+  backPlate(): HTMLCanvasElement;
   backdrop: HTMLCanvasElement;
-  tint: string;
-  /** What every card of the pack has on its back. It isn't drawn before somebody asks. */
-  back(): Side;
 }
 
 /** Sealed, then the cards one by one. The last one lies face down until it's turned over. */
@@ -80,6 +93,8 @@ export interface PackView {
 export interface Film {
   duration: number;
   at(seconds: number): HTMLCanvasElement;
+  /** How clearly the line below shows, 0 to 1. It makes way while the wrapper falls and the foil turns. */
+  line(seconds: number): number;
   /** Back to the year card on the screen, unless the pack was sealed again or closed meanwhile */
   end(): void;
 }

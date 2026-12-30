@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Sharpness } from "@/components/wrapped/pack/sharpness";
 
+const phone = () => new Sharpness(2, 390, 844);
+
 /** Draws for some seconds on a device that needs this long for a picture. Returns the changes. */
 function draw(sharpness: Sharpness, seconds: number, msAt: (ratio: number, picture: number) => number): number[] {
   const changes: number[] = [];
@@ -18,7 +20,7 @@ function draw(sharpness: Sharpness, seconds: number, msAt: (ratio: number, pictu
 }
 
 test("a fast device keeps every pixel", () => {
-  const s = new Sharpness(2);
+  const s = phone();
   assert.deepEqual(
     draw(s, 60, () => 16.7),
     [],
@@ -27,7 +29,7 @@ test("a fast device keeps every pixel", () => {
 });
 
 test("a single hitch changes nothing, not even right at the start or after a break", () => {
-  const s = new Sharpness(2);
+  const s = phone();
   assert.deepEqual(
     draw(s, 60, (_, n) => (n === 0 || n === 100 || n === 101 || n === 500 ? 900 : 16.7)),
     [],
@@ -35,7 +37,7 @@ test("a single hitch changes nothing, not even right at the start or after a bre
 });
 
 test("a slow device draws fewer pixels, but not a coarse year card", () => {
-  const s = new Sharpness(2);
+  const s = phone();
   const slow = (ratio: number) => 16 * ratio * ratio;
   assert.deepEqual(draw(s, 20, slow), [1.5, 1]);
   assert.equal(s.enter("end"), true);
@@ -48,7 +50,7 @@ test("a slow device draws fewer pixels, but not a coarse year card", () => {
 });
 
 test("a phone that saves its battery stays sharp: fewer pixels don't help it", () => {
-  const s = new Sharpness(2);
+  const s = phone();
   assert.deepEqual(
     draw(s, 60, () => 33.3),
     [1.5, 2],
@@ -61,8 +63,9 @@ test("a phone that saves its battery stays sharp: fewer pixels don't help it", (
   );
 });
 
-test("an ordinary screen has no pixels to spare", () => {
-  const s = new Sharpness(1);
+test("a very large screen has no pixels to spare", () => {
+  const s = new Sharpness(1, 3840, 2160);
+  assert.equal(s.ratio, 1);
   assert.deepEqual(
     draw(s, 20, () => 50),
     [],
@@ -72,10 +75,21 @@ test("an ordinary screen has no pixels to spare", () => {
     draw(s, 20, () => 50),
     [],
   );
-  const zoomed = new Sharpness(1.25);
+  const zoomed = new Sharpness(1.25, 3072, 1728);
   zoomed.enter("end");
   assert.deepEqual(
     draw(zoomed, 20, () => 50),
     [],
+  );
+});
+
+test("an ordinary monitor gets a finer picture than it has pixels, as long as it keeps up", () => {
+  assert.equal(new Sharpness(1, 1920, 1080).ratio, 1.5);
+  assert.equal(new Sharpness(1.25, 1536, 864).ratio, 1.5);
+  const slow = new Sharpness(1, 1920, 1080);
+  slow.enter("end");
+  assert.deepEqual(
+    draw(slow, 20, (ratio) => 16 * ratio * ratio),
+    [1],
   );
 });

@@ -16,10 +16,10 @@ export function NewerMatchesHint({ matches, className = "" }: { matches: MatchRe
   if ((end - Date.parse(`${newest.slice(0, 10)}T00:00:00Z`)) / 86_400_000 < QUIET_DAYS) return null;
 
   return (
-    <p className={`text-xs text-fab-dim ${className}`}>
+    <p className={`text-base leading-snug text-fab-dim ${className}`}>
       Your newest match here is from {localDate(newest).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.
       Played since?{" "}
-      <Link href="/import" className="font-semibold text-fab-gold hover:underline">
+      <Link href="/import" className="whitespace-nowrap font-semibold text-fab-gold hover:underline">
         Import the rest
       </Link>
     </p>

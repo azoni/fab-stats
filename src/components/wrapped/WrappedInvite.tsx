@@ -6,12 +6,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { buildOptimizedImageUrl } from "@/lib/profile-backgrounds";
 import { tooFewMatches } from "@/lib/wrapped";
 import { EXAMPLE_NAME, EXAMPLE_YEAR } from "@/lib/wrapped-example";
+import css from "./case.module.css";
 import { LazyPack, preparePack } from "./LazyPack";
+import { packFonts } from "./pack/fonts";
 import { Packing } from "./Packing";
 import { PACK_AND_FOIL_PICTURE } from "./pictures";
+import plates from "./plates.module.css";
 
-const BUTTON =
-  "inline-flex min-h-[48px] flex-1 items-center justify-center whitespace-nowrap rounded-lg px-3 text-[0.95rem] font-bold transition-colors sm:flex-none sm:px-5 sm:text-base";
+const BUTTON = `${plates.plate} min-w-max flex-1 sm:flex-none`;
 
 /** The address knows whether the example is open. So a link can lead straight to it, "back" closes
  *  it, and a tap counts before the page's code is there: the browser shows the part of the page with
@@ -98,31 +100,33 @@ export function WrappedInvite({
   const href = signedIn ? "/import" : "/login";
   const Title = asPage ? "h1" : "h2";
   return (
-    <section className="overflow-hidden rounded-xl border border-fab-gold/30 bg-fab-surface/95">
+    <section
+      className={`${packFonts} ${css.case} [--glow:26rem_24rem_at_50%_11rem] md:[--glow:38rem_30rem_at_78%_50%]`}
+    >
       <div className="flex flex-col items-center md:flex-row md:justify-between md:gap-6">
-        <div className="max-w-xl p-5 pt-3 sm:p-8 sm:pt-4 md:pt-8">
+        <div className="max-w-xl p-5 pt-3 sm:p-8 sm:pt-4 md:py-10 md:pl-11 md:pr-0">
           <Title
-            className={`text-balance font-black leading-[1.12] tracking-tight text-fab-text ${asPage ? "text-3xl sm:text-[2.6rem]" : "text-2xl sm:text-3xl"}`}
+            className={`${css.title} ${asPage ? "text-[2.1rem] sm:text-[3.1rem]" : "text-[1.8rem] sm:text-[2.4rem]"}`}
           >
             {played > 0
               ? `Your ${year} pack is waiting`
               : `Your ${year ?? "year"} in Flesh and Blood, in a booster pack`}
           </Title>
-          <p className="mt-3 text-base leading-7 text-fab-muted">
+          <p className={`${css.text} mt-4`}>
             {played > 0 && year
               ? tooFewMatches(played, year)
               : "Your matches from GEM become up to eight cards about you: your record, main hero, best streak, rival and more."}{" "}
             On top comes a cold foil with your name on it, made for sharing.
           </p>
-          <div className="mt-5 flex flex-wrap gap-2 sm:gap-3">
-            <Link href={href} className={`${BUTTON} bg-fab-gold text-fab-bg hover:bg-fab-gold-light`}>
+          <div className="mt-6 flex flex-wrap gap-2.5 sm:gap-3">
+            <Link href={href} className={`${BUTTON} ${plates.gold}`}>
               {played > 0 ? "Import matches" : `Get my ${year ? `${year} ` : ""}pack`}
             </Link>
-            <a {...toExample} className={`${BUTTON} border border-fab-gold/45 text-fab-gold hover:bg-fab-gold/10`}>
+            <a {...toExample} className={BUTTON}>
               Open an example
             </a>
           </div>
-          <ol className="mt-5 list-inside list-decimal space-y-1 text-sm leading-6 text-fab-muted marker:font-bold marker:text-fab-gold">
+          <ol className={`${css.steps} mt-6 list-decimal pl-[1.2em]`}>
             <li>{signedIn ? "Open the import page." : "Create a free account."}</li>
             <li>Import your GEM history, on a computer or a phone.</li>
             <li>Tear your pack open and post the foil.</li>
