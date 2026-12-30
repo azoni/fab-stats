@@ -23,7 +23,7 @@ interface Painting {
   tint: string;
 }
 
-/** For a hero without a portrait, as the newest ones, and for a player whose heroes aren't known */
+/** For a hero without any picture, and for a player whose heroes aren't known */
 const KEY_ART: Painting = { file: "monarch-key-art", x: 0.5, y: 0.35, tint: "#7a5a1a" };
 
 const PAINTINGS: Partial<Record<WrappedCard["id"], Painting>> = {
@@ -57,11 +57,13 @@ const CLASS_TINT: Record<string, string> = {
 };
 
 const images = new Map<string, Promise<Image>>();
+const NOT_THERE = new Error("The server has no such picture");
 
 /** Unpacked beside everything else. An <img> would be unpacked in the middle of a drawing, and
  *  the pack stands still that long. */
 async function loadBitmap(src: string, priority: RequestPriority): Promise<Image> {
   const response = await fetch(src, { priority });
+  if (response.status === 404) throw NOT_THERE;
   if (!response.ok) throw new Error(`No image: ${src}`);
   return createImageBitmap(await response.blob());
 }
@@ -80,8 +82,12 @@ function loadImage(src: string): Promise<Image> {
   let image = images.get(src);
   if (!image) {
     // The first one is what the wrapper waits for. The others mustn't slow it down.
-    image = loadBitmap(src, images.size ? "low" : "high").catch(() => loadElement(src));
-    image.catch(() => images.delete(src));
+    image = loadBitmap(src, images.size ? "low" : "high").catch((error) => {
+      if (error === NOT_THERE) throw error;
+      return loadElement(src);
+    });
+    // After any other failure it's worth another try
+    image.catch((error) => error !== NOT_THERE && images.delete(src));
     images.set(src, image);
   }
   return image;
@@ -101,14 +107,27 @@ async function paint({ file, x, y, zoom }: Painting, scale: number): Promise<Art
 
 const findHero = (name: string | undefined) => (name ? getHeroByName(resolveHeroName(name) || name) : undefined);
 
+const loadRemote = (url: string | null) =>
+  url ? loadImage(cdnImageUrl(url, { w: 900, q: 80 })) : Promise.reject(NOT_THERE);
+
+/** The painting on the hero's own card, without the frame and the text */
+async function paintingOnCard(url: string): Promise<Image> {
+  const card = await loadRemote(url);
+  const [c, ctx] = canvas(card.width * 0.74, card.height * 0.43);
+  ctx.drawImage(card, card.width * -0.13, card.height * -0.135);
+  return c;
+}
+
+/** The newest heroes have no portrait yet, but a card. */
 async function portraitOf(name: string | undefined, crop: Omit<Art, "image">): Promise<Art | null> {
   const hero = findHero(name);
-  const url = hero && getHeroPortraitUrl(hero.name);
-  if (!url) return null;
-  return loadImage(cdnImageUrl(url, { w: 900, q: 80 })).then(
-    (image) => ({ image, ...crop }),
-    () => null,
-  );
+  if (!hero) return null;
+  return loadRemote(getHeroPortraitUrl(hero.name))
+    .catch(() => paintingOnCard(hero.imageUrl))
+    .then(
+      (image) => ({ image, ...crop }),
+      () => null,
+    );
 }
 
 /** The hero as the painting of a card, in the color of the class */
