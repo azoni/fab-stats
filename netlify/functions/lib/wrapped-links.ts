@@ -18,8 +18,9 @@ export const LINKS = "wrappedLinks";
 /** Count this up when the pictures look different: then the next visit makes new links. Apps keep
  *  the picture of a link for days, so a new one needs a new link. */
 const LOOK = 1;
-/** Every import changes the numbers, and so the foil. More than this nobody needs. */
-const MOST_LINKS = 60;
+/** Every import changes the foil, and so do the imports of others: it says how the player compares.
+ *  More links than this nobody needs. */
+const MOST_LINKS = 200;
 const LARGEST_PICTURE = 500_000;
 const LONGEST_NAME = 50;
 const CODES = 36 ** 6;

@@ -1459,9 +1459,9 @@ export default function DocsPage() {
               </p>
               <p>
                 <Link href="/wrapped" className="font-medium text-fab-gold hover:underline">Season Wrapped</Link> — Your year
-                as a booster pack: cards about your record, main hero, rival, best streak, and busiest month. How rare
-                they are depends on where your numbers stand among all players. The last card is a cold foil to share as
-                a picture or a video.
+                as a booster pack: cards about your record, main hero, rival, best streak, and biggest result. How rare
+                they are depends on where your numbers stand among all players. The last card is a cold foil to share
+                with a link, a picture, or a video.
               </p>
               <p>
                 <Link href="/share-stats" className="font-medium text-fab-gold hover:underline">Share My Stats</Link> — A

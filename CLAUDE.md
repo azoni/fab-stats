@@ -8,7 +8,7 @@ Flesh and Blood TCG stats tracker with daily minigames. Built for fabstats.net.
 npx tsc --noEmit          # Type check — run after every change
 npm test                  # Unit tests (scripts/*.test.ts) — CI runs these and the type check
 npm run build             # Full build (extension zip + Next.js static export)
-npm run numbers           # Counts the community's numbers for the hero and format pages anew (Netlify does it before each build)
+npm run numbers           # Counts the community's numbers for the hero and format pages anew, and in December and January copies the comparison for Wrapped (Netlify does it before each build)
 npm run dev               # Dev server (without the Netlify functions: other players' matches stay empty)
 npm run lint              # ESLint
 npm run format            # Prettier — format all src files
@@ -44,6 +44,7 @@ npm run format:check      # Check formatting without writing
 - **Filters in the page address:** read them with `useAddress()` and change them with `changeAddress()` (`src/hooks/useAddress.ts`). `useSearchParams()` follows one render late, so a field bound to it loses what is being typed. Text and date fields keep the typed text themselves and hand it on, as in `MatchFilters.tsx` and `DateFilter.tsx`.
 - **Community matchups:** the `heroMatchups` counters only add up. Every import, edit and deletion goes through `tallyMatchups()` in `src/lib/hero-matchup-data.ts`, so what was counted once can be taken out again.
 - **Shared counters move together with what they count, in one batch:** `memberCount` with the member entry, `kudosCounts` with the kudos that its field `last` names. `firestore.rules` refuses anything else.
+- **Share cards** become pictures with `src/lib/share-image.ts`, which knows Safari's habits. Call `copyCardImage()` right in the click handler with nothing awaited before it, or Safari refuses the clipboard. Enlarge a trophy with `zoom`, not with a transform: Safari would draw it small and blow that up.
 - **Check Netlify redirect rules** when adding new dynamic routes. Static export needs explicit `[[redirects]]` in `netlify.toml` for any `/route/*` pattern (see `/team/*`, `/group/*`, `/player/*` as examples). Without one the address answers 404.
 - **What search engines and AI assistants should know has to be in the HTML.** Most of them don't run JavaScript. Community numbers for server components come from `src/lib/community-numbers.ts`; hand a client component the few it needs as props, or the whole file lands in the browser. A new public page belongs in `src/app/sitemap.ts`, and one that waits for the sign-in check gets a text with `PageWithText`. Hero pages: `heroHref()`.
 
@@ -97,6 +98,15 @@ No import waits for a hero. `eventsWithoutHero()` (`src/lib/stats.ts`) finds the
 - Domain: All URLs must use `www.fabstats.net` (bare domain 301-redirects)
 - `netlify.toml` must include `node_modules/@resvg/resvg-js-*/**` and fonts in `included_files`
 
+### Wrapped (a year as a booster pack)
+
+- `src/lib/wrapped.ts` counts a year, `src/lib/wrapped-cards.ts` makes the cards, and `src/components/wrapped/pack/` draws them with three.js, which loads only with a pack. In December and January (UTC) the pack opens by itself on the home page.
+- **Results at events:** `src/lib/big-finishes.ts` says what a result is worth (`WORTH` of the event times `PART` for how far it went) and what to call it. The pack, the year page, the import page and the share cards all ask it.
+- **How rare a card is:** `netlify/functions/wrapped-ranks.mts` compares all players, every ten minutes in season. Its notes are in `wrappedYears`, the result is in `community/_wrapped_<year>`, and each build copies that to `src/lib/generated/wrapped-ranks.json` for when it can't be read. After a change of what counts (`numbersOf()`, `computeWrappedStats()`), count up `RULES` in `netlify/functions/lib/wrapped-count.ts`, or most players keep their old numbers.
+- **The link of a foil,** `/wrapped/<username>-<code>`: `wrapped-link.mts` keeps the foil and its picture in `wrappedLinks`, and `og-rewrite-wrapped.ts` puts them into the head of the page. A new field or a longer text on the foil has to get through `cleanFoil()` in `src/lib/wrapped-link.ts`, or no link is made. Count up `LOOK` in `netlify/functions/lib/wrapped-links.ts` when the pictures change.
+- Neither `wrappedYears` nor `wrappedLinks` has a rule in `firestore.rules`: only the server gets at them. Deleting an account deletes its links.
+- The still pictures in `public/wrapped` show the year and the example's foil, so they need new ones every December and after a change of the foil.
+
 ## Frozen Daily-Game Pools — card package bumps
 
 FaBdoku (hero + card modes), HeroGuesser, and BruteBrawl pick daily answers by indexing pools derived from the card list, so pool size/order are hidden inputs to every seed. Pools are frozen, **date-gated** snapshots in `src/lib/games/frozen-pool.ts`: the v3 era (package 3.6.232) serves dates before `POOL_V4_CUTOVER`, v4 (4.0.62) after it, and v5 (7.3.28) from `POOL_V5_CUTOVER`. Bumping `@flesh-and-blood/cards` without this dance silently rewrites historical puzzles:
@@ -133,6 +143,7 @@ Each game has isolated: Firestore collections, localStorage prefixes, feed event
 | Groups CRUD | `src/lib/groups.ts` |
 | Achievements | `src/lib/achievements.ts` |
 | Hero and format pages | `src/lib/community-numbers.ts`, `scripts/gen-community-numbers.ts` |
+| Wrapped | `src/lib/wrapped.ts`, `src/lib/wrapped-cards.ts`, `src/components/wrapped/` |
 | Profile badges | `src/lib/profile-badges.ts` |
 | Feed events | `src/lib/feed.ts` |
 | Activity logging | `src/lib/activity-log.ts` |

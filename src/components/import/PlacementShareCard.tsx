@@ -1,6 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { finishLine, recordOf, recordWithHero, RESULT_LABEL, RESULT_TAGLINE, type BigFinish, type Result } from "@/lib/big-finishes";
+import {
+  finishLine,
+  recordOf,
+  recordWithHero,
+  RESULT_LABEL,
+  RESULT_TAGLINE,
+  type BigFinish,
+  type Result,
+} from "@/lib/big-finishes";
 import { logActivity } from "@/lib/activity-log";
 import {
   captureCardBlob,

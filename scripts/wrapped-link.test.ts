@@ -181,7 +181,7 @@ test("without a profile, or with too many links, there is no new one", async () 
     return "status" in saved && saved.status;
   };
   assert.equal(await refused("u2"), 403);
-  for (let i = 0; i < 60; i++) docs[`${LINKS}/x-${i}`] = { uid: "u1" };
+  for (let i = 0; i < 200; i++) docs[`${LINKS}/x-${i}`] = { uid: "u1" };
   assert.equal(await refused("u1"), 429);
 });
 
