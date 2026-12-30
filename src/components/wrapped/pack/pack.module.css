@@ -102,7 +102,7 @@
   }
 }
 
-.window .title {
+.window :is(.title, .shareOn) {
   font-family: var(--font-pack-title), Georgia, "Times New Roman", serif;
   font-size: 1.7rem;
   font-weight: 700;
@@ -127,6 +127,17 @@
 }
 .beside .sub {
   font-size: 1.1875rem;
+}
+/* On a short phone the card needs the room, and it says who this is by itself. */
+@media (max-height: 620px) {
+  .panel:not(.beside) .extra {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 .window .close {
@@ -276,22 +287,126 @@
     0 18px 36px -14px #000;
 }
 
+.window .shareOn {
+  margin-top: 1.125rem;
+  font-size: 1.2rem;
+}
 .buttons {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  grid-template-columns: repeat(6, 1fr);
   gap: 0.625rem;
   margin-top: 0.875rem;
 }
-.window .buttons > button {
-  padding: 0 0.6rem;
-  font-size: 1rem;
+.shareOn + .buttons {
+  margin-top: 0.625rem;
 }
-.preview + .buttons {
-  margin-top: 1.5rem;
+.buttons > * {
+  grid-column: span 3;
 }
-.wide {
+.buttons > :is(.place, .third) {
+  grid-column: span 2;
+}
+.buttons > .wide {
   grid-column: 1 / -1;
 }
+.window .buttons > button {
+  padding: 0 0.4rem;
+  font-size: 1rem;
+}
+.window .buttons > .third {
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
+}
+.window .buttons > .place {
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 4.6rem;
+}
+.place svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: currentColor;
+}
+.quiet svg {
+  fill: var(--gold);
+}
+.window .buttons > .picked {
+  border-color: var(--gold);
+  background: rgb(230 192 106 / 0.14);
+}
+/* The narrowest phones, or a page zoomed in */
+@media (max-width: 22em) {
+  .window .options {
+    column-gap: 0.5rem;
+  }
+  .shapes label {
+    padding: 0 0.5rem;
+  }
+  .buttons > .third {
+    grid-column: 1 / -1;
+  }
+  .buttons > :not(.place) svg {
+    display: none;
+  }
+}
+.window .preview + * {
+  margin-top: 1.5rem;
+}
+
+/* What happened and what comes next. It keeps its room, so nothing jumps when that changes. */
+.note {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 1.5rem;
+  margin-top: 0.75rem;
+  line-height: 1.4;
+  color: var(--bone);
+}
+.note.steps {
+  min-height: 3.25rem;
+  font-size: 1.0625rem;
+}
+.note p {
+  flex: 1;
+  text-wrap: balance;
+}
+.note strong {
+  display: block;
+  font-weight: 600;
+  color: var(--ivory);
+}
+.note svg {
+  display: inline;
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.35rem;
+  vertical-align: -2px;
+  color: var(--gold);
+}
+.window .note a {
+  flex: none;
+  min-height: 2.6rem;
+  padding: 0 0.9rem;
+  font-size: 1rem;
+}
+.keys {
+  white-space: nowrap;
+}
+.keys kbd {
+  display: inline-block;
+  min-width: 1.55rem;
+  padding: 0 0.38rem;
+  text-align: center;
+  font-family: var(--font-pack-title), Georgia, "Times New Roman", serif;
+  font-size: 0.875rem;
+  color: var(--ivory);
+  border: 1px solid rgb(214 184 122 / 0.5);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #2c2318, #17110a);
+}
+
 .links {
   display: flex;
   flex-wrap: wrap;

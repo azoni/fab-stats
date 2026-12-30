@@ -101,53 +101,19 @@ export async function copyCardImage(
   opts: CopyOptions,
 ): Promise<ShareResult> {
   if (!el) return "failed";
-  return handOverImage(await captureCardBlob(el, opts), opts);
-}
 
-type HandOverOptions = Pick<CopyOptions, "fileName" | "shareTitle" | "shareText" | "fallbackText">;
+  const blob = await captureCardBlob(el, opts);
 
-/** Phones and tablets have a share sheet that takes a picture to a chat or a post. */
-export function canShareImages(): boolean {
-  if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return false;
-  return !!navigator.canShare?.({ files: [new File([""], "picture.png", { type: "image/png" })] });
-}
-
-/** Opens the share sheet with a finished picture or video. Browsers only allow that right after
- *  a tap, so there is no time to make it first. False: it didn't open. */
-export async function shareImage(blob: Blob, opts: HandOverOptions): Promise<boolean> {
-  try {
-    const file = new File([blob], opts.fileName, { type: blob.type || "image/png" });
-    await navigator.share({ title: opts.shareTitle, text: opts.shareText, files: [file] });
-    return true;
-  } catch (err) {
-    // Closed by the player: that's an answer, too
-    return err instanceof DOMException && err.name === "AbortError";
-  }
-}
-
-/** Clipboard, then share sheet (mobile), then text. */
-export async function handOverImage(blob: Blob | null, opts: HandOverOptions): Promise<ShareResult> {
   // 1. Try copying image to clipboard (works on desktop and modern mobile browsers)
-  if (blob && navigator.clipboard?.write) {
-    try {
-      // Safari requires ClipboardItem values to be Promises for async clipboard
-      const item = new ClipboardItem({
-        "image/png": Promise.resolve(blob),
-      });
-      await navigator.clipboard.write([item]);
-      return "image";
-    } catch {
-      // ClipboardItem with image/png not supported — fall through
-    }
-  }
+  if (blob && (await copyImage(blob))) return "image";
 
   // 2. Mobile fallback: use native share sheet
   const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   if (isMobileDevice && blob && navigator.share) {
     try {
-      const file = new File([blob], opts.fileName, { type: "image/png" });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ title: opts.shareTitle, text: opts.shareText, files: [file] });
+      const data = forShareSheet(blob, opts);
+      if (navigator.canShare?.(data)) {
+        await navigator.share(data);
         return "shared";
       }
     } catch (err) {
@@ -161,6 +127,49 @@ export async function handOverImage(blob: Blob | null, opts: HandOverOptions): P
     return "text";
   } catch {
     return "failed";
+  }
+}
+
+/** Puts a picture on the clipboard. False: this browser can't. */
+export async function copyImage(blob: Blob): Promise<boolean> {
+  try {
+    // Safari requires ClipboardItem values to be Promises for async clipboard
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": Promise.resolve(blob) })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+type SheetOptions = Pick<CopyOptions, "fileName" | "shareTitle" | "shareText">;
+
+/** An iPad says it's a Mac, but no Mac has a touch screen. */
+const isAppleTouch = () =>
+  /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** Phones and tablets have a share sheet that takes a picture to a chat or a post. */
+export function canShareImages(): boolean {
+  if (!/Android/i.test(navigator.userAgent) && !isAppleTouch()) return false;
+  return !!navigator.canShare?.({ files: [new File([""], "picture.png", { type: "image/png" })] });
+}
+
+/** What goes to the share sheet. On an iPhone, title and text become things of their own beside the
+ *  picture: some apps then take only the text, others aren't offered at all. There it goes alone. */
+function forShareSheet(blob: Blob, { fileName, shareTitle, shareText }: SheetOptions): ShareData {
+  const files = [new File([blob], fileName, { type: blob.type || "image/png" })];
+  return isAppleTouch() ? { files } : { title: shareTitle, text: shareText, files };
+}
+
+/** Opens the share sheet with a finished picture or video. Browsers only allow that right after
+ *  a tap, so there is no time to make it first. False: it didn't open. */
+export async function shareImage(blob: Blob, opts: SheetOptions): Promise<boolean> {
+  try {
+    await navigator.share(forShareSheet(blob, opts));
+    return true;
+  } catch (err) {
+    // Closed by the player: that's an answer, too
+    return err instanceof DOMException && err.name === "AbortError";
   }
 }
 

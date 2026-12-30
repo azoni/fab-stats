@@ -58,7 +58,8 @@ function drawingOf(pixels: Uint8Array, w: number, h: number): HTMLCanvasElement 
 export class Studio {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(FOV, 1, 0.1, 100);
+  /** Sees far: the less room the buttons leave, the further back it stands. */
+  readonly camera = new PerspectiveCamera(FOV, 1, 0.1, 1000);
   /** All materials look at the same ones */
   readonly light = { uRoom: { value: 1 }, uGlare: { value: 0 }, uTime: { value: 0 } };
   readonly size = new Vector2(1, 1);
