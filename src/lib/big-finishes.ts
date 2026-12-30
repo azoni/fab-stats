@@ -56,6 +56,14 @@ export const finishScore = (result: Result, eventType: string) =>
 /** As much as winning a ProQuest, or more: that's a big one. */
 export const isBig = (score: number) => score >= WORTH.ProQuest;
 
+/** How grand its celebration is: from a win at a ProQuest, 0, to one at a Calling or beyond, 1 */
+export const grandeurOf = ({ score }: Pick<BigFinish, "score">) =>
+  Math.min(Math.max((score - WORTH.ProQuest) / (WORTH["The Calling"] - WORTH.ProQuest), 0), 1);
+
+/** "11–4", or "9–4–1" with a draw */
+export const recordOf = ({ wins, losses, draws }: Pick<BigFinish, "wins" | "losses" | "draws">) =>
+  [wins, losses, draws].filter((n, i) => i < 2 || n > 0).join("–");
+
 // ── Names ──
 
 /** What an event is called without its place, and in a sentence */

@@ -8,7 +8,8 @@ import { loadFonts } from "./fonts";
 import { cardsOf, winRateOf, type PackContents } from "./usePack";
 
 const SCALE = 0.42;
-const POCKETS = 9;
+/** The pages there are to buy. A year with a big result has ten cards. */
+const pocketsFor = (cards: number) => (cards > 9 ? 12 : 9);
 
 const wait = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -56,9 +57,10 @@ export function Binder({
     };
   }, [contents, opened]);
 
+  const pockets = pocketsFor(cards.length);
   return (
-    <ul className={css.page}>
-      {Array.from({ length: Math.max(POCKETS, cards.length) }, (_, i) => {
+    <ul className={`${css.page} ${pockets > 9 ? css.twelve : ""}`}>
+      {Array.from({ length: pockets }, (_, i) => {
         const { card, face, back } = cards[i] ?? {};
         return (
           <li key={card?.id ?? i} className={css.pocket}>

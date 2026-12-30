@@ -1,14 +1,12 @@
 "use client";
 import { useRef, useState, useEffect } from "react";
-import type { PlayoffFinish } from "@/lib/stats";
+import { RESULT_LABEL, type BigFinish, type Result } from "@/lib/big-finishes";
 import { logActivity } from "@/lib/activity-log";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
 import { localDate } from "@/lib/constants";
 import {
   TIER_MAP,
-  PLACEMENT_TEXT,
   col,
-  glowFilter,
   renderTrophyDesign,
 } from "@/components/profile/TrophyCase";
 import { FINISH_THEMES, type FinishTheme } from "@/components/profile/BestFinishCard";
@@ -20,7 +18,7 @@ import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib
 
 interface PlacementCardData {
   playerName: string;
-  finish: PlayoffFinish;
+  finish: BigFinish;
 }
 
 function formatDate(dateStr: string): string {
@@ -28,32 +26,22 @@ function formatDate(dateStr: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function getPlacementLabel(type: PlayoffFinish["type"]): string {
-  switch (type) {
-    case "champion": return "Champion";
-    case "finalist": return "Finalist";
-    case "top4": return "Top 4";
-    case "top8": return "Top 8";
-  }
-}
-
-function getTagline(type: PlayoffFinish["type"]): string {
-  switch (type) {
-    case "champion": return "Standing at the top.";
-    case "finalist": return "So close to glory.";
-    case "top4": return "Among the best.";
-    case "top8": return "Making their mark.";
-  }
-}
+const TAGLINE: Record<Result, string> = {
+  champion: "Standing at the top.",
+  finalist: "So close to glory.",
+  top4: "Among the best.",
+  top8: "Making their mark.",
+  day2: "Still in it on day two.",
+};
 
 /** Get the badge accent color that matches the placement type */
-function badgeAccent(type: PlayoffFinish["type"]): string {
+function badgeAccent(type: Result): string {
   const c = col(type);
   return c.from;
 }
 
 /** Large centered badge for the share card */
-function LargeBadge({ finish, theme }: { finish: PlayoffFinish; theme: FinishTheme }) {
+function LargeBadge({ finish }: { finish: BigFinish }) {
   const tier = TIER_MAP[finish.eventType] || "marble";
   const id = "share-badge";
 
@@ -63,7 +51,7 @@ function LargeBadge({ finish, theme }: { finish: PlayoffFinish; theme: FinishThe
   const scale = tier === "marble" ? "scale(3.5)" : "scale(3)";
   return (
     <div className={wrapperClass} style={{ transform: scale, transformOrigin: "center" }}>
-      {renderTrophyDesign(finish.eventType, 0, finish.type, id, 0)}
+      {renderTrophyDesign(finish.eventType, 0, finish.result, id, 0)}
     </div>
   );
 }
@@ -71,7 +59,7 @@ function LargeBadge({ finish, theme }: { finish: PlayoffFinish; theme: FinishThe
 export function PlacementShareCard({ data, theme }: { data: PlacementCardData; theme?: FinishTheme }) {
   const t = theme || FINISH_THEMES[0];
   const { playerName, finish } = data;
-  const accent = badgeAccent(finish.type);
+  const accent = badgeAccent(finish.result);
 
   return (
     <div style={{ backgroundColor: t.surface, borderColor: t.border, width: 380 }} className="border rounded-xl overflow-hidden relative">
@@ -106,13 +94,13 @@ export function PlacementShareCard({ data, theme }: { data: PlacementCardData; t
       <div className="px-5 pt-4 pb-4 relative">
         {/* Badge */}
         <div className="flex justify-center mb-4" style={{ height: 80 }}>
-          <LargeBadge finish={finish} theme={t} />
+          <LargeBadge finish={finish} />
         </div>
 
         {/* Placement label */}
         <div className="text-center mb-3">
           <p style={{ color: accent }} className="text-2xl font-black tracking-tight">
-            {getPlacementLabel(finish.type)}
+            {RESULT_LABEL[finish.result]}
           </p>
         </div>
 
@@ -120,7 +108,7 @@ export function PlacementShareCard({ data, theme }: { data: PlacementCardData; t
         <div className="text-center">
           <p style={{ color: t.text }} className="text-sm font-bold leading-tight">{finish.eventName}</p>
           <p style={{ color: t.dim }} className="text-xs mt-1">
-            {finish.format}{finish.eventType ? ` \u00b7 ${finish.eventType}` : ""}{" \u00b7 "}{formatDate(finish.eventDate)}
+            {finish.format}{finish.eventType ? ` \u00b7 ${finish.eventType}` : ""}{" \u00b7 "}{formatDate(finish.date)}
           </p>
         </div>
 
@@ -135,7 +123,7 @@ export function PlacementShareCard({ data, theme }: { data: PlacementCardData; t
 
         {/* Tagline */}
         <p style={{ color: t.dim }} className="text-[10px] text-center mt-3 italic">
-          {getTagline(finish.type)}
+          {TAGLINE[finish.result]}
         </p>
       </div>
 
@@ -152,7 +140,7 @@ export function PlacementShareCard({ data, theme }: { data: PlacementCardData; t
 
 interface PlacementShareModalProps {
   playerName: string;
-  finish: PlayoffFinish;
+  finish: BigFinish;
   onClose: () => void;
 }
 
@@ -164,7 +152,7 @@ export function PlacementShareModal({ playerName, finish, onClose }: PlacementSh
   const cardData: PlacementCardData = { playerName, finish };
 
   async function handleCopy() {
-    const shareText = `${playerName} — ${getPlacementLabel(finish.type)} at ${finish.eventName}`;
+    const shareText = `${playerName} — ${RESULT_LABEL[finish.result]} at ${finish.eventName}`;
 
     logActivity("placement_share", finish.eventName);
     setShareStatus("sharing");

@@ -1,6 +1,8 @@
 "use client";
 import type { CSSProperties, ReactNode } from "react";
 import { HeroImg } from "@/components/heroes/HeroImg";
+import { finishLine, recordOf, type BigFinish } from "@/lib/big-finishes";
+import { eventColor } from "@/lib/event-borders";
 import type { WrappedStats } from "@/lib/wrapped";
 import { MONTHS, count, span } from "@/lib/wrapped-cards";
 import theCase from "./case.module.css";
@@ -172,6 +174,27 @@ function Cuts({ top8, top4, finals, titles }: WrappedStats["playoffAppearances"]
   );
 }
 
+/** The results at large events, each in the color of its kind of event */
+function BigResults({ results }: { results: BigFinish[] }) {
+  if (results.length === 0) return null;
+  return (
+    <section className={css.results}>
+      <Title>{results.length === 1 ? "Your big result" : "Your big results"}</Title>
+      <ul>
+        {results.map((finish) => (
+          <li key={`${finish.eventName} ${finish.date}`} style={{ "--event": eventColor(finish.eventType) } as CSSProperties}>
+            <span className={css.what}>{finishLine(finish)}</span>
+            <span className={css.dim}>
+              {recordOf(finish)}
+              {finish.hero && ` with ${finish.hero.split(",")[0]}`}, {span(finish.date, finish.date)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Moment({ figure, title, text, flavor }: { figure: string; title: string; text: string; flavor: string }) {
   return (
     <section className={css.moment}>
@@ -218,6 +241,7 @@ export function YearLedger({ stats }: { stats: WrappedStats }) {
         </div>
       </div>
 
+      <BigResults results={stats.bigFinishes} />
       <Cuts {...stats.playoffAppearances} />
 
       <div className={css.moments}>

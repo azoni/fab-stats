@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { Result } from "@/lib/big-finishes";
 import type { PlayoffFinish } from "@/lib/stats";
 import { localDate } from "@/lib/constants";
 import { getSelectedDesign } from "@/lib/trophy-designs";
@@ -49,11 +50,12 @@ const EVENT_ABBR: Record<string, string> = {
   Other: "OTH",
 };
 
-const PLACEMENT_TEXT: Record<PlayoffFinish["type"], string> = {
+const PLACEMENT_TEXT: Record<Result, string> = {
   champion: "1st",
   finalist: "2nd",
   top4: "T4",
   top8: "T8",
+  day2: "D2",
 };
 
 const TIER_SORT: Record<FinishTier, number> = { trophy: 0, medal: 1, badge: 2, marble: 3 };
@@ -62,19 +64,19 @@ const TYPE_SORT: Record<PlayoffFinish["type"], number> = { champion: 0, finalist
 // Placement → engraved-metal ramp (top highlight → dark edge). Matches the
 // heraldic material vocabulary: gold / silver / bronze, plus a cool steel for
 // top 8 so it stays distinct from the silver finalist.
-function col(type: PlayoffFinish["type"]) {
+function col(type: Result) {
   switch (type) {
     case "champion": return { from: "#f0cf6a", to: "#7a5c18", stroke: "#5a4413", text: "#fbeec0" };
     case "finalist": return { from: "#dfe5ed", to: "#5b626e", stroke: "#3d424b", text: "#f4f7fb" };
     case "top4":     return { from: "#dca878", to: "#5a3a1c", stroke: "#3c2613", text: "#f0d3a6" };
     case "top8":     return { from: "#9fb2c4", to: "#39434f", stroke: "#283038", text: "#eef3f8" };
-    // Defensive default so an unexpected type can never return undefined (callers read .from).
+    // Day 2, and nothing unexpected can ever return undefined (callers read .from).
     default:         return { from: "#9fb2c4", to: "#39434f", stroke: "#283038", text: "#eef3f8" };
   }
 }
 
 // Depth shadow, not a glow — engraved metal sits with a contact shadow.
-function glowFilter(type: PlayoffFinish["type"]) {
+function glowFilter(type: Result) {
   return type === "champion"
     ? "drop-shadow(0 1.5px 2px rgba(0,0,0,0.5))"
     : "drop-shadow(0 1px 1.5px rgba(0,0,0,0.4))";
@@ -87,9 +89,9 @@ export type { FinishTier };
 // ── Design rendering ──
 
 type DesignMap = Record<string, [
-  (props: { type: PlayoffFinish["type"]; id: string; idx?: number }) => React.JSX.Element,
-  (props: { type: PlayoffFinish["type"]; id: string; idx?: number }) => React.JSX.Element,
-  (props: { type: PlayoffFinish["type"]; id: string; idx?: number }) => React.JSX.Element,
+  (props: { type: Result; id: string; idx?: number }) => React.JSX.Element,
+  (props: { type: Result; id: string; idx?: number }) => React.JSX.Element,
+  (props: { type: Result; id: string; idx?: number }) => React.JSX.Element,
 ]>;
 
 const EVENT_DESIGNS: DesignMap = {
@@ -115,7 +117,7 @@ const EVENT_DESIGNS: DesignMap = {
 export function renderTrophyDesign(
   eventType: string,
   designIndex: number,
-  placementType: PlayoffFinish["type"],
+  placementType: Result,
   id: string,
   idx: number,
 ): React.JSX.Element {

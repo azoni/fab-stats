@@ -3,7 +3,7 @@ import { useState, useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import type { SessionRecap } from "@/lib/session-recap";
 import type { Achievement } from "@/types";
-import type { PlayoffFinish } from "@/lib/stats";
+import { isBig, type BigFinish } from "@/lib/big-finishes";
 import type { BadgeTierInfo } from "@/lib/badge-tiers";
 import { TIER_VISUALS } from "@/lib/badge-tiers";
 import { tierConfig } from "@/lib/mastery";
@@ -16,14 +16,8 @@ import { BadgeTierWrapper } from "@/components/profile/BadgeTierWrapper";
 import { PackTeaser } from "@/components/wrapped/PackTeaser";
 import { isPackOpen } from "@/lib/wrapped-pack-state";
 import { useMatches } from "@/hooks/useMatches";
+import { BestResult, OtherResult } from "./ImportedResult";
 import { PlacementShareModal } from "./PlacementShareCard";
-
-const placementConfig: Record<PlayoffFinish["type"], { label: string; icon: string; color: string; bg: string; border: string }> = {
-  champion: { label: "Event Champion!", icon: "crown", color: "text-amber-400", bg: "bg-amber-400/10", border: "border-amber-400/40" },
-  finalist: { label: "Finalist!", icon: "medal", color: "text-gray-300", bg: "bg-gray-300/10", border: "border-gray-300/30" },
-  top4: { label: "Top 4 Finish!", icon: "star", color: "text-amber-600", bg: "bg-amber-600/10", border: "border-amber-600/30" },
-  top8: { label: "Top 8 Finish!", icon: "shield", color: "text-blue-400", bg: "bg-blue-400/10", border: "border-blue-400/30" },
-};
 
 const rarityOrder: Record<Achievement["rarity"], number> = {
   legendary: 0, epic: 1, rare: 2, uncommon: 3, common: 4,
@@ -39,7 +33,8 @@ interface Props {
   /** Matches that were saved already and got details they were missing */
   completedCount: number;
   newAchievements?: Achievement[];
-  newPlacements?: PlayoffFinish[];
+  /** What was reached at the imported events, the biggest first */
+  newResults?: BigFinish[];
   playerName?: string;
   matchBadgeTierUp?: { tier: BadgeTierInfo; count: number } | null;
   quickMode?: boolean;
@@ -47,8 +42,8 @@ interface Props {
   children?: ReactNode;
 }
 
-export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMore, importedCount, skippedCount, completedCount, newAchievements, newPlacements, playerName, matchBadgeTierUp, quickMode, children }: Props) {
-  const { wins, losses, draws, winRate, bestStreak, heroInsights, newOpponents, sessionMatchups, missingOpponentHeroCount, eventCount, day2EventCount, day2EventNames, newOverallWinRate, newTotalMatches, currentStreak } = recap;
+export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMore, importedCount, skippedCount, completedCount, newAchievements, newResults = [], playerName, matchBadgeTierUp, quickMode, children }: Props) {
+  const { wins, losses, draws, winRate, bestStreak, heroInsights, newOpponents, sessionMatchups, missingOpponentHeroCount, eventCount, day2EventNames, newOverallWinRate, newTotalMatches, currentStreak } = recap;
   const total = wins + losses + draws;
   const { matches } = useMatches();
   // Many come to import because of it. Whoever knows their pack already sees the session first.
@@ -58,13 +53,15 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
   // the celebration isn't a mile long. ≤10 events → full recap.
   const compact = eventCount > 10;
 
-  const hasPlacement = newPlacements && newPlacements.length > 0;
+  const [best, ...otherResults] = newResults;
+  const bigDay = !!best && isBig(best.score);
+  const day2Elsewhere = day2EventNames.filter((name) => !newResults.some((r) => r.eventName === name));
   const hasNewAchievements = newAchievements && newAchievements.length > 0;
 
-  // Share modal state — auto-open for the best placement
-  const [shareFinish, setShareFinish] = useState<PlayoffFinish | null>(null);
+  // Share modal state — auto-open for the best result
+  const [shareFinish, setShareFinish] = useState<BigFinish | null>(null);
   const [autoOpened, setAutoOpened] = useState(false);
-  const [visiblePlacements, setVisiblePlacements] = useState(3);
+  const [visibleResults, setVisibleResults] = useState(3);
   const [showAllAchievements, setShowAllAchievements] = useState(false);
 
   // Community win-rate context for the session's matchups (best-effort).
@@ -82,123 +79,92 @@ export function PostEventRecap({ recap, onViewOpponents, onDashboard, onImportMo
   const herolessLeft = recap.sessionMatches.some((m) => !m.heroPlayed || m.heroPlayed === "Unknown");
 
   useEffect(() => {
-    if (hasPlacement && !herolessLeft && !autoOpened && playerName) {
-      // Auto-open share for the best placement (champion > finalist > top4 > top8)
-      const priority: Record<PlayoffFinish["type"], number> = { champion: 0, finalist: 1, top4: 2, top8: 3 };
-      const best = [...newPlacements].sort((a, b) => priority[a.type] - priority[b.type])[0];
-      // Small delay so the user sees the celebration first
-      const timer = setTimeout(() => {
+    if (!best || herolessLeft || autoOpened || !playerName) return;
+    // Later for a big one, so its celebration has the page for itself
+    const timer = setTimeout(
+      () => {
         setShareFinish(best);
         setAutoOpened(true);
-      }, 800);
-      return () => clearTimeout(timer);
-    }
-  }, [hasPlacement, herolessLeft, autoOpened, newPlacements, playerName]);
+      },
+      bigDay ? 3400 : 800,
+    );
+    return () => clearTimeout(timer);
+  }, [best, bigDay, herolessLeft, autoOpened, playerName]);
+
+  const imported = (
+    <>
+      <p className="text-fab-muted text-sm">
+        {importedCount > 0
+          ? <>{total} match{total === 1 ? "" : "es"} imported{skippedCount > 0 && <span className="text-fab-dim"> ({skippedCount} duplicate{skippedCount === 1 ? "" : "s"} skipped)</span>}</>
+          : "Nothing new, these matches were all saved already"}
+      </p>
+      {completedCount > 0 && (
+        <p className="text-fab-dim text-sm">Filled in missing details on {completedCount} match{completedCount === 1 ? "" : "es"} you already had</p>
+      )}
+    </>
+  );
+  const share = (finish: BigFinish) => (playerName ? () => setShareFinish(finish) : undefined);
 
   return (
     <div className="space-y-6 py-6">
-      {/* Header */}
-      <div className="text-center">
-        <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3 ${
-          hasPlacement ? "bg-amber-400/20" : "bg-fab-gold/15"
-        }`}>
-          <AchievementIcon
-            icon={hasPlacement ? "crown" : hasNewAchievements ? "star" : "trophy"}
-            className={`w-8 h-8 ${hasPlacement ? "text-amber-400" : "text-fab-gold"}`}
-          />
+      {/* Header. After a big result it's all about that. */}
+      {bigDay ? (
+        <BestResult finish={best} onShare={share(best)}>
+          {imported}
+        </BestResult>
+      ) : (
+        <div className="text-center">
+          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-3 bg-fab-gold/15">
+            <AchievementIcon
+              icon={best ? "crown" : hasNewAchievements ? "star" : "trophy"}
+              className="w-8 h-8 text-fab-gold"
+            />
+          </div>
+          <h1 className="text-2xl font-bold text-fab-gold mb-1">
+            {best ? "What a Finish!" : hasNewAchievements ? "Nice Session!" : quickMode ? "Sync Complete!" : "Import Complete!"}
+          </h1>
+          {imported}
         </div>
-        <h1 className="text-2xl font-bold text-fab-gold mb-1">
-          {hasPlacement ? "What a Finish!" : hasNewAchievements ? "Nice Session!" : quickMode ? "Sync Complete!" : "Import Complete!"}
-        </h1>
-        <p className="text-fab-muted text-sm">
-          {importedCount > 0
-            ? <>{total} match{total === 1 ? "" : "es"} imported{skippedCount > 0 && <span className="text-fab-dim"> ({skippedCount} duplicate{skippedCount === 1 ? "" : "s"} skipped)</span>}</>
-            : "Nothing new, these matches were all saved already"}
-        </p>
-        {completedCount > 0 && (
-          <p className="text-fab-dim text-sm">Filled in missing details on {completedCount} match{completedCount === 1 ? "" : "es"} you already had</p>
-        )}
-      </div>
+      )}
 
       {children}
 
       {packFirst && <PackTeaser matches={matches} afterImport />}
 
-      {/* Placement Celebrations */}
-      {hasPlacement && (
+      {/* The other results of the import */}
+      {best && !bigDay && <BestResult finish={best} onShare={share(best)} />}
+      {otherResults.length > 0 && (
         <div className="space-y-3">
-          {newPlacements.slice(0, visiblePlacements).map((finish, i) => {
-            const config = placementConfig[finish.type];
-            return (
-              <div
-                key={`${finish.eventName}-${finish.eventDate}-${i}`}
-                className={`relative overflow-hidden rounded-xl p-5 text-center ${config.bg} border ${config.border}`}
-              >
-                <div className="absolute inset-0 opacity-[0.03]">
-                  <div className="absolute -top-4 -right-4 w-24 h-24 rounded-full bg-current" />
-                  <div className="absolute -bottom-4 -left-4 w-20 h-20 rounded-full bg-current" />
-                </div>
-                <div className="relative">
-                  <AchievementIcon icon={config.icon} className={`w-12 h-12 mx-auto mb-2 ${config.color}`} />
-                  <p className={`text-2xl font-bold ${config.color} mb-1`}>{config.label}</p>
-                  <p className="text-sm text-fab-text font-medium">{finish.eventName}</p>
-                  <p className="text-xs text-fab-muted mt-0.5">
-                    {finish.format}{finish.eventType && ` \u00b7 ${finish.eventType}`}
-                  </p>
-                  {playerName && (
-                    <button
-                      onClick={() => setShareFinish(finish)}
-                      className={`mt-3 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${config.bg} ${config.border} border ${config.color} hover:opacity-80`}
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                      </svg>
-                      Share
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          {newPlacements.length > 3 && (
+          <ul className="space-y-3">
+            {otherResults.slice(0, visibleResults).map((finish) => (
+              <OtherResult key={`${finish.eventName} ${finish.date}`} finish={finish} onShare={share(finish)} />
+            ))}
+          </ul>
+          {otherResults.length > 3 && (
             <div className="flex justify-center">
-              {visiblePlacements < newPlacements.length ? (
-                <button
-                  onClick={() => setVisiblePlacements((c) => Math.min(c + 5, newPlacements.length))}
-                  className="px-4 py-2 rounded-lg bg-fab-surface border border-fab-border text-fab-text text-sm font-medium hover:bg-fab-surface-hover transition-colors"
-                >
-                  Show more finishes ({newPlacements.length - visiblePlacements} remaining)
-                </button>
-              ) : (
-                <button
-                  onClick={() => setVisiblePlacements(3)}
-                  className="px-4 py-2 rounded-lg bg-fab-surface border border-fab-border text-fab-dim text-sm font-medium hover:bg-fab-surface-hover transition-colors"
-                >
-                  Show less
-                </button>
-              )}
+              <button
+                onClick={() => setVisibleResults((shown) => (shown < otherResults.length ? shown + 5 : 3))}
+                className="px-4 py-2 rounded-lg bg-fab-surface border border-fab-border text-fab-text text-sm font-medium hover:bg-fab-surface-hover transition-colors"
+              >
+                {visibleResults < otherResults.length
+                  ? `Show more results (${otherResults.length - visibleResults} remaining)`
+                  : "Show less"}
+              </button>
             </div>
           )}
         </div>
       )}
 
-      {/* Day 2 celebration — making day two is a big deal */}
-      {day2EventCount > 0 && (
+      {/* A second day at an event that isn't among the results */}
+      {day2Elsewhere.length > 0 && (
         <div className="flex items-center gap-3 rounded-lg border border-indigo-500/40 bg-indigo-500/10 p-4">
           <AchievementIcon icon="trophy" className="w-6 h-6 text-indigo-300 shrink-0" />
           <div className="min-w-0">
             <p className="text-sm font-bold text-indigo-200">
-              You made Day 2{day2EventCount > 1 ? ` ×${day2EventCount}` : ""}!
+              You made Day 2{day2Elsewhere.length > 1 ? ` ×${day2Elsewhere.length}` : ""}!
             </p>
             <p className="text-xs text-fab-muted">
-              {day2EventNames.length > 0 ? (
-                <>
-                  <span className="text-fab-text font-medium">{day2EventNames.join(", ")}</span>
-                  {" — only the top players grind into day two."}
-                </>
-              ) : (
-                <>{day2EventCount > 1 ? "Multi-day runs" : "A multi-day run"} — only the top players grind into day two.</>
-              )}
+              <span className="text-fab-text font-medium">{day2Elsewhere.join(", ")}</span>. Only the top players grind into day two.
             </p>
           </div>
         </div>

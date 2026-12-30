@@ -1,7 +1,7 @@
-import type { PlayoffFinish } from "@/lib/stats";
+import type { Result } from "@/lib/big-finishes";
 import { col, PLACEMENT_TEXT } from "../TrophyCase";
 
-type DesignProps = { type: PlayoffFinish["type"]; id: string; idx?: number };
+type DesignProps = { type: Result; id: string; idx?: number };
 
 const MARBLE_PALETTES = [
   { from: "#a78bfa", to: "#6d28d9", swirl: "#c4b5fd", shine: "#ede9fe" },

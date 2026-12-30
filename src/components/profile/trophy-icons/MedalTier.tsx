@@ -1,7 +1,7 @@
-import type { PlayoffFinish } from "@/lib/stats";
+import type { Result } from "@/lib/big-finishes";
 import { col, glowFilter, PLACEMENT_TEXT } from "../TrophyCase";
 
-type DesignProps = { type: PlayoffFinish["type"]; id: string };
+type DesignProps = { type: Result; id: string };
 
 // ── Showdown ──
 

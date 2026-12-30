@@ -10,7 +10,8 @@ import { importMatchesLocal } from "@/lib/storage";
 import { createImportFeedEvent, createPlacementFeedEvent, deleteAllFeedEventsForUser } from "@/lib/feed";
 import { detectNewAchievements } from "@/lib/achievement-tracking";
 import { evaluateAchievements } from "@/lib/achievements";
-import { computeOverallStats, computeHeroStats, computeOpponentStats, computeEventStats, computePlayoffFinishes, eventFinish, eventsWithoutHero, getEventName, isDay2Match, computeDay2Boundary, couldBeDay2, suggestedManualDay2Round, type PlayoffFinish } from "@/lib/stats";
+import { computeOverallStats, computeHeroStats, computeOpponentStats, computeEventStats, computeBigFinishes, eventFinish, eventsWithoutHero, getEventName, isDay2Match, computeDay2Boundary, couldBeDay2, suggestedManualDay2Round } from "@/lib/stats";
+import type { BigFinish } from "@/lib/big-finishes";
 import { linkMatchesWithOpponents, resolveOpponentHeroesForReview, type ReviewMatchRef } from "@/lib/match-linking";
 import { computeH2HForUser } from "@/lib/h2h";
 import { updateCommunityHeroMatchups } from "@/lib/hero-matchups";
@@ -394,10 +395,10 @@ function ImportFlowDiagram({ activeStep }: { activeStep: number }) {
   );
 }
 
-/** How far the player got at the events of these matches. */
-function finishesAt(events: MatchRecord[], all: MatchRecord[]): PlayoffFinish[] {
+/** What the player reached at the events of these matches, the biggest result first */
+function resultsAt(events: MatchRecord[], all: MatchRecord[]): BigFinish[] {
   const keys = new Set(events.map((m) => `${getEventName(m)}|${m.date}`));
-  return computePlayoffFinishes(computeEventStats(all)).filter((f) => keys.has(`${f.eventName}|${f.eventDate}`));
+  return computeBigFinishes(computeEventStats(all)).filter((f) => keys.has(`${f.eventName}|${f.date}`));
 }
 
 /** The events of this import without a hero, with the rounds that were there before it. */
@@ -480,7 +481,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   const [session, setSession] = useState<{ before: MatchRecord[]; after: MatchRecord[]; imported: MatchRecord[] } | null>(null);
   const importedIds = useMemo(() => new Set(session?.imported.map((m) => m.id)), [session?.imported]);
   const [newAchievements, setNewAchievements] = useState<Achievement[]>([]);
-  const [newPlacements, setNewPlacements] = useState<PlayoffFinish[]>([]);
+  const [newResults, setNewResults] = useState<BigFinish[]>([]);
   const [matchBadgeTierUp, setMatchBadgeTierUp] = useState<{ tier: BadgeTierInfo; count: number } | null>(null);
   const [isMobile, setIsMobile] = useState(false);
   const [showPasteSteps, setShowPasteSteps] = useState(false);
@@ -1050,7 +1051,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     let afterMatches: MatchRecord[] = [];
     let newlyImported: MatchRecord[] = [];
     let detectedNew: Achievement[] = [];
-    let freshFinishes: PlayoffFinish[] = [];
+    let freshResults: BigFinish[] = [];
 
     // Session recap always runs — even on a pure re-import where dedup wrote
     // nothing (count 0) — so the user still gets a summary of what they imported.
@@ -1096,9 +1097,9 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
           : [];
         setNewAchievements(detectedNew);
 
-        // Only show placements for events that contain newly imported matches
-        freshFinishes = finishesAt(newlyImported, afterMatches);
-        setNewPlacements(freshFinishes);
+        // Only results of events that contain newly imported matches
+        freshResults = resultsAt(newlyImported, afterMatches);
+        setNewResults(freshResults);
       } catch {
         // Non-critical: celebration just won't show achievements/placements
       }
@@ -1146,9 +1147,10 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
       }
 
       // Placement feed events (non-blocking, dedup handled in createPlacementFeedEvent)
-      for (const finish of freshFinishes) {
-        const eventMatches = afterMatches.filter((m) => getEventName(m) === finish.eventName && m.date === finish.eventDate);
-        const hero = eventMatches[0]?.heroPlayed;
+      for (const { result, eventName, date, eventType, format } of freshResults) {
+        if (result === "day2") continue; // The feed only knows finishes of a cut
+        const hero = afterMatches.find((m) => getEventName(m) === eventName && m.date === date)?.heroPlayed;
+        const finish = { type: result, eventName, eventDate: date, eventType, format };
         createPlacementFeedEvent(profile, finish, hero).catch(() => {});
       }
 
@@ -1168,7 +1170,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     const next = { before: session.before, after: withHero(session.after), imported: withHero(session.imported) };
     setSession(next);
     setSessionRecap(computeSessionRecap(next.before, next.after, next.imported));
-    if (newPlacements.length > 0) setNewPlacements(finishesAt(next.imported, next.after));
+    if (newResults.length > 0) setNewResults(resultsAt(next.imported, next.after));
   }
 
   // Admin-only sandbox banner/toggle, shared by the main page and the Quick
@@ -1248,7 +1250,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     setSessionRecap(null);
     setSession(null);
     setNewAchievements([]);
-    setNewPlacements([]);
+    setNewResults([]);
     setMatchBadgeTierUp(null);
   }
 
@@ -1747,7 +1749,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
             skippedCount={skippedCount}
             completedCount={completedCount}
             newAchievements={newAchievements}
-            newPlacements={newPlacements}
+            newResults={newResults}
             playerName={profile?.displayName || profile?.username}
             matchBadgeTierUp={matchBadgeTierUp}
             quickMode={quickMode}

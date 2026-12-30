@@ -3,7 +3,7 @@
  * foil, and so is the biggest result, for those who have one (`big-finishes.ts`).
  * Only names, numbers and texts; `components/wrapped/pack` draws them.
  */
-import { finishLine, finishSentence, RESULT_LABEL, type BigFinish } from "./big-finishes";
+import { finishLine, finishSentence, recordOf, RESULT_LABEL, type BigFinish } from "./big-finishes";
 import { localDate } from "./constants";
 import { getHeroByName, resolveHeroName } from "./heroes";
 import type { WrappedStats } from "./wrapped";
@@ -198,10 +198,9 @@ const HOW_FAR: Record<BigFinish["result"], string> = {
 
 /** "Among the last eight: 11–4 with Fai. And Top 8 at Battle Hardened Atlanta." */
 function tellResults([best, ...others]: BigFinish[]): string {
-  const record = [best.wins, best.losses, best.draws].filter((n, i) => i < 2 || n > 0).join("–");
   const next = others[0];
   return [
-    `${HOW_FAR[best.result]}: ${record}${best.hero ? ` with ${together(firstName(best.hero))}` : ""}.`,
+    `${HOW_FAR[best.result]}: ${recordOf(best)}${best.hero ? ` with ${together(firstName(best.hero))}` : ""}.`,
     others.length > 1
       ? `And ${others.length} more big results.`
       : next && (next.result === "champion" ? `And you ${finishLine(next).replace("Won", "won")}.` : `And ${finishLine(next)}.`),

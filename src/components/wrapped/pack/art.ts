@@ -1,4 +1,5 @@
 /** Puts the paintings of a pack behind its print, for the cards and the wrapper. */
+import { grandeurOf } from "@/lib/big-finishes";
 import { eventColor } from "@/lib/event-borders";
 import { isFoil, type WrappedCard } from "@/lib/wrapped-cards";
 import { canvas, type Fonts, type Image } from "./canvas";
@@ -116,14 +117,9 @@ export async function drawWrapper(
   };
 }
 
-/** From a win at a ProQuest, 0, to one at a Calling or beyond, 1 */
 const honorOf = ({ id, honor }: WrappedCard): Honor | undefined =>
   id === "big" && honor
-    ? {
-        color: eventColor(honor.eventType),
-        size: Math.min(Math.max((honor.score - 15) / 45, 0), 1),
-        won: honor.result === "champion",
-      }
+    ? { color: eventColor(honor.eventType), size: grandeurOf(honor), won: honor.result === "champion" }
     : undefined;
 
 export async function drawCardAssets(pack: Pack, i: number, fonts: Fonts, scale: number): Promise<CardAssets> {

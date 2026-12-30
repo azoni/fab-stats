@@ -7,7 +7,15 @@
  */
 const COLORS = ["var(--color-fab-gold)", "#38d3b1", "#f472b6", "#38bdf8", "#a78bfa", "#fb923c", "#facc15"];
 
-export function WinBurst({ count = 26, className = "" }: { count?: number; className?: string }) {
+export function WinBurst({
+  count = 26,
+  className = "",
+  colors = COLORS,
+}: {
+  count?: number;
+  className?: string;
+  colors?: string[];
+}) {
   const pieces = Array.from({ length: count }, (_, i) => {
     const left = (i * 61) % 100; // spread across the width, deterministically
     const dx = ((i * 37) % 60) - 30; // -30..30px horizontal drift
@@ -16,7 +24,7 @@ export function WinBurst({ count = 26, className = "" }: { count?: number; class
     const delay = ((i * 29) % 45) / 100; // 0..0.45s
     const dur = 1.2 + ((i * 17) % 90) / 100; // 1.2..2.1s
     const w = 5 + (i % 3) * 3;
-    const color = COLORS[i % COLORS.length];
+    const color = colors[i % colors.length];
     const round = i % 4 === 0;
     return { i, left, dx, fall, spin, delay, dur, w, color, round };
   });
