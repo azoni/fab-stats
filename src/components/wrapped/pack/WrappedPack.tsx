@@ -4,7 +4,7 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { ChevronLeft, X } from "lucide-react";
 import { logActivity } from "@/lib/activity-log";
-import { describeCard } from "@/lib/wrapped-cards";
+import { describeCard, isFoil } from "@/lib/wrapped-cards";
 import { PackingText } from "../Packing";
 import { packFonts } from "./fonts";
 import plates from "../plates.module.css";
@@ -93,6 +93,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
   }
 
   const last = cards.at(-1);
+  const two = cards.filter(isFoil).length > 1;
   const spoken =
     stage === "cards"
       ? `Card ${index + 1} of ${cards.length}. ${describeCard(cards[index])}`
@@ -202,7 +203,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                       {example
                         ? "Made-up numbers on real cards."
                         : `${stats.totalMatches.toLocaleString("en-US")} matches in ${cards.length} cards.`}{" "}
-                      The last one is a cold foil.
+                      {two ? "Two of them are cold foils." : "The last one is a cold foil."}
                     </p>
                   </>
                 )}
@@ -214,7 +215,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                   </ol>
                 )}
                 {(stage === "last" || stage === "turning") && (
-                  <h2 className={css.title}>One left. It&apos;s the foil.</h2>
+                  <h2 className={css.title}>{two ? "One left. It's the one to share." : "One left. It's the foil."}</h2>
                 )}
 
                 <div className={css.row}>

@@ -11,6 +11,13 @@ export const EVENT_BORDER_STYLE: Record<string, { border: string; shadow: string
   Worlds: { border: "#fbbf24", shadow: "0 0 12px rgba(251,191,36,0.4), 0 0 24px rgba(251,191,36,0.15)", rgb: "251,191,36" },
 };
 
+/** The way to a big event has its color, only paler. */
+const PALER: Record<string, string> = { ProQuest: "#c4b5fd", "Road to Nationals": "#fca5a5", Skirmish: "#93c5fd" };
+
+/** The color of a kind of event. Those without one of their own are steel. */
+export const eventColor = (eventType: string): string =>
+  EVENT_BORDER_STYLE[eventType]?.border ?? PALER[eventType] ?? "#9fb2c4";
+
 /** Which of two big events counts for more: the higher number. */
 export const EVENT_BORDER_RANK: Record<string, number> = {
   Battlegrounds: 1,

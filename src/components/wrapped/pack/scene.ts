@@ -1,9 +1,22 @@
-import { Group, Mesh, Vector2, Vector3, type IUniform, type ShaderMaterial, type Texture } from "three";
+import { Color, Group, Mesh, Vector2, Vector3, type IUniform, type ShaderMaterial, type Texture } from "three";
 import { gsap } from "gsap";
 import type { Rarity } from "@/lib/wrapped-cards";
-import { CARD, cardMaterial, cardShape, dress, dustOf, flakesOf, LAMP, LIGHT, PACK, wallOf, wrapperOf } from "./models";
+import {
+  CARD,
+  cardMaterial,
+  cardShape,
+  dress,
+  dustOf,
+  FLAKES,
+  flakesOf,
+  LAMP,
+  LIGHT,
+  PACK,
+  wallOf,
+  wrapperOf,
+} from "./models";
 import { FOV, Studio } from "./studio";
-import type { CardAssets, Film, Insets, OnStage, PackView, Stage, WrapperAssets } from "./view";
+import type { CardAssets, Film, Honor, Insets, OnStage, PackView, Stage, WrapperAssets } from "./view";
 
 interface Card {
   /** Its place in the stack */
@@ -13,6 +26,7 @@ interface Card {
   /** What the wall shows behind it */
   colors: Texture;
   rarity?: Rarity;
+  honor?: Honor;
   /** Painting and print, gone when the card is exchanged */
   own: Texture[];
 }
@@ -27,10 +41,19 @@ const ON_CARD = { w: CARD.w, h: CARD.h, pad: 0.9 };
 /** Half the size of what throws the shadow */
 const PACK_BODY = { w: PACK.w * 0.46, h: PACK.h / 2, on: 0 };
 const CARD_BODY = { w: CARD.w / 2, h: CARD.h / 2, on: 1 };
-/** The light behind the year card */
+/** The light behind a foil */
 const BEHIND = { power: 0.3, rays: 0.22 };
 /** How long a film stays on the year card */
 const FILM_END = 3.2;
+
+type Rgb = [r: number, g: number, b: number];
+
+/** A color of the site as light: what's pale on a page would be nearly white behind a card. */
+function deep(color: string): Rgb {
+  const light = new Color(color).toArray();
+  const most = Math.max(...light);
+  return light.map((c) => (c / most) ** 1.7) as Rgb;
+}
 
 /**
  * The booster pack in three dimensions: a sealed wrapper that tears open, a stack of cards, and a
@@ -64,6 +87,9 @@ export class PackScene implements PackView {
   private entered = false;
   /** What is being shown: the opening, the last card turning, a film */
   private story?: gsap.core.Timeline;
+  /** A big result is being celebrated. The next card ends it. */
+  private party?: gsap.core.Timeline;
+  private celebrated = false;
   private last = 0;
   private raf = 0;
   private onFrame?: (ms: number) => void;
@@ -119,7 +145,7 @@ export class PackScene implements PackView {
     this.back ??= studio.texture(this.assets.backPlate(), "one number", { once: true });
     const mat = cardMaterial(studio);
     mat.uniforms.uBack.value = this.back;
-    mat.uniforms.uHolo.value = last ? 1 : 0;
+    mat.uniforms.uHolo.value = card.foil ? 1 : 0;
     const spread = [0, 0.016, -0.02, 0.012, -0.01, 0.022, -0.016, 0.008, -0.012, 0.014];
     const rest = { r: spread[i % 10], x: spread[(i * 3) % 10] * 1.6, y: spread[(i * 7) % 10] * 1.4 };
     const group = new Group();
@@ -135,6 +161,7 @@ export class PackScene implements PackView {
       own: dress(studio, mat, card.layers(), card.rarity),
       colors: studio.texture(card.backdrop, "colors", { mip: false }),
       rarity: card.rarity,
+      honor: card.honor,
     });
   }
 
@@ -144,7 +171,7 @@ export class PackScene implements PackView {
     old.own = dress(this.studio, old.mat, card.layers(), card.rarity);
     own.forEach((texture) => texture.dispose());
     old.rarity = card.rarity;
-    if (this.stage === "done" && i === this.index) this.shineLike(card.rarity);
+    if (this.stage === "done" && i === this.index) this.shineLike(old);
   }
 
   // ── Camera and movement ──
@@ -417,6 +444,7 @@ export class PackScene implements PackView {
   /** Ends whatever is moving */
   private still() {
     this.story?.kill();
+    this.party?.kill();
     const { uPower, uRays, uMix } = this.wall.material.uniforms;
     const { strip } = this.wrapper;
     gsap.killTweensOf([
@@ -472,12 +500,13 @@ export class PackScene implements PackView {
     const wall = this.wall.material.uniforms;
     wall.uColors.value = wall.uNext.value = this.packColors;
     wall.uMix.value = wall.uPower.value = wall.uRays.value = 0;
-    this.colorOf(undefined);
+    this.lightLike({});
   }
 
   seal() {
     this.leaveFilm();
     this.putBack(0);
+    this.celebrated = false;
     this.go("sealed");
   }
 
@@ -495,7 +524,7 @@ export class PackScene implements PackView {
     if (u) gsap.fromTo(u, { value: 0 }, { value: 1, duration: 1.2, delay: 0.1, ease: "back.out(2)", overwrite: true });
   }
 
-  private burst(x: number, y: number, z: number): gsap.core.Tween {
+  private burst(x: number, y: number, z: number, count = FLAKES.some, tint?: Rgb): gsap.core.Tween {
     const { flakes } = this;
     return gsap.fromTo(
       flakes.material.uniforms.uT,
@@ -507,6 +536,10 @@ export class PackScene implements PackView {
         immediateRender: false,
         onStart: () => {
           flakes.position.set(x, y, z);
+          flakes.geometry.instanceCount = count;
+          const { uTint, uTinted } = flakes.material.uniforms;
+          if (tint) uTint.value.set(...tint);
+          uTinted.value = tint ? 0.5 : 0;
           flakes.visible = true;
         },
         onComplete: () => void (flakes.visible = false),
@@ -516,18 +549,34 @@ export class PackScene implements PackView {
 
   /** The wall takes the colors of the card on top, and a rare one brings its light along */
   private show(i: number) {
-    const { colors, rarity } = this.cards[i];
+    const { colors, rarity, honor } = this.cards[i];
     const { uMix, uColors, uNext, uPower, uRays } = this.wall.material.uniforms;
+    const { uRoom } = this.studio.light;
+    if (this.party?.isActive()) {
+      // Not everybody waits until it's over
+      this.party.kill();
+      gsap.to(uRoom, { value: 1, duration: 0.4 });
+      for (const { honor, mat } of this.cards) if (honor) mat.uniforms.uSweep.value = 0;
+    }
     gsap.killTweensOf(uMix);
     if (uMix.value > 0.5) uColors.value = uNext.value;
     uNext.value = colors;
     uMix.value = 0;
     gsap.to(uMix, { value: 1, duration: 0.7, ease: "power1.inOut" });
+    gsap.killTweensOf([uPower, uRays]);
+    if (honor && !this.celebrated) {
+      this.celebrated = true;
+      this.party = this.celebration(this.cards[i], honor);
+      return;
+    }
     if (i < this.cards.length - 1) this.unfold(i);
     const bright = i < this.cards.length - 1 && ["Majestic", "Legendary", "Fabled"].includes(rarity ?? "");
-    gsap.killTweensOf([uPower, uRays]);
-    if (bright) {
-      this.colorOf(rarity);
+    if (honor) {
+      this.lightLike({ honor });
+      gsap.to(uPower, { value: BEHIND.power, duration: 0.6 });
+      gsap.to(uRays, { value: BEHIND.rays, duration: 0.6 });
+    } else if (bright) {
+      this.lightLike({ rarity });
       gsap
         .timeline()
         .to(uPower, { value: 1.1, duration: 0.25, ease: "power2.out" })
@@ -535,6 +584,43 @@ export class PackScene implements PackView {
         .to(uPower, { value: 0.3, duration: 1.3 })
         .to(uRays, { value: 0.14, duration: 1.3 }, "<");
     } else gsap.to([uPower, uRays], { value: 0, duration: 0.5 });
+  }
+
+  /** The first look at a big result. The lamps go down, light in the color of the event comes from
+   *  behind the card, and gold leaf flies: the bigger the result, the more of everything. */
+  private celebration({ group, mat, rest }: Card, { color, size, won }: Honor): gsap.core.Timeline {
+    const { uPower, uRays } = this.wall.material.uniforms;
+    const { uRoom } = this.studio.light;
+    const { uDeep, uSweep } = mat.uniforms;
+    const more = (from: number, to: number) => from + (to - from) * size;
+    gsap.killTweensOf([group.position, uDeep, uSweep, uRoom]);
+    uSweep.value = 0;
+    uDeep.value = 0;
+    this.lightLike({ honor: { color, size, won } });
+    const tl = gsap.timeline();
+    tl.to(uRoom, { value: 0.1, duration: 0.45, ease: "power2.out" }, 0);
+    tl.to(group.position, { x: 0, y: 0, z: more(0.7, 1.5), duration: 0.7, ease: "power2.inOut" }, 0);
+    tl.to(uPower, { value: 0.7, duration: 0.55, ease: "power2.in" }, 0.1);
+    tl.to(uRays, { value: 0.5, duration: 0.55, ease: "power2.in" }, 0.1);
+    tl.addLabel("now", more(0.6, 0.85));
+    tl.to(uRoom, { value: more(1.2, 1.5), duration: 0.22, ease: "power2.out" }, "now");
+    tl.to(uPower, { value: more(1.5, 2.6), duration: 0.2, ease: "power2.out" }, "now");
+    tl.to(uRays, { value: more(1.1, 2.1), duration: 0.25, ease: "power2.out" }, "now");
+    // A win is all gold
+    const leaf = Math.round(more(90, won ? FLAKES.most : 200));
+    tl.add(() => void this.burst(0, 1.7, 1.6, leaf, won ? undefined : deep(color)), "now");
+    tl.to(uDeep, { value: 1, duration: 1.3, ease: "back.out(2.2)" }, "now");
+    tl.fromTo(
+      uSweep,
+      { value: 0 },
+      { value: 1, duration: 1.3, ease: "power1.inOut", immediateRender: false },
+      "now+=0.15",
+    );
+    tl.to(group.position, { x: rest.x, y: rest.y, z: 0, duration: 1.1, ease: "power2.inOut" }, "now+=0.35");
+    tl.to(uRoom, { value: 1, duration: 1.2, ease: "power1.inOut" }, "now+=0.3");
+    tl.to(uPower, { value: BEHIND.power, duration: more(1.4, 2.4), ease: "power1.inOut" }, "now+=0.35");
+    tl.to(uRays, { value: BEHIND.rays, duration: more(1.4, 2.4), ease: "power1.inOut" }, "now+=0.35");
+    return tl;
   }
 
   drag(pixels: number) {
@@ -636,13 +722,14 @@ export class PackScene implements PackView {
   }
 
   private turning(): gsap.core.Timeline {
-    const { group, mat, rarity } = this.cards[this.cards.length - 1];
+    const card = this.cards[this.cards.length - 1];
+    const { group, mat } = card;
     const { uPower, uRays } = this.wall.material.uniforms;
     const { uRoom } = this.studio.light;
     const { uDeep, uSweep } = mat.uniforms;
     const tl = gsap.timeline();
     tl.add(() => {
-      this.colorOf(rarity);
+      this.lightLike(card);
       uDeep.value = 0;
     });
     // The lamps go out while it rises. What's left comes from behind it.
@@ -672,16 +759,18 @@ export class PackScene implements PackView {
     return tl;
   }
 
-  private colorOf(rarity: Rarity | undefined) {
-    const { uColor, uPrism } = this.wall.material.uniforms;
-    uColor.value.set(...(rarity ? LIGHT[rarity] : LAMP));
-    uPrism.value = rarity === "Fabled" ? 0.8 : 0;
+  /** The color of the light behind a card */
+  private lightLike({ rarity, honor }: Pick<Card, "rarity" | "honor">) {
+    const { uColor, uPrism, uWarm } = this.wall.material.uniforms;
+    uColor.value.set(...(honor ? deep(honor.color) : rarity ? LIGHT[rarity] : LAMP));
+    uWarm.value = honor ? 0.06 : 0.3;
+    uPrism.value = !honor && rarity === "Fabled" ? 0.8 : 0;
   }
 
-  /** The light behind the year card once it's turned over */
-  private shineLike(rarity: Rarity | undefined) {
+  /** The light behind a foil that lies face up */
+  private shineLike(card: Card) {
     const { uPower, uRays } = this.wall.material.uniforms;
-    this.colorOf(rarity);
+    this.lightLike(card);
     uPower.value = BEHIND.power;
     uRays.value = BEHIND.rays;
   }
@@ -703,12 +792,13 @@ export class PackScene implements PackView {
     Object.assign(this.frame, ON_CARD);
     Object.assign(this.body, CARD_BODY);
     this.cards.forEach(({ group }, k) => void (group.visible = k >= i && k < i + DEEP));
-    const { group, rarity, colors } = this.cards[i];
+    const { group, honor, colors } = this.cards[i];
     group.position.set(0, 0, 0);
     group.rotation.set(0, 0, 0);
     const wall = this.wall.material.uniforms;
     wall.uColors.value = wall.uNext.value = colors;
-    if (last) this.shineLike(rarity);
+    if (last || honor) this.shineLike(this.cards[i]);
+    if (honor) this.celebrated = true;
     this.go(last ? "done" : "cards");
   }
 

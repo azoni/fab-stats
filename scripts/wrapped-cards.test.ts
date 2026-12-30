@@ -66,6 +66,7 @@ const ranks = (fields: Partial<WrappedRanks["stats"]> = {}, heroes: WrappedRanks
     top8s: never,
     finals: never,
     titles: never,
+    finish: never,
     ...fields,
   },
   heroes,

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { describeCard, type WrappedCard } from "@/lib/wrapped-cards";
+import { describeCard, isFoil, type WrappedCard } from "@/lib/wrapped-cards";
 import { drawBackFace, drawFace } from "./art";
 import css from "./binder.module.css";
 import { withSheen } from "./flat";
@@ -46,7 +46,7 @@ export function Binder({
       for (let i = 0; i < list.length; i++) {
         const face = await drawFace(pack, i, fonts, SCALE);
         if (!current) return;
-        drawn[i] = { ...drawn[i], face: i === list.length - 1 ? withSheen(face) : face };
+        drawn[i] = { ...drawn[i], face: isFoil(list[i]) ? withSheen(face) : face };
         setCards([...drawn]);
         await wait();
       }

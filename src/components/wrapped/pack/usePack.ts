@@ -24,6 +24,8 @@ const HINT_MS = 5200;
 
 /** What a phone does when the wrapper tears, and when the foil has turned over */
 const BUZZ: Partial<Record<Stage, number[]>> = { tearing: [8, 22, 10, 22, 14, 30, 24], turning: [0, 750, 35] };
+/** And when a big result comes up */
+const BIG_BUZZ = [0, 620, 30, 60, 30, 60, 60];
 
 /** A win rate shows from the start if it's one to be proud of. The player can change that. */
 export const winRateOf = ({ stats }: PackContents) => stats.record.winRate >= 50;
@@ -82,6 +84,8 @@ export function usePack(
     winRate: showWinRate,
     ready: false,
     wanted: false,
+    /** The place of the card with the biggest result, if there is one */
+    big: -1,
   });
   const calls = useRef({ getInsets, onOpen, forward: () => {} });
 
@@ -121,7 +125,9 @@ export function usePack(
     const onStage = (stage: Stage, index: number) => {
       if (gone) return;
       if (at.stage === "sealed" && stage !== "sealed") calls.current.onOpen();
-      if (BUZZ[stage] && stage !== at.stage) navigator.vibrate?.(BUZZ[stage]);
+      const buzz = stage !== at.stage ? BUZZ[stage] : undefined;
+      if (buzz) navigator.vibrate?.(buzz);
+      else if (index === at.big && index > at.index) navigator.vibrate?.(BIG_BUZZ);
       Object.assign(at, { stage, index });
       setNow({ stage, index });
       if (sharpness.enter(stage === "done" ? "end" : "moving")) fit();
@@ -158,6 +164,7 @@ export function usePack(
       if (gone) return;
       shown ??= new FlatPack(addCanvas(), wrapper, onStage);
       const mine = shown;
+      at.big = list.findIndex((c) => c.id === "big");
       setCards(list);
       setFonts(letters);
       setView(mine);

@@ -1,7 +1,8 @@
 /**
- * What the cards of the Wrapped pack say: a player's year as up to eight cards and one cold foil.
+ * What the cards of the Wrapped pack say: a player's year as up to nine cards and one cold foil.
  * Only names, numbers and texts; `components/wrapped/pack` draws them.
  */
+import { finishLine, finishSentence, RESULT_LABEL, type BigFinish } from "./big-finishes";
 import { localDate } from "./constants";
 import { getHeroByName, resolveHeroName } from "./heroes";
 import type { WrappedStats } from "./wrapped";
@@ -18,7 +19,9 @@ export type RankedStat =
   | "winRate"
   | "top8s"
   | "finals"
-  | "titles";
+  | "titles"
+  /** How much the best result counts: `finishScore()` */
+  | "finish";
 
 /** What all players' years look like next to each other: `scripts/gen-wrapped-ranks.ts` counts it.
  *  The values that 1%, 2%, ... 99% of the players stay within, or larger steps where there are fewer. */
@@ -36,7 +39,7 @@ export interface WrappedRanks {
 export const MIN_RANKED_WIN_RATE_MATCHES = 30;
 
 export interface WrappedCard {
-  id: "grind" | "hero" | "bench" | "calendar" | "streak" | "rival" | "home" | "cut" | "year";
+  id: "grind" | "hero" | "bench" | "calendar" | "streak" | "rival" | "home" | "cut" | "big" | "year";
   name: string;
   /** The large one in the painting */
   number?: string;
@@ -50,6 +53,9 @@ export interface WrappedCard {
   portraits?: string[];
   /** The hero whose portrait is the painting. Without one, it's the one that belongs to the card. */
   hero?: string;
+  /** The biggest result of the year. It has a card of its own, a foil in the colors of the event,
+   *  and the year card names it in gold. */
+  honor?: BigFinish;
 
   // Only on the year card
 
@@ -60,6 +66,9 @@ export interface WrappedCard {
   /** The three numbers */
   columns?: { value: string; label: string }[];
 }
+
+/** The two cards printed on cold foil: the biggest result, and the year itself */
+export const isFoil = ({ id }: Pick<WrappedCard, "id">) => id === "big" || id === "year";
 
 /** The years that were counted */
 const COUNTED: Record<string, () => Promise<{ default: WrappedRanks }>> = {
@@ -124,8 +133,11 @@ const classOf = (hero: string | undefined) => {
 export function getPlayerType(stats: WrappedStats, firstYear = false): { name: string; because: string } {
   const { top8, titles } = stats.playoffAppearances;
   const { totalMatches, mostPlayedHero, homeVenue } = stats;
+  const [big] = stats.bigFinishes;
   const share = (n = 0) => (totalMatches > 0 ? n / totalMatches : 0);
+  if (big?.result === "champion") return { name: "Champion", because: finishSentence(big) };
   if (titles >= 2) return { name: "Champion", because: `You won ${count(titles, "event")}.` };
+  if (big) return { name: "Contender", because: finishSentence(big) };
   if (firstYear) return { name: "Rookie", because: "This was your first year of matches in GEM." };
   if (top8 >= 3) return { name: "Contender", because: `You made ${count(top8, "Top 8")}.` };
   if (totalMatches >= 20 && share(mostPlayedHero?.matches) >= 0.8)
@@ -156,6 +168,7 @@ function bestRank(stats: WrappedStats, ranks: WrappedRanks, showWinRate: boolean
   const { top8, finals, titles } = stats.playoffAppearances;
   const wins = showWinRate && stats.totalMatches >= MIN_RANKED_WIN_RATE_MATCHES;
   const all: [stat: RankedStat, value: number, line: string, proud: number][] = [
+    ["finish", stats.bigFinishes[0]?.score ?? 0, "A bigger result", 6],
     ["titles", titles, "More event wins", 5],
     ["finals", finals, "More finals", 4],
     ["top8s", top8, "More Top 8s", 4],
@@ -172,6 +185,28 @@ function bestRank(stats: WrappedStats, ranks: WrappedRanks, showWinRate: boolean
   return ranked
     .filter((r) => r.percent >= HAVE_A_RANK_FROM && rarityOf(r.percent) === rarityOf(rarest))
     .sort((a, b) => b.percent + b.proud - (a.percent + a.proud))[0];
+}
+
+const HOW_FAR: Record<BigFinish["result"], string> = {
+  champion: "The last one standing",
+  finalist: "One win short of the title",
+  top4: "Among the last four",
+  top8: "Among the last eight",
+  day2: "Still in it on day two",
+};
+
+/** "Among the last eight: 11–4 with Fai. And Top 8 at Battle Hardened Atlanta." */
+function tellResults([best, ...others]: BigFinish[]): string {
+  const record = [best.wins, best.losses, best.draws].filter((n, i) => i < 2 || n > 0).join("–");
+  const next = others[0];
+  return [
+    `${HOW_FAR[best.result]}: ${record}${best.hero ? ` with ${together(firstName(best.hero))}` : ""}.`,
+    others.length > 1
+      ? `And ${others.length} more big results.`
+      : next && (next.result === "champion" ? `And you ${finishLine(next).replace("Won", "won")}.` : `And ${finishLine(next)}.`),
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** The cards in the order they come out of the pack. A year leaves out what it doesn't have. */
@@ -196,6 +231,8 @@ export function buildWrappedCards(
   const cards: WrappedCard[] = [];
   const { totalMatches, totalEvents, mostPlayedHero: main, rival, homeVenue: home, dateRange } = stats;
   const { top8, finals, titles } = stats.playoffAppearances;
+  const { bigFinishes } = stats;
+  const [big] = bigFinishes;
 
   /** The line under the text and the rarity, from the same number */
   const rank = (values: number[] | undefined, value: number, line: (percent: number) => string, otherwise?: string) => {
@@ -306,7 +343,8 @@ export function buildWrappedCards(
     });
   }
 
-  if (top8 > 0) {
+  // The only one of the year may be the big one, and that has its own card
+  if (top8 > 1 || (top8 === 1 && (!big || big.result === "day2"))) {
     const reached = [count(top8, "Top 8")];
     if (finals > titles) reached.push(count(finals, "final"));
     if (titles > 0) reached.push(count(titles, "event win"));
@@ -319,6 +357,18 @@ export function buildWrappedCards(
         ...(titles > 0 ? [] : [finals > 0 ? "So close." : "You made the cut."]),
       ].join(" "),
       ...rank(ranks?.stats.top8s, top8, than("More Top 8s")),
+    });
+  }
+
+  if (big) {
+    cards.push({
+      id: "big",
+      name: big.event,
+      number: RESULT_LABEL[big.result],
+      hero: big.hero,
+      honor: big,
+      text: tellResults(bigFinishes),
+      ...rank(ranks?.stats.finish, big.score, than("A bigger result"), `${day(big.date)}.`),
     });
   }
 
@@ -340,7 +390,12 @@ export function buildWrappedCards(
         ? { value: `${Math.round(stats.record.winRate)}%`, label: "Won" }
         : { value: instead[0].toLocaleString("en-US"), label: instead[0] === 1 ? instead[1] : `${instead[1]}s` },
     ],
-    flavor: best ? than(best.line)(best.percent) : `${span(dateRange.first, dateRange.last)}.`,
+    honor: big,
+    flavor: big
+      ? finishLine(big)
+      : best
+        ? than(best.line)(best.percent)
+        : `${span(dateRange.first, dateRange.last)}.`,
     rarity: best ? rarityOf(best.percent) : ranks ? "Rare" : undefined,
   });
   return cards;

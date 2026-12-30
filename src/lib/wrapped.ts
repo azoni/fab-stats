@@ -7,9 +7,11 @@ import {
   computeOpponentStats,
   computeEventStats,
   computeEventTypeStats,
+  computeBigFinishes,
   computePlayoffFinishes,
   computeVenueStats,
 } from "./stats";
+import { isBig, type BigFinish } from "./big-finishes";
 import { countOpponents } from "./opponent-groups";
 import { slugifyStoreName, storeName } from "./venue-normalize";
 
@@ -60,6 +62,10 @@ export interface WrappedStats {
   bestMonth: { month: string; matches: number; winRate: number } | null;
   busiestMonth: { month: string; matches: number } | null;
   playoffAppearances: { top8: number; top4: number; finals: number; titles: number };
+  /** Results at bigger events, the best first */
+  bigFinishes: BigFinish[];
+  /** How much the best result of the year counts, at whatever event. 0 without one. */
+  finishScore: number;
   /** How many of all matches were at events above the level of an Armory, 0 to 1 */
   bigEventShare: number;
 }
@@ -304,6 +310,7 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
   const top4 = finishes.filter((f) => f.type !== "top8").length;
   const finals = finishes.filter((f) => f.type === "finalist" || f.type === "champion").length;
   const titles = finishes.filter((f) => f.type === "champion").length;
+  const results = computeBigFinishes(eventStats);
 
   return {
     totalMatches: overall.totalMatches,
@@ -334,6 +341,8 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
     bestMonth,
     busiestMonth,
     playoffAppearances: { top8, top4, finals, titles },
+    bigFinishes: results.filter((r) => isBig(r.score)),
+    finishScore: results[0]?.score ?? 0,
     bigEventShare:
       overall.totalMatches > 0
         ? eventTypeStats.reduce((n, e) => (EVERYDAY_EVENTS.has(e.eventType) ? n : n + e.totalMatches), 0) / overall.totalMatches

@@ -29,6 +29,7 @@ const VALUES: Record<RankedStat, (s: WrappedStats) => number | null> = {
   top8s: (s) => s.playoffAppearances.top8,
   finals: (s) => s.playoffAppearances.finals,
   titles: (s) => s.playoffAppearances.titles,
+  finish: (s) => s.finishScore,
 };
 
 /** The values that equally large parts of the players stay within: 99 of them are percents. */

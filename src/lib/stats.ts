@@ -21,6 +21,7 @@ import {
 import { groupByOpponent, normalizeOpponentName } from "@/lib/opponent-groups";
 import { splitNotes } from "@/lib/match-notes";
 import { cutFinish, FINISH_LABEL, type Finish } from "@/lib/placements";
+import { finishScore, shortEventName, type BigFinish, type Result } from "@/lib/big-finishes";
 import { normalizeVenueName } from "@/lib/venue-normalize";
 
 export { normalizeOpponentName, MAJOR_EVENT_TYPES, guessEventTypeFromNotes, refineEventType };
@@ -441,23 +442,6 @@ export function computeVenueStats(matches: MatchRecord[]): VenueStats[] {
     .sort((a, b) => b.totalMatches - a.totalMatches);
 }
 
-const EVENT_PRESTIGE: Record<string, number> = {
-  "Worlds": 12,
-  "Path to Pro Tour": 11,
-  "Pro Tour": 10,
-  "The Calling": 9,
-  "Nationals": 8,
-  "Battle Hardened": 7,
-  "Battlegrounds": 6,
-  "Showdown": 5,
-  "Road to Nationals": 4,
-  "ProQuest": 3,
-  "Championship": 3,
-  "Super Armory": 2,
-  "Skirmish": 2,
-  "On Demand": 1,
-};
-
 /** Event types that count as a competitive tournament for analytics purposes,
  *  even when the imported `rated` flag is missing/false (e.g. Silver Age
  *  ProQuests sometimes lack the metadata line on import). */
@@ -485,43 +469,22 @@ export function isTournamentEvent(event: { rated?: boolean; eventType?: string }
 export function computeBestFinish(
   eventStats: EventStats[],
 ): { label: string; eventName: string; eventDate: string; hero?: string } | null {
-  // Use playoff finish data for best finish (reuses same logic)
-  const finishes = computePlayoffFinishes(eventStats);
-  if (finishes.length === 0) return null;
+  const best = eventStats
+    .map((event) => ({ event, type: eventFinish(event) }))
+    .filter((f): f is { event: EventStats; type: Finish } => f.type !== null)
+    .map((f) => ({ ...f, score: finishScore(f.type, finishEventType(f.event)) }))
+    .sort((a, b) => b.score - a.score || dateMs(b.event.eventDate) - dateMs(a.event.eventDate))[0];
+  if (!best) return null;
+  const { eventName, eventDate, matches } = best.event;
+  return { label: FINISH_LABEL[best.type], eventName, eventDate, hero: mostPlayedHero(matches) };
+}
 
-  const rankMap: Record<string, number> = { top8: 1, top4: 2, finalist: 3, champion: 4 };
-
-  let best = finishes[0];
-  for (const f of finishes) {
-    const fRank = rankMap[f.type] || 0;
-    const bestRank = rankMap[best.type] || 0;
-    if (fRank > bestRank) {
-      best = f;
-    } else if (fRank === bestRank) {
-      // Same finish type — prefer more prestigious event
-      const fPrestige = EVENT_PRESTIGE[f.eventType] || 0;
-      const bestPrestige = EVENT_PRESTIGE[best.eventType] || 0;
-      if (fPrestige > bestPrestige) {
-        best = f;
-      }
-    }
-  }
-
-  // Find the hero played at this event (most common non-Unknown hero)
-  const ev = eventStats.find((e) => e.eventName === best.eventName && e.eventDate === best.eventDate);
-  let hero: string | undefined;
-  if (ev) {
-    const heroCounts: Record<string, number> = {};
-    for (const m of ev.matches) {
-      if (m.heroPlayed && m.heroPlayed !== "Unknown") {
-        heroCounts[m.heroPlayed] = (heroCounts[m.heroPlayed] || 0) + 1;
-      }
-    }
-    const sorted = Object.entries(heroCounts).sort((a, b) => b[1] - a[1]);
-    if (sorted.length > 0) hero = sorted[0][0];
-  }
-
-  return { label: FINISH_LABEL[best.type], eventName: best.eventName, eventDate: best.eventDate, hero };
+/** The hero of an event, without the rounds where nobody knows */
+function mostPlayedHero(matches: MatchRecord[]): string | undefined {
+  const counts = new Map<string, number>();
+  for (const { heroPlayed } of matches)
+    if (heroPlayed && heroPlayed !== "Unknown") counts.set(heroPlayed, (counts.get(heroPlayed) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
 export interface PlayoffFinish {
@@ -542,30 +505,59 @@ export function eventFinish(event: { eventType?: string; matches: Pick<MatchReco
   return wins > 0 && losses === 0 ? "champion" : null;
 }
 
+/** What kind of event a finish counts for. Trusts the type from computeEventStats, which already
+ *  applied eventTypeOverride and refineEventType: refining it again would undo overrides. */
+function finishEventType({ eventType = "Other", rated }: Pick<EventStats, "eventType" | "rated">): string {
+  // A Top 8 at an event without a cut of its own gets a marble icon, and so does one at an
+  // unrated event with the name of a major
+  const isSmall = eventType === "Armory" || eventType === "Pre-Release" || eventType === "On Demand";
+  return isSmall || (MAJOR_EVENT_TYPES.has(eventType) && !rated) ? "Other" : eventType;
+}
+
 export function computePlayoffFinishes(eventStats: EventStats[]): PlayoffFinish[] {
   const finishes: PlayoffFinish[] = [];
 
   for (const event of eventStats) {
     const type = eventFinish(event);
     if (!type) continue;
-    // Trust the eventType from computeEventStats — it already applied eventTypeOverride
-    // and refineEventType. Don't re-refine or overrides get undone.
-    const raw = event.eventType || "Other";
-    // Non-competitive event types with a Top 8 get shown as "Other" (marble icons)
-    // Unrated events with major event types get downgraded to "Other" too
-    const isMajorType = MAJOR_EVENT_TYPES.has(raw);
-    const eventType = (raw === "Armory" || raw === "Pre-Release" || raw === "On Demand" || (isMajorType && !event.rated)) ? "Other" : raw;
     finishes.push({
       type,
       eventName: event.eventName,
       eventDate: event.eventDate,
       format: event.format,
-      eventType,
+      eventType: finishEventType(event),
       hero: event.matches[0]?.heroPlayed,
     });
   }
 
   return finishes.sort((a, b) => dateMs(b.eventDate) - dateMs(a.eventDate));
+}
+
+/** Every result and how much it counts, the biggest first. `isBig` tells which ones are worth a
+ *  celebration. At a major, playing on the second day is a result, too. */
+export function computeBigFinishes(eventStats: EventStats[]): BigFinish[] {
+  return eventStats
+    .flatMap((event) => {
+      const eventType = finishEventType(event);
+      const madeDay2 = MAJOR_EVENT_TYPES.has(eventType) && event.matches.some((m) => m.day2);
+      const result: Result | null = eventFinish(event) ?? (madeDay2 ? "day2" : null);
+      if (!result) return [];
+      const { eventName, eventDate, format, matches, wins, losses, draws } = event;
+      return {
+        result,
+        eventType,
+        event: shortEventName(eventType, eventName),
+        eventName,
+        date: eventDate,
+        format,
+        hero: mostPlayedHero(matches),
+        wins,
+        losses,
+        draws,
+        score: finishScore(result, eventType),
+      };
+    })
+    .sort((a, b) => b.score - a.score || dateMs(b.date) - dateMs(a.date));
 }
 
 export interface MinorEventFinish {

@@ -11,6 +11,15 @@ export interface CardLayers {
   fade: [number, number];
 }
 
+/** What a big result is celebrated with when its card comes up */
+export interface Honor {
+  /** The color of the event */
+  color: string;
+  /** How big it is, 0 to 1 */
+  size: number;
+  won: boolean;
+}
+
 export interface CardAssets {
   /** The whole card in one drawing */
   flat(): HTMLCanvasElement;
@@ -18,6 +27,9 @@ export interface CardAssets {
   /** The colors of the painting, tiny: they're only seen as light on the wall */
   backdrop: HTMLCanvasElement;
   rarity?: Rarity;
+  /** Printed on cold foil */
+  foil: boolean;
+  honor?: Honor;
 }
 
 export interface WrapperAssets {

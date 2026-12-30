@@ -143,8 +143,11 @@ export function scene(painting: Painting, scale: number): Picture {
   return layered(painting, { x: 0, y: 0, w: W, h: (W * crop.h) / crop.w }, scale);
 }
 
-/** Where up to five heroes stand, from the back to the front: the middle, the top, the size, and whose place it is */
-const PLACES: Record<number, [x: number, y: number, size: number, who: number][]> = {
+/** Where a hero stands in front of a painting: the middle, the top, the size, and whose place it is */
+type Place = [x: number, y: number, size: number, who: number];
+
+/** Up to five heroes, from the back to the front */
+const PLACES: Record<number, Place[]> = {
   1: [[500, 60, 980, 0]],
   2: [
     [690, 70, 820, 1],
@@ -170,8 +173,13 @@ const PLACES: Record<number, [x: number, y: number, size: number, who: number][]
   ],
 };
 
-/** Several heroes in front of a painting. The one played most stands in front. */
-export function group(back: Painting | null, heroes: Painting[], scale: number): Picture {
+/** Heroes in front of a painting. The one played most stands in front. */
+export function group(
+  back: Painting | null,
+  heroes: Painting[],
+  scale: number,
+  places: Place[] = PLACES[heroes.length],
+): Picture {
   const [art, ctx] = canvas(W * scale, PAINTED * scale);
   ctx.scale(scale, scale);
   ctx.fillStyle = "#101411";
@@ -190,7 +198,7 @@ export function group(back: Painting | null, heroes: Painting[], scale: number):
   r.fillStyle = "#808080";
   r.fillRect(0, tileH, TILE * 2, tileH);
 
-  PLACES[heroes.length].forEach(([x, y, size, who], i) => {
+  places.forEach(([x, y, size, who], i) => {
     const hero = heroes[who];
     const [w, h] = [size, (size * hero.crop.h) / hero.crop.w];
     const place = { x: x - w / 2, y, w, h };
@@ -254,6 +262,38 @@ export function group(back: Painting | null, heroes: Painting[], scale: number):
     });
   });
   return { art, far, relief, place: { x: 0, y: 0, w: W, h: PAINTED } };
+}
+
+/** The painting in the light of one color, brightest behind whoever stands in front of it */
+function bathed({ crop, ...painting }: Painting, color: string): Painting {
+  const w = 900;
+  const h = Math.round((w * crop.h) / crop.w);
+  const [image, ctx] = canvas(w, h);
+  const all = { x: 0, y: 0, w, h };
+  drawPainting(ctx, { ...painting, crop }, all);
+  const wash = (how: GlobalCompositeOperation, ...stops: [at: number, color: string][]) => {
+    const light = ctx.createRadialGradient(w / 2, h * 0.36, 0, w / 2, h * 0.36, h * 0.78);
+    for (const [at, c] of stops) light.addColorStop(at, c);
+    ctx.globalCompositeOperation = how;
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, w, h);
+  };
+  wash("color", [0, color], [1, color]);
+  // The color once more: dark yellow would be olive without it
+  wash("multiply", [0, "#fff"], [0.55, color], [1, color]);
+  wash("multiply", [0, "#fff"], [0.45, "#c4c4c4"], [1, "#333"]);
+  wash("screen", [0, color], [0.5, "#000"], [1, "#000"]);
+  return { image, crop: all, relief: null };
+}
+
+const HONORED = 980;
+
+/** A hero in the light of a big event, with the head this far down */
+export function honored(back: Painting, hero: Painting | null, color: string, head: number, scale: number): Picture {
+  const light = bathed(back, color);
+  if (!hero) return scene(light, scale);
+  const h = (HONORED * hero.crop.h) / hero.crop.w;
+  return group(light, [hero], scale, [[W / 2, head - topOf(hero) * h, HONORED, 0]]);
 }
 
 /** Nothing but dark: for a card whose painting didn't load */

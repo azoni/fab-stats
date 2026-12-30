@@ -163,13 +163,16 @@ export function wrapperOf(studio: Studio) {
   return { group, strip, materials: [body.material, strip.material], print: shared };
 }
 
+/** How many pieces of gold leaf fly when a pack opens, and at the most */
+export const FLAKES = { some: 120, most: 300 };
+
 export function flakesOf(studio: Studio) {
-  const n = 120;
+  const n = FLAKES.most;
   const geometry = studio.keep(new InstancedBufferGeometry());
   const quad = new PlaneGeometry(1, 1, 3, 3);
   geometry.index = quad.index;
   geometry.setAttribute("position", quad.getAttribute("position"));
-  geometry.instanceCount = n;
+  geometry.instanceCount = FLAKES.some;
   const rnd = dice(11);
   const from = new Float32Array(n * 3);
   const speed = new Float32Array(n * 3);
@@ -193,7 +196,12 @@ export function flakesOf(studio: Studio) {
     geometry.setAttribute(name, new InstancedBufferAttribute(values, length));
   const mesh = new Mesh(
     geometry,
-    studio.material({ ...FLAKE_SHADER, side: DoubleSide, transparent: true, uniforms: { uT: { value: 0 } } }),
+    studio.material({
+      ...FLAKE_SHADER,
+      side: DoubleSide,
+      transparent: true,
+      uniforms: { uT: { value: 0 }, uTint: { value: new Vector3() }, uTinted: { value: 0 } },
+    }),
   );
   mesh.frustumCulled = false;
   mesh.visible = false;
@@ -245,6 +253,7 @@ export function wallOf(studio: Studio) {
         uRays: { value: 0 },
         uPrism: { value: 0 },
         uColor: { value: new Vector3(...LAMP) },
+        uWarm: { value: 0.3 },
       },
     }),
   );

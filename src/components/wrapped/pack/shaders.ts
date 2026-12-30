@@ -385,6 +385,7 @@ uniform float uSoft;   // the further away, the softer its shadow
 uniform float uDark;
 uniform float uPower, uRays, uPrism;
 uniform vec3 uColor;
+uniform float uWarm;   // how much lamplight is in that color
 varying vec2 vAt;
 // Bicubic, or the few pixels of the small picture show as diamonds
 vec3 colors(sampler2D map, vec2 uv) {
@@ -413,7 +414,7 @@ void main() {
   col *= 1. - uDark * .88 * smoothstep(uSoft, -uSoft * .8, shape);
   if (uPower + uRays > .003) {
     float off = max(box(p, uBody.zw, .3), 0.), a = atan(p.y, p.x);
-    vec3 tint = mix(mix(uColor, vec3(1., .86, .66), .30), .55 + .45 * cos(6.28318 * (a / 6.28318 * 2. + uTime * .04 + vec3(0., .33, .67))), uPrism);
+    vec3 tint = mix(mix(uColor, vec3(1., .86, .66), uWarm), .55 + .45 * cos(6.28318 * (a / 6.28318 * 2. + uTime * .04 + vec3(0., .33, .67))), uPrism);
     float beams = pow(.5 + .5 * sin(a * 9. + uTime * .20 + sin(a * 4. - uTime * .13) * 1.3), 3.) * .6 + pow(.5 + .5 * sin(a * 23. - uTime * .16 + sin(a * 5. + uTime * .09)), 5.) * .55;
     col += tint * (exp(-off * 3.2) * .75 + exp(-off * .95) * .10) * uPower;
     col += tint * beams * exp(-off * .60) * uRays * .20;
@@ -454,6 +455,8 @@ void main() {
 
 const FLAKE_FRAGMENT = /* glsl */ `
 ${STUDIO}
+uniform vec3 uTint;    // some of it isn't gold, but has this color
+uniform float uTinted; // how much of it, 0 to 1
 varying vec2 vAt;
 varying vec3 vN, vPos;
 varying float vFade, vSeed;
@@ -464,7 +467,8 @@ void main() {
   vec3 v = normalize(-vPos), n = normalize(vN);
   if (dot(n, v) < 0.) n = -n;
   vec3 light = studio(reflect(-v, n));
-  gl_FragColor = shown(gilt(light * light * 1.3 + .03));
+  light = light * light * 1.3 + .03;
+  gl_FragColor = shown(fract(vSeed * 3.7) < uTinted ? light * uTint * 1.25 : gilt(light));
   gl_FragColor.a = vFade;
   if (uGlare > .5) gl_FragColor.rgb *= vFade;
 }

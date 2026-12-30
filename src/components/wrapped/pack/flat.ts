@@ -81,13 +81,12 @@ export class FlatPack implements PackView {
     this.front = wrapper.flat();
   }
 
-  addCard(card: CardAssets, last: boolean) {
-    this.cards.push({ face: last ? withSheen(card.flat()) : card.flat(), backdrop: card.backdrop });
+  addCard(card: CardAssets) {
+    this.cards.push({ face: card.foil ? withSheen(card.flat()) : card.flat(), backdrop: card.backdrop });
   }
 
   changeCard(i: number, card: CardAssets) {
-    const last = i === this.cards.length - 1;
-    this.cards[i] = { face: last ? withSheen(card.flat()) : card.flat(), backdrop: card.backdrop };
+    this.cards[i] = { face: card.foil ? withSheen(card.flat()) : card.flat(), backdrop: card.backdrop };
     this.paint();
   }
 

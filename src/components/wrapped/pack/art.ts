@@ -1,11 +1,12 @@
 /** Puts the paintings of a pack behind its print, for the cards and the wrapper. */
-import type { WrappedCard } from "@/lib/wrapped-cards";
+import { eventColor } from "@/lib/event-borders";
+import { isFoil, type WrappedCard } from "@/lib/wrapped-cards";
 import { canvas, type Fonts, type Image } from "./canvas";
 import { drawCard, drawPlates, fadeOf, type CardFace } from "./draw-card";
 import { drawBack, drawBackPlate, drawPack, PACK_STANDING } from "./draw-pack";
 import { KEY_ART, loadImage, loadPortrait, loadScene } from "./paintings";
-import { empty, group, portrait, scene, type Picture, type Standing } from "./picture";
-import type { CardAssets, WrapperAssets } from "./view";
+import { empty, group, honored, portrait, scene, type Picture, type Standing } from "./picture";
+import type { CardAssets, Honor, WrapperAssets } from "./view";
 
 export { forgetPaintings } from "./paintings";
 
@@ -30,8 +31,15 @@ async function heroPicture(name: string | undefined, scale: number, standing: St
   return painting ? portrait(painting, scale, standing) : keyArt(scale);
 }
 
-async function pictureOf({ id, hero, portraits }: WrappedCard, scale: number): Promise<Picture> {
+/** How far down the head is below a word: the longer the word, the lower its letters */
+const headUnder = (word = "") => (word.length > 5 ? 232 : 300);
+
+async function pictureOf({ id, hero, portraits, honor, number }: WrappedCard, scale: number): Promise<Picture> {
   if (id === "hero" || id === "year") return heroPicture(hero, scale, STANDING[id]);
+  if (id === "big" && honor) {
+    const [back, who] = await Promise.all([loadScene(KEY_ART), loadPortrait(hero)]);
+    return back ? honored(back, who, eventColor(honor.eventType), headUnder(number), scale) : empty(scale);
+  }
   const painting = loadScene(id);
   const heroes = (await Promise.all((portraits ?? []).map(loadPortrait))).filter((p) => p !== null);
   if (heroes.length) return group(await painting, heroes, scale);
@@ -86,12 +94,13 @@ export async function drawWrapper(
   fonts: Fonts,
   scale: number,
 ): Promise<WrapperAssets> {
-  const others = cards.length - 1;
+  const foils = cards.filter(isFoil).length;
+  const ordinary = cards.length - foils;
   const film = loadFilm();
   const face = {
     year,
     name: playerName,
-    contents: `${others} card${others === 1 ? "" : "s"} and 1 cold foil`,
+    contents: `${ordinary} card${ordinary === 1 ? "" : "s"} and ${foils} cold foil${foils === 1 ? "" : "s"}`,
     picture: await heroPicture(cards.at(-1)?.hero, scale, PACK_STANDING),
   };
   return {
@@ -107,6 +116,16 @@ export async function drawWrapper(
   };
 }
 
+/** From a win at a ProQuest, 0, to one at a Calling or beyond, 1 */
+const honorOf = ({ id, honor }: WrappedCard): Honor | undefined =>
+  id === "big" && honor
+    ? {
+        color: eventColor(honor.eventType),
+        size: Math.min(Math.max((honor.score - 15) / 45, 0), 1),
+        won: honor.result === "champion",
+      }
+    : undefined;
+
 export async function drawCardAssets(pack: Pack, i: number, fonts: Fonts, scale: number): Promise<CardAssets> {
   const face = await faceOf(pack, i, scale);
   return {
@@ -114,6 +133,8 @@ export async function drawCardAssets(pack: Pack, i: number, fonts: Fonts, scale:
     layers: () => ({ picture: face.picture, plates: drawPlates(face, fonts, scale), fade: fadeOf(face) }),
     backdrop: blur(face.picture),
     rarity: face.rarity,
+    foil: isFoil(face),
+    honor: honorOf(pack.cards[i]),
   };
 }
 

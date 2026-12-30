@@ -1,3 +1,4 @@
+import { finishScore } from "./big-finishes";
 import type { WrappedStats } from "./wrapped";
 
 /** A made-up year, for the example pack that visitors can open. The pictures of the pack in
@@ -43,5 +44,21 @@ export const EXAMPLE_YEAR: WrappedStats = {
   bestMonth: null,
   busiestMonth: { month: "Jun", matches: 21 },
   playoffAppearances: { top8: 5, top4: 3, finals: 2, titles: 1 },
+  bigFinishes: [
+    {
+      result: "top8",
+      eventType: "The Calling",
+      event: "Calling Rathe",
+      eventName: "Calling Rathe",
+      date: "2026-06-06",
+      format: "Classic Constructed",
+      hero: "Cindra, Dracai of Retribution",
+      wins: 11,
+      losses: 4,
+      draws: 0,
+      score: finishScore("top8", "The Calling"),
+    },
+  ],
+  finishScore: finishScore("top8", "The Calling"),
   bigEventShare: 0.4,
 };

@@ -26,7 +26,7 @@ export const GEM = { x: W / 2, y: H - FRAME.inset, r: 19 };
 /** A card with everything it's drawn with */
 export interface CardFace extends Pick<
   WrappedCard,
-  "id" | "name" | "number" | "text" | "flavor" | "rarity" | "months" | "columns" | "type"
+  "id" | "name" | "number" | "text" | "flavor" | "rarity" | "months" | "columns" | "type" | "honor"
 > {
   picture: Picture;
   /** The small print at the foot */
@@ -133,6 +133,7 @@ const NUMBERS: Partial<
   rival: { top: 104, size: 440, width: 830 },
   home: { top: 84, size: 560, width: 800 },
   cut: { x: 492, top: 92, size: 800, width: 560 },
+  big: { top: 84, size: 430, width: 860 },
   year: { top: 80, size: 900, width: 890 },
 };
 
@@ -188,9 +189,49 @@ function printPillars(press: Press, months: number[]) {
   });
 }
 
+/** The wreath of a winner: two branches of laurel, open at the top */
+const WREATH = { x: W / 2, y: 610, r: 372, from: 0.98, to: 0.2, leaves: 13, long: 104 };
+
+function printWreath(press: Press) {
+  const { ctx } = press;
+  const { x, y, r, from, to, leaves, long } = WREATH;
+  /** From the foot of a branch, 0, to its tip, 1. The angle is counted from straight up. */
+  const at = (t: number) => Math.PI * (from + (to - from) * t);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(side, 1);
+    ctx.beginPath();
+    for (let t = 0; t <= 1.001; t += 0.05) ctx.lineTo(Math.sin(at(t)) * r, -Math.cos(at(t)) * r);
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = press.ink("behind", -r, r);
+    ctx.stroke();
+    for (let i = 0; i <= leaves; i++) {
+      const t = i / leaves;
+      const a = at(t);
+      // Smaller towards the tip, and the last one points the way
+      const size = long * (1 - 0.35 * t);
+      for (const lean of i === leaves ? [0] : [-0.5, 0.5]) {
+        ctx.save();
+        ctx.translate(Math.sin(a) * r, -Math.cos(a) * r);
+        ctx.rotate(a - Math.PI / 2 + lean);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(size * 0.42, -size * 0.34, size, 0);
+        ctx.quadraticCurveTo(size * 0.42, size * 0.34, 0, 0);
+        ctx.fillStyle = press.ink("behind", -size * 0.17, size * 0.17);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+}
+
 /** What stands behind the hero */
 function printBehind(press: Press, face: CardFace) {
   press.ctx.textAlign = "center";
+  if (face.id === "big" && face.honor?.result === "champion") printWreath(press);
   if (face.months) printPillars(press, face.months);
   else printNumber(press, face, "behind");
 }
@@ -245,7 +286,11 @@ function printText(press: Press, { name, text: words, flavor }: CardFace) {
   write(press, name, title(press), { size: 98, y: y - 26, width: 850, ink: "gold" });
 }
 
-function printYear(press: Press, { name, type = "", flavor }: CardFace, columns: { value: string; label: string }[]) {
+function printYear(
+  press: Press,
+  { name, type = "", flavor, honor }: CardFace,
+  columns: { value: string; label: string }[],
+) {
   const { ctx } = press;
   fit(ctx, name, title(press), 146, 820);
   // A g or a y would touch the line below
@@ -257,7 +302,9 @@ function printYear(press: Press, { name, type = "", flavor }: CardFace, columns:
     write(press, value, title(press), { size: 94, y: 1168, x, width: 268, ink: "ivory" });
     write(press, label, text(press), { size: 34, y: 1210, x, width: 268, ink: "bone" });
   });
-  if (flavor) write(press, flavor, italic(press), { size: 38, y: 1280, ink: "bone" });
+  if (!flavor) return;
+  if (honor) write(press, flavor, title(press), { size: 46, y: 1281, width: 790, ink: "gold" });
+  else write(press, flavor, italic(press), { size: 38, y: 1280, ink: "bone" });
 }
 
 function printFoot(press: Press, { serial, rarity }: CardFace) {
