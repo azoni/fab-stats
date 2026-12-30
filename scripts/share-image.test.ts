@@ -1,10 +1,10 @@
 /**
- * What a phone hands to its share sheet. An iPhone takes title and text as things of
- * their own beside the picture, and then some apps leave the picture out.
+ * What a phone hands to its share sheet. An iPhone takes a text as a thing of its own
+ * beside the picture or the link, and then some apps leave the other one out.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canShareImages, copyImage, shareImage } from "../src/lib/share-image";
+import { copyImage, hasShareSheet, shareImage, shareLink } from "../src/lib/share-image";
 
 const SAFARI = "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1";
 const IPHONE = `Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) ${SAFARI} Mobile/15E148 Safari/604.1`;
@@ -16,37 +16,42 @@ const WINDOWS =
 
 const picture = new Blob(["picture"], { type: "image/png" });
 const words = { fileName: "year.png", shareTitle: "2026 Wrapped", shareText: "Open yours: fabstats.net/wrapped" };
+const link = { title: "2026 Wrapped", text: "My 2026", url: "https://www.fabstats.net/wrapped/rin-a1b2c3" };
 
 /** A browser that keeps what it's given to share */
 function browser(userAgent: string, more: object = {}) {
   const shared: ShareData[] = [];
   const share = async (data: ShareData) => void shared.push(data);
-  const value = { userAgent, maxTouchPoints: 0, canShare: () => true, share, ...more };
+  const value = { userAgent, maxTouchPoints: 0, share, ...more };
   Object.defineProperty(globalThis, "navigator", { configurable: true, value });
   return shared;
 }
 
-test("iPhones and iPads get the picture alone", async () => {
+test("iPhones and iPads get the picture alone, and the link without a text", async () => {
   // An iPad says it's a Mac
   for (const [userAgent, maxTouchPoints] of [
     [IPHONE, 5],
     [MAC, 5],
   ] as const) {
     const shared = browser(userAgent, { maxTouchPoints });
-    assert.ok(canShareImages());
+    assert.ok(hasShareSheet());
     assert.equal(await shareImage(picture, words), true);
     assert.deepEqual(Object.keys(shared[0]), ["files"]);
     assert.equal(shared[0].files![0].name, "year.png");
     assert.equal(shared[0].files![0].type, "image/png");
+    assert.equal(await shareLink(link), true);
+    assert.deepEqual(shared[1], { title: link.title, url: link.url });
   }
 });
 
-test("Android gets the picture with its text", async () => {
+test("Android gets the text along with both", async () => {
   const shared = browser(ANDROID, { maxTouchPoints: 5 });
-  assert.ok(canShareImages());
+  assert.ok(hasShareSheet());
   assert.equal(await shareImage(picture, words), true);
   assert.equal(shared[0].text, words.shareText);
   assert.equal(shared[0].files!.length, 1);
+  assert.equal(await shareLink(link), true);
+  assert.deepEqual(shared[1], link);
 });
 
 test("computers copy and save instead", () => {
@@ -56,10 +61,11 @@ test("computers copy and save instead", () => {
     [MAC, 0],
   ] as const) {
     browser(userAgent, { maxTouchPoints });
-    assert.equal(canShareImages(), false);
+    assert.equal(hasShareSheet(), false);
   }
-  browser(ANDROID, { canShare: undefined });
-  assert.equal(canShareImages(), false);
+  // As in the browser inside of some apps
+  browser(ANDROID, { share: undefined });
+  assert.equal(hasShareSheet(), false);
 });
 
 test("closing the share sheet is an answer, not opening is none", async () => {
@@ -68,6 +74,7 @@ test("closing the share sheet is an answer, not opening is none", async () => {
   assert.equal(await shareImage(picture, words), true);
   browser(IPHONE, refuse("NotAllowedError"));
   assert.equal(await shareImage(picture, words), false);
+  assert.equal(await shareLink(link), false);
 });
 
 test("a browser that can't copy pictures says so", async () => {

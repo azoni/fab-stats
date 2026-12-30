@@ -4,9 +4,11 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { ChevronLeft, X } from "lucide-react";
 import { logActivity } from "@/lib/activity-log";
+import { finishLine } from "@/lib/big-finishes";
 import { describeCard, isFoil } from "@/lib/wrapped-cards";
 import { PackingText } from "../Packing";
 import { packFonts } from "./fonts";
+import { expectLink } from "./link";
 import plates from "../plates.module.css";
 import css from "./pack.module.css";
 import { canEncode } from "./share";
@@ -52,9 +54,11 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
     getInsets,
     opened,
   );
-  // Asked while nothing moves yet
+  // For later, while nothing moves yet
   useEffect(() => {
-    if (!example) void canEncode();
+    if (example) return;
+    void canEncode();
+    expectLink();
   }, [example]);
 
   const done = stage === "done";
@@ -103,7 +107,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
           ? describeCard(last)
           : "";
   const hero = stats.mostPlayedHero?.name.split(",")[0];
-  const shareText = `My ${year} in Flesh and Blood${hero ? ` with ${hero}` : ""}. Open yours: https://www.fabstats.net/wrapped #FABTCG`;
+  const shareText = `My ${year} in Flesh and Blood${last?.honor ? `: ${finishLine(last.honor)}` : hero ? ` with ${hero}` : ""}`;
 
   return (
     <RadixDialog.Root open onOpenChange={(open) => !open && onClose()}>
@@ -173,8 +177,9 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                         view={view}
                         fonts={fonts}
                         year={year}
+                        card={last}
                         text={shareText}
-                        preview={side && box.h >= 700}
+                        preview={side && box.h >= 740}
                         edition={edition}
                         showWinRate={showWinRate}
                         onShowWinRate={changeWinRate}

@@ -69,10 +69,12 @@ const loadFilm = (): Promise<Image> =>
   });
 
 async function faceOf({ cards, year }: Pack, i: number, scale: number): Promise<CardFace> {
+  // The year card is one of a kind, and also printed without the others
+  const number = cards[i].id === "year" ? "1/1" : `${i + 1}/${cards.length}`;
   return {
     ...cards[i],
     picture: await pictureOf(cards[i], scale),
-    serial: `FS${year.slice(2)} ${i + 1}/${cards.length}`,
+    serial: `FS${year.slice(2)} ${number}`,
   };
 }
 

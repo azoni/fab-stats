@@ -41,6 +41,7 @@ const BY_FIELD: Record<string, string[]> = {
   tierLists: ["ownerUid"],
   adminActivity: ["uid"],
   discordLinks: ["fabstatsUid"],
+  wrappedLinks: ["uid"],
   ...Object.fromEntries(GAMES.map((game) => [`${game}-results`, ["uid"]])),
 };
 

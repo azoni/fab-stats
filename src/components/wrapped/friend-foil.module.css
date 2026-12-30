@@ -1,0 +1,49 @@
+/* A friend's foil in the display case. First the picture that came with the link: it shows the same
+   card in the same light, on its left side. Then the card itself, which moves. The light around both
+   goes over into the light of the case. */
+.foil {
+  position: relative;
+  width: 100%;
+  height: min(25rem, 52svh);
+  min-height: 15rem;
+}
+.foil::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  aspect-ratio: 1200 / 630;
+  /* The middle of the card, and nothing of the words beside it */
+  transform: translateX(-22.5%);
+  background: var(--shared-foil) 0 0 / 100% 100%;
+  mask-image:
+    linear-gradient(90deg, transparent, #000 8.5%, #000 36.5%, transparent 45%),
+    linear-gradient(transparent, #000 3.5%, #000 96.5%, transparent);
+  mask-composite: intersect;
+}
+/* Only once the card itself covers it, or both would be half there for a moment */
+.foil:has(.there)::before {
+  opacity: 0;
+  transition: opacity 0.4s 0.7s;
+}
+.live {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y;
+  opacity: 0;
+  mask-image:
+    linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent),
+    linear-gradient(transparent, #000 3.5%, #000 96.5%, transparent);
+  mask-composite: intersect;
+}
+.live.there {
+  opacity: 1;
+  transition: opacity 0.7s;
+}
+@media (min-width: 48rem) {
+  .foil {
+    width: 50%;
+    height: 33rem;
+  }
+}

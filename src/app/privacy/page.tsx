@@ -75,6 +75,12 @@ export default function PrivacyPage() {
             Such profiles are not shown on the leaderboard, in the activity feed or in search results.
             Their matches still count in totals that name nobody, such as the number of matches played at a store.
           </p>
+          <p className="mt-2">
+            When you open the foil of your Wrapped pack, it gets a link of its own. Whoever you give the link to sees
+            what is on the foil: your display name, main hero and best result, and numbers such as your matches and
+            events of the year. That also works while your profile is private. Open your link to take all of your links
+            down.
+          </p>
         </section>
 
         <section>

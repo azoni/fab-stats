@@ -102,7 +102,7 @@
   }
 }
 
-.window :is(.title, .shareOn) {
+.window .title {
   font-family: var(--font-pack-title), Georgia, "Times New Roman", serif;
   font-size: 1.7rem;
   font-weight: 700;
@@ -128,8 +128,8 @@
 .beside .sub {
   font-size: 1.1875rem;
 }
-/* On a short phone the card needs the room, and it says who this is by itself. */
-@media (max-height: 620px) {
+/* On most phones the card needs the room, and it says who this is by itself. */
+@media (max-height: 700px) {
   .panel:not(.beside) .extra {
     position: absolute;
     width: 1px;
@@ -153,14 +153,11 @@
 }
 
 .window .close:focus-visible,
-.shapes label:has(:focus-visible),
-.check:has(:focus-visible) {
-  outline: 2px solid var(--color-fab-gold-light);
-  outline-offset: 3px;
-}
-.window .close:focus-visible,
+.window .inText:focus-visible,
 .check:has(:focus-visible) {
   border-radius: 6px;
+  outline: 2px solid var(--color-fab-gold-light);
+  outline-offset: 3px;
 }
 
 /* ── How many cards are left ── */
@@ -213,41 +210,72 @@
 
 /* ── Sharing ── */
 
+.share {
+  display: grid;
+  gap: 0.625rem;
+  margin-top: 1rem;
+}
+.window .send {
+  min-height: 3.4rem;
+  font-size: 1.1875rem;
+}
+/* Between the large button and the small ones */
+:is(.or, .instead) {
+  margin: 0.125rem 0 -0.25rem;
+  font-size: 1rem;
+  line-height: 1.3;
+  color: var(--bone);
+}
+@media (max-height: 600px) {
+  .panel:not(.beside) .or {
+    display: none;
+  }
+}
+.row3 {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.5rem;
+}
+.window .small {
+  min-height: 2.75rem;
+  padding: 0 0.4rem;
+  font-size: 0.9375rem;
+}
+.places {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.4rem;
+}
+.window .place {
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 4.1rem;
+  padding: 0;
+  font-size: 0.8125rem;
+}
+@media (max-width: 26rem) {
+  .window .place {
+    font-size: 0.6875rem;
+  }
+}
+.place svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: var(--gold);
+}
+
 .options {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin-top: 0.875rem;
+  gap: 0 1rem;
   font-size: 1.0625rem;
   color: var(--bone);
 }
-.shapes {
-  display: flex;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.shapes label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.35rem;
-  padding: 0 0.8rem;
-  border-radius: 7px;
-  cursor: pointer;
-}
-.shapes label:has(:checked) {
-  background: rgb(230 192 106 / 0.17);
-  color: var(--ivory);
-}
-.shape {
-  width: 12px;
-  border: 1.5px solid currentColor;
-  border-radius: 2px;
-}
 .check {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.55rem;
   min-height: 2.6rem;
@@ -259,117 +287,58 @@
   accent-color: var(--gold);
   outline: none;
 }
+.inText {
+  color: var(--ivory);
+  text-decoration: underline;
+  text-decoration-color: rgb(214 184 122 / 0.6);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.inText:hover {
+  text-decoration-color: var(--gold);
+}
 
-.preview {
-  display: grid;
-  grid-template-columns: 9rem 1fr;
-  align-items: center;
-  gap: 1.5rem;
-  margin-top: 1.5rem;
-}
-.preview .options {
-  flex-direction: column;
-  align-items: flex-start;
-  margin: 0;
-}
+/* The picture that chats show with the link */
 .thumb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 11.25rem;
-}
-.thumb canvas {
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: 6px;
+  aspect-ratio: 1200 / 630;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgb(20 16 11 / 0.72);
   box-shadow:
     0 0 0 1px var(--line),
     0 18px 36px -14px #000;
 }
+.thumb canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 
-.window .shareOn {
-  margin-top: 1.125rem;
-  font-size: 1.2rem;
-}
-.buttons {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 0.625rem;
-  margin-top: 0.875rem;
-}
-.shareOn + .buttons {
-  margin-top: 0.625rem;
-}
-.buttons > * {
-  grid-column: span 3;
-}
-.buttons > :is(.place, .third) {
-  grid-column: span 2;
-}
-.buttons > .wide {
-  grid-column: 1 / -1;
-}
-.window .buttons > button {
-  padding: 0 0.4rem;
-  font-size: 1rem;
-}
-.window .buttons > .third {
-  min-height: 2.75rem;
-  font-size: 0.9375rem;
-}
-.window .buttons > .place {
-  flex-direction: column;
-  gap: 0.4rem;
-  min-height: 4.6rem;
-}
-.place svg {
-  width: 1.5rem;
-  height: 1.5rem;
-  fill: currentColor;
-}
-.quiet svg {
-  fill: var(--gold);
-}
-.window .buttons > .picked {
-  border-color: var(--gold);
-  background: rgb(230 192 106 / 0.14);
-}
 /* The narrowest phones, or a page zoomed in */
 @media (max-width: 22em) {
-  .window .options {
-    column-gap: 0.5rem;
+  .row3 {
+    grid-auto-flow: row;
   }
-  .shapes label {
-    padding: 0 0.5rem;
+  .options {
+    flex-wrap: wrap;
   }
-  .buttons > .third {
-    grid-column: 1 / -1;
+  .places {
+    grid-template-columns: repeat(3, 1fr);
   }
-  .buttons > :not(.place) svg {
-    display: none;
-  }
-}
-.window .preview + * {
-  margin-top: 1.5rem;
 }
 
 /* What happened and what comes next. It keeps its room, so nothing jumps when that changes. */
 .note {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  min-height: 1.5rem;
-  margin-top: 0.75rem;
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--bone);
+  text-wrap: balance;
+}
+.options .note {
+  text-align: right;
 }
 .note.steps {
-  min-height: 3.25rem;
+  min-height: 2.9rem;
   font-size: 1.0625rem;
-}
-.note p {
-  flex: 1;
-  text-wrap: balance;
 }
 .note strong {
   display: block;
@@ -383,12 +352,6 @@
   margin-right: 0.35rem;
   vertical-align: -2px;
   color: var(--gold);
-}
-.window .note a {
-  flex: none;
-  min-height: 2.6rem;
-  padding: 0 0.9rem;
-  font-size: 1rem;
 }
 .keys {
   white-space: nowrap;

@@ -1,5 +1,6 @@
 /** The year card as a picture or a short film, to post. */
-import { C, canvas, gold, type Ctx, type Fonts } from "./canvas";
+import { LINK_PICTURE_SIZE, type SharedFoil } from "@/lib/wrapped-link";
+import { C, canvas, fit, gold, type Ctx, type Fonts } from "./canvas";
 import type { Insets, PackView } from "./view";
 
 export type Shape = "post" | "story";
@@ -31,16 +32,52 @@ function sign(ctx: Ctx, w: number, y: number, fonts: Fonts, strength = 1) {
   ctx.restore();
 }
 
-export interface Picture {
-  canvas: HTMLCanvasElement;
-  blob: Blob | null;
-}
-
-export async function makePicture(view: PackView, shape: Shape, fonts: Fonts): Promise<Picture> {
+export async function makePicture(view: PackView, shape: Shape, fonts: Fonts): Promise<Blob | null> {
   const { w, h, insets, line } = SHAPES[shape];
   const picture = await view.picture(w, h, insets);
   sign(picture.getContext("2d")!, w, line, fonts);
-  return { canvas: picture, blob: await new Promise((resolve) => picture.toBlob(resolve, "image/png")) };
+  return new Promise((resolve) => picture.toBlob(resolve, "image/png"));
+}
+
+/** Above and below the card, in the picture of a link */
+export const LINK_PICTURE_MARGIN = 24;
+
+/** For the link to the foil: the card, and beside it what's too small to read on it in a chat */
+export async function makeLinkPicture(view: PackView, foil: SharedFoil, fonts: Fonts): Promise<HTMLCanvasElement> {
+  const { w, h } = LINK_PICTURE_SIZE;
+  // The page behind the link counts on the middle of the card being at 22.5% (`friend-foil.module.css`)
+  const margin = LINK_PICTURE_MARGIN;
+  const picture = await view.picture(w, h, { top: margin, bottom: margin, left: 40, right: 700 });
+  const ctx = picture.getContext("2d")!;
+  const [left, width] = [548, 604];
+  const write = (words: string, y: number, size: number, ink: "gold" | "ivory" | "bone", x = left, room = width) => {
+    const s = fit(
+      ctx,
+      words,
+      (px) => `${ink === "bone" ? 500 : 700} ${px}px ${ink === "bone" ? fonts.text : fonts.title}`,
+      size,
+      room,
+    );
+    ctx.fillStyle = ink === "gold" ? gold(ctx, y - s * 0.7, y + s * 0.06) : C[ink];
+    ctx.fillText(words, x, y);
+  };
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.shadowColor = "rgba(0,0,0,0.85)";
+  ctx.shadowBlur = 14;
+  write(foil.name, 142, 112, "gold");
+  write(`${foil.year} in Flesh and Blood`, 204, 46, "ivory");
+  if (foil.honor) write(foil.flavor, 304, 50, "gold");
+  else write(foil.type, 304, 50, "ivory");
+  foil.columns.forEach(({ value, label }, i) => {
+    const x = left + i * 208;
+    write(value, 424, 92, "ivory", x, 188);
+    write(label, 466, 36, "bone", x, 188);
+  });
+  write("Open yours: fabstats.net/wrapped", 562, 40, "gold");
+  write("Fan made, not an official product. Art © Legend Story Studios", 598, 22, "bone");
+  ctx.restore();
+  return picture;
 }
 
 let encodes: Promise<boolean> | undefined;

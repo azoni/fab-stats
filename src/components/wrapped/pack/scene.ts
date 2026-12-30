@@ -43,6 +43,8 @@ const PACK_BODY = { w: PACK.w * 0.46, h: PACK.h / 2, on: 0 };
 const CARD_BODY = { w: CARD.w / 2, h: CARD.h / 2, on: 1 };
 /** The light behind a foil */
 const BEHIND = { power: 0.3, rays: 0.22 };
+/** How the foil leans in pictures: from here it shows the most */
+const POSE = [-0.42, 0.3] as const;
 /** How long a film stays on the year card */
 const FILM_END = 3.2;
 
@@ -268,6 +270,21 @@ export class PackScene implements PackView {
     this.shadow();
   }
 
+  wake(after: number) {
+    this.pose(...POSE);
+    const { x, y } = this.aim;
+    gsap.to(this, {
+      sway: 1,
+      duration: 2.5,
+      delay: after,
+      ease: "sine.inOut",
+      onStart: () => {
+        // Unless somebody has it in their hand already
+        if (this.aim.x === x && this.aim.y === y) this.point(0, 0);
+      },
+    });
+  }
+
   async picture(w: number, h: number, insets: Insets): Promise<HTMLCanvasElement> {
     const { studio, tilt, aim, deck, sway, wall, flakes } = this;
     const { x: W, y: H } = studio.size;
@@ -294,8 +311,7 @@ export class PackScene implements PackView {
     studio.lookAt(w, h);
     this.dustFor(h);
     Object.assign(this.insets, insets);
-    // From here the foil shows the most
-    this.pose(-0.42, 0.3);
+    this.pose(...POSE);
     const drawing = studio.picture(w, h);
     this.sway = sway;
     tilt.copy(before.tilt);

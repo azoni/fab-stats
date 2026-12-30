@@ -115,8 +115,8 @@ function placeIn(words: string): string {
     .map((part) => part.trim())
     .find((part) => /\p{L}{3}/u.test(part));
   if (!place || place.length > LONGEST_PLACE) return "";
-  return place.replace(/\p{L}{4,}/gu, (word) =>
-    word === word.toUpperCase() ? word[0] + word.slice(1).toLowerCase() : word,
+  return place.replace(/\p{L}{3,}/gu, (word) =>
+    word === word.toUpperCase() && !/^(USA|NYC)$/.test(word) ? word[0] + word.slice(1).toLowerCase() : word,
   );
 }
 

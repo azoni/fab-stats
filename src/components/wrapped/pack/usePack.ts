@@ -20,6 +20,11 @@ export interface PackContents {
   startAt?: WrappedCard["id"];
 }
 
+/** Cards that are written already, like the foil behind a friend's link */
+export interface WrittenPack extends Pick<PackContents, "year" | "playerName" | "startAt"> {
+  cards: WrappedCard[];
+}
+
 const HINT_MS = 5200;
 
 /** What a phone does when the wrapper tears, and when the foil has turned over */
@@ -28,7 +33,7 @@ const BUZZ: Partial<Record<Stage, number[]>> = { tearing: [8, 22, 10, 22, 14, 30
 const BIG_BUZZ = [0, 620, 30, 60, 30, 60, 60];
 
 /** A win rate shows from the start if it's one to be proud of. The player can change that. */
-export const winRateOf = ({ stats }: PackContents) => stats.record.winRate >= 50;
+export const winRateOf = (pack: PackContents | WrittenPack) => "stats" in pack && pack.stats.record.winRate >= 50;
 
 const loadScene = () =>
   import("./scene").then(
@@ -39,7 +44,8 @@ const scaleOf = () => (isPhone() ? 0.8 : 1);
 /** For people who asked their device for less motion */
 const isCalm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export async function cardsOf(contents: PackContents, showWinRate: boolean) {
+export async function cardsOf(contents: PackContents | WrittenPack, showWinRate: boolean) {
+  if ("cards" in contents) return contents.cards;
   return buildWrappedCards(contents.stats, { ...contents, ranks: await loadWrappedRanks(contents.year), showWinRate });
 }
 
@@ -62,7 +68,7 @@ const isPhone = () => Math.min(window.innerWidth, window.innerHeight) < 640;
 /** Prepares a pack and keeps it on the screen, inside of `element`. */
 export function usePack(
   element: HTMLElement | null,
-  contents: PackContents,
+  contents: PackContents | WrittenPack,
   getInsets: () => Insets,
   onOpen: () => void,
 ) {

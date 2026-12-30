@@ -1,0 +1,267 @@
+/** Links to players' Wrapped foils: what is kept, what is refused, and what a chat gets to see. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { Firestore } from "firebase-admin/firestore";
+import {
+  cleanFoil,
+  foilDescription,
+  isLinkId,
+  jpegSize,
+  toSharedFoil,
+  toYearCard,
+  usernameOf,
+} from "@/lib/wrapped-link";
+import { buildWrappedCards, type WrappedRanks } from "@/lib/wrapped-cards";
+import ranks from "@/lib/generated/wrapped-2026.json";
+import { EXAMPLE_NAME, EXAMPLE_YEAR } from "@/lib/wrapped-example";
+import rewrite from "../netlify/edge-functions/og-rewrite-wrapped";
+import { HANDLED } from "../netlify/functions/lib/account-deletion";
+import { LINKS, readLink, readPicture, removeLinks, saveLink } from "../netlify/functions/lib/wrapped-links";
+
+const card = (showWinRate: boolean) =>
+  buildWrappedCards(EXAMPLE_YEAR, { year: "2026", playerName: EXAMPLE_NAME, showWinRate, ranks: null }).at(-1)!;
+const foil = toSharedFoil("2026", card(true));
+
+/** The beginning of a JPEG, with a note in it that has to be skipped */
+const jpeg = (w: number, h: number, extra = 0) =>
+  Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xfe, 0x00, 0x04, 0xff, 0xc0]),
+    Buffer.from([0xff, 0xc2, 0x00, 0x11, 0x08, h >> 8, h & 255, w >> 8, w & 255, 3, 1, 0x22, 0]),
+    Buffer.alloc(extra),
+  ]);
+const picture = jpeg(1200, 630).toString("base64");
+
+type Doc = Record<string, unknown>;
+
+/** As much of Firestore as the links need */
+function database(docs: Record<string, Doc> = {}) {
+  const snapshot = (path: string) => ({
+    id: path.split("/").at(-1)!,
+    get: (field: string) => docs[path]?.[field],
+    ref: { delete: async () => void delete docs[path] },
+  });
+  const ref = (path: string) => ({
+    path,
+    get: async () => snapshot(path),
+    create: async (doc: Doc) => {
+      assert.ok(!docs[path], "it never writes over another link");
+      docs[path] = doc;
+    },
+  });
+  const db = {
+    doc: ref,
+    getAll: async ({ path }: { path: string }) => [snapshot(path)],
+    collection: (name: string) => ({
+      doc: (id: string) => ref(`${name}/${id}`),
+      where: (field: string, _is: string, value: unknown) => ({
+        select: () => ({
+          get: async () => {
+            const found = Object.keys(docs).filter((p) => p.startsWith(`${name}/`) && docs[p][field] === value);
+            return { docs: found.map(snapshot), size: found.length };
+          },
+        }),
+      }),
+    }),
+  };
+  return db as unknown as Firestore;
+}
+const withPlayer = (docs: Record<string, Doc> = {}) => {
+  docs["users/u1/profile/main"] = { username: "Rin-of-Aria", displayName: "Rin of Aria" };
+  return docs;
+};
+async function save(db: Firestore, given: unknown = foil, uid = "u1", shot = picture) {
+  const saved = await saveLink(db, uid, { foil: given, picture: shot });
+  assert.ok("id" in saved, "error" in saved ? saved.error : "");
+  return saved.id;
+}
+
+test("a foil comes back from its link as it was", async () => {
+  const docs = withPlayer();
+  const db = database(docs);
+  const id = await save(db);
+  assert.ok(isLinkId(id));
+  assert.equal(usernameOf(id), "rin-of-aria");
+  const link = (await readLink(db, id))!;
+  assert.deepEqual(link.foil, { ...JSON.parse(JSON.stringify(foil)), name: "Rin of Aria" });
+  assert.equal(link.title, "Rin of Aria's 2026 in Flesh and Blood");
+  assert.equal(Buffer.from((await readPicture(db, id))!).toString("base64"), picture);
+  // And it's drawn from the same things as in the pack
+  const { because, honor, ...printed } = { ...card(true), name: "Rin of Aria" };
+  const { honor: sameHonor, ...again } = toYearCard(link.foil);
+  assert.deepEqual(again, JSON.parse(JSON.stringify(printed)));
+  assert.equal(sameHonor?.event, honor?.event);
+  assert.ok(because);
+});
+
+test("the same foil keeps its link, another one gets a new one", async () => {
+  const db = database(withPlayer());
+  const id = await save(db);
+  assert.equal(await save(db), id);
+  assert.notEqual(await save(db, toSharedFoil("2026", card(false))), id);
+});
+
+test("a new name is on the next link", async () => {
+  const docs = withPlayer();
+  const db = database(docs);
+  const id = await save(db);
+  docs["users/u1/profile/main"].displayName = "Somebody else";
+  const next = await save(db);
+  assert.notEqual(next, id);
+  assert.equal((await readLink(db, next))?.foil.name, "Somebody else");
+});
+
+test("the name on a link is the one of the account, not the one that was sent", async () => {
+  const db = database(withPlayer());
+  assert.equal((await readLink(db, await save(db, { ...foil, name: "A famous player" })))?.foil.name, "Rin of Aria");
+});
+
+test("every kind of year fits behind a link", () => {
+  const [big] = EXAMPLE_YEAR.bigFinishes;
+  const years: Partial<typeof EXAMPLE_YEAR>[] = [
+    {},
+    { bigFinishes: [{ ...big, result: "champion", eventType: "ProQuest", event: "ProQuest" }] },
+    { bigFinishes: [{ ...big, result: "day2", event: "Calling S\u00e3o Paulo" }] },
+    { bigFinishes: [] },
+    { bigFinishes: [], dateRange: { first: "2026-05-02", last: "2026-05-02" }, totalMatches: 1204, totalEvents: 1 },
+    { mostPlayedHero: { name: "Dash I/O", matches: 9, winRate: 50 }, opponents: 0, daysPlayed: 1 },
+    { mostPlayedHero: null, heroes: [] },
+  ];
+  for (const change of years)
+    for (const showWinRate of [true, false])
+      for (const compared of [null, ranks as WrappedRanks]) {
+        const options = { year: "2026", playerName: "Rin", showWinRate, ranks: compared };
+        const card = buildWrappedCards({ ...EXAMPLE_YEAR, ...change }, options).at(-1)!;
+        const sent = JSON.parse(JSON.stringify(toSharedFoil("2026", card)));
+        assert.deepEqual(cleanFoil(sent), { ...sent, name: "" }, card.flavor);
+      }
+});
+
+test("nothing is kept that isn't on a card", () => {
+  const extra = { ...foil, email: "a@b.c", opponents: ["x"], honor: { ...foil.honor, eventName: "x", wins: 9 } };
+  assert.deepEqual(cleanFoil(extra), { ...JSON.parse(JSON.stringify(foil)), name: "" });
+  for (const wrong of [
+    null,
+    "foil",
+    {},
+    { ...foil, year: "26" },
+    { ...foil, type: "<b>Warrior</b>" },
+    { ...foil, type: "" },
+    { ...foil, flavor: "Look at https://example.com" },
+    { ...foil, flavor: "x".repeat(91) },
+    { ...foil, columns: foil.columns.slice(1) },
+    { ...foil, columns: [null, null, null] },
+    { ...foil, columns: foil.columns.map((c) => ({ ...c, value: "many" })) },
+    { ...foil, honor: { ...foil.honor, result: "toString" } },
+    { ...foil, honor: { ...foil.honor, event: "<script>" } },
+  ])
+    assert.equal(cleanFoil(wrong), null, JSON.stringify(wrong));
+});
+
+test("only a picture of the right shape and size is taken", async () => {
+  const db = database(withPlayer());
+  assert.deepEqual(jpegSize(jpeg(1200, 630)), { w: 1200, h: 630 });
+  assert.equal(jpegSize(Buffer.from("<svg onload=alert(1)>")), null);
+  assert.equal(jpegSize(Buffer.from([0xff, 0xd8, 0xff])), null);
+  for (const wrong of [
+    "",
+    Buffer.from("GIF89a").toString("base64"),
+    jpeg(630, 1200).toString("base64"),
+    jpeg(1200, 630, 500_000).toString("base64"),
+  ]) {
+    const saved = await saveLink(db, "u1", { foil, picture: wrong });
+    assert.equal("status" in saved && saved.status, 400);
+  }
+  assert.equal("status" in (await saveLink(db, "u1", null)), true);
+});
+
+test("without a profile, or with too many links, there is no new one", async () => {
+  const docs = withPlayer();
+  const refused = async (uid: string) => {
+    const saved = await saveLink(database(docs), uid, { foil, picture });
+    return "status" in saved && saved.status;
+  };
+  assert.equal(await refused("u2"), 403);
+  for (let i = 0; i < 60; i++) docs[`${LINKS}/x-${i}`] = { uid: "u1" };
+  assert.equal(await refused("u1"), 429);
+});
+
+test("taking them down removes the player's own links only", async () => {
+  const docs = withPlayer();
+  docs["users/u2/profile/main"] = { username: "other", displayName: "Other" };
+  const db = database(docs);
+  const [mine, theirs] = [await save(db), await save(db, foil, "u2")];
+  assert.equal(await removeLinks(db, "u1"), 1);
+  assert.equal(await readLink(db, mine), null);
+  assert.equal(await readPicture(db, mine), null);
+  assert.ok(await readLink(db, theirs));
+  assert.ok(HANDLED.has(LINKS), "a deleted account takes its links along");
+});
+
+test("an address that nobody made finds nothing", async () => {
+  const db = database({ "wrappedLinks/../users": { foil } });
+  for (const id of ["", "_", "../users", "azoni", "azoni-ABC123", "a-abc123", `${"x".repeat(21)}-abc123`])
+    assert.equal(await readLink(db, id), null, id);
+});
+
+test("a chat reads the big result, the numbers and a question", () => {
+  const [first, ...rest] = foilDescription(foil).split(". ");
+  assert.equal(first, foil.flavor);
+  assert.match(rest.join(". "), /: \d+ matches, \d+ events, \d+% won\. What's in your pack\?$/);
+  assert.ok(!foilDescription({ ...foil, honor: undefined }).includes(foil.flavor));
+});
+
+// ── The page behind it ──
+
+const PAGE = `<html><head><title>Wrapped</title><meta name="description" content="Any year"/><link rel="canonical" href="https://www.fabstats.net/wrapped/_"/><meta property="og:title" content="Any title"/><meta property="og:image" content="https://www.fabstats.net/wrapped/link-2026.jpg"/><meta name="twitter:image" content="old"/></head><body>x</body></html>`;
+
+async function visit(path: string, answer: () => Response) {
+  const asked: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: URL) => (asked.push(String(url)), answer())) as typeof fetch;
+  try {
+    const response = await rewrite(new Request(`https://www.fabstats.net${path}`), {
+      next: async () => new Response(PAGE, { headers: { "content-type": "text/html; charset=UTF-8", etag: "x" } }),
+    });
+    return { html: await response.text(), asked, response };
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+test("the head names the player and shows the foil, and the page gets the card", async () => {
+  const named = { ...foil, name: `$1 "Rin" </script><b>` };
+  const link = { foil: named, title: `${named.name}'s 2026`, description: "A & B" };
+  const { html, asked, response } = await visit("/wrapped/rin-of-aria-a1b2c3", () => Response.json(link));
+  assert.deepEqual(asked, ["https://www.fabstats.net/.netlify/functions/wrapped-link?id=rin-of-aria-a1b2c3"]);
+  assert.ok(html.includes("<title>$1 &quot;Rin&quot; &lt;/script&gt;&lt;b&gt;'s 2026</title>"));
+  assert.equal(html.match(/property="og:title"/g)?.length, 1);
+  assert.equal(
+    html.match(/https:\/\/www\.fabstats\.net\/og\/wrapped\/rin-of-aria-a1b2c3\.jpg/g)?.length,
+    2,
+    "for chats and for X",
+  );
+  assert.ok(html.includes('<link rel="canonical" href="https://www.fabstats.net/wrapped/rin-of-aria-a1b2c3"/>'));
+  assert.ok(html.includes('<meta name="twitter:card" content="summary_large_image"/>'));
+  assert.ok(html.includes('<meta name="description" content="A &amp; B"/>'));
+  assert.ok(!html.includes("link-2026.jpg"));
+  const data = /<script type="application\/json" id="shared-foil" data-link="rin-of-aria-a1b2c3">(.*?)<\/script>/.exec(
+    html,
+  )![1];
+  assert.deepEqual(JSON.parse(data), JSON.parse(JSON.stringify(link)));
+  assert.equal(response.headers.get("etag"), null);
+});
+
+test("without such a link, or without an answer, the page stays as it is", async () => {
+  assert.equal((await visit("/wrapped/rin-a1b2c3", () => Response.json({}, { status: 404 }))).html, PAGE);
+  assert.equal(
+    (
+      await visit("/wrapped/rin-a1b2c3", () => {
+        throw new Error("no network");
+      })
+    ).html,
+    PAGE,
+  );
+  const { html, asked } = await visit("/wrapped/_", () => Response.json({}));
+  assert.equal(html, PAGE);
+  assert.deepEqual(asked, []);
+});

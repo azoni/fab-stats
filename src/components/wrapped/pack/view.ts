@@ -84,6 +84,8 @@ export interface PackView {
   /** Draws all the time, until it's stopped. Tells how long each picture took. */
   start?(onFrame?: (ms: number) => void): void;
   stop?(): void;
+  /** Stands as it does in pictures, and moves on from there after this many seconds */
+  wake?(after: number): void;
   /** Where a finger, a mouse or the tilted phone points, -1 to 1 */
   point?(x: number, y: number): void;
   /** Light passes over the wrapper, and a corner lifts a little: here is where to pull. */

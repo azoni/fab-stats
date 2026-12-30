@@ -148,30 +148,36 @@ const isAppleTouch = () =>
   /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
-/** Phones and tablets have a share sheet that takes a picture to a chat or a post. */
-export function canShareImages(): boolean {
-  if (!/Android/i.test(navigator.userAgent) && !isAppleTouch()) return false;
-  return !!navigator.canShare?.({ files: [new File([""], "picture.png", { type: "image/png" })] });
-}
+/** Phones and tablets have a share sheet that takes things to a chat or a post. */
+export const hasShareSheet = (): boolean =>
+  (/Android/i.test(navigator.userAgent) || isAppleTouch()) && !!navigator.share;
 
-/** What goes to the share sheet. On an iPhone, title and text become things of their own beside the
- *  picture: some apps then take only the text, others aren't offered at all. There it goes alone. */
-function forShareSheet(blob: Blob, { fileName, shareTitle, shareText }: SheetOptions): ShareData {
-  const files = [new File([blob], fileName, { type: blob.type || "image/png" })];
-  return isAppleTouch() ? { files } : { title: shareTitle, text: shareText, files };
-}
-
-/** Opens the share sheet with a finished picture or video. Browsers only allow that right after
- *  a tap, so there is no time to make it first. False: it didn't open. */
-export async function shareImage(blob: Blob, opts: SheetOptions): Promise<boolean> {
+/** Opens the share sheet. Browsers only allow that right after a tap, so everything has to be
+ *  ready before it. False: it didn't open. */
+async function openShareSheet(data: ShareData): Promise<boolean> {
   try {
-    await navigator.share(forShareSheet(blob, opts));
+    await navigator.share(data);
     return true;
   } catch (err) {
     // Closed by the player: that's an answer, too
     return err instanceof DOMException && err.name === "AbortError";
   }
 }
+
+/** With a link. The app it goes to shows its picture by itself. */
+export const shareLink = ({ title, text, url }: { title: string; text: string; url: string }): Promise<boolean> =>
+  openShareSheet(isAppleTouch() ? { title, url } : { title, text, url });
+
+/** What goes to the share sheet. On an iPhone, a text becomes a thing of its own beside the picture:
+ *  some apps then take only the text, others aren't offered at all. There it goes alone. */
+function forShareSheet(blob: Blob, { fileName, shareTitle, shareText }: SheetOptions): ShareData {
+  const files = [new File([blob], fileName, { type: blob.type || "image/png" })];
+  return isAppleTouch() ? { files } : { title: shareTitle, text: shareText, files };
+}
+
+/** With a finished picture or video */
+export const shareImage = (blob: Blob, opts: SheetOptions): Promise<boolean> =>
+  openShareSheet(forShareSheet(blob, opts));
 
 /** Download the card as a PNG file. Always works if toBlob succeeds. */
 export async function downloadCardImage(

@@ -46,6 +46,7 @@ test("a large event is called after its place", () => {
     ["The Calling", "Calling Hong Kong (Sealed)", "Calling Hong Kong"],
     ["The Calling", "The Calling", "The Calling"],
     ["Battle Hardened", "Battle Hardened: Atlanta (Blitz)", "Battle Hardened Atlanta"],
+    ["Battle Hardened", "BATTLE HARDENED: SAN JOSE 2026", "Battle Hardened San Jose"],
     ["Pro Tour", "Pro Tour: Yokohama 2026", "Pro Tour Yokohama"],
     ["Nationals", "National Championship 2026 - Chile", "Chile Nationals"],
     ["Nationals", "National Championship 2026 - United Kingdom", "UK Nationals"],
