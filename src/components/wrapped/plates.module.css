@@ -1,0 +1,96 @@
+/* Buttons and links around the pack, the same in every theme of the site. The class counts twice,
+   because the themes restyle buttons, too. */
+
+/* A thin gold line around it, like the one on every card */
+.plate.plate {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 3.1rem;
+  padding: 0 1.25rem;
+  overflow: hidden;
+  font-family: var(--font-pack-title), Georgia, "Times New Roman", serif;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: #f4ead2;
+  cursor: pointer;
+  border: 1px solid rgb(214 184 122 / 0.34);
+  border-radius: 10px;
+  /* `--done` is how far a video is */
+  background: linear-gradient(90deg, rgb(230 192 106 / 0.36) var(--done, 0%), rgb(20 16 11 / 0.72) 0);
+  transition:
+    border-color 0.2s,
+    transform 0.15s;
+}
+.plate.plate:hover {
+  border-color: rgb(230 200 134 / 0.75);
+}
+.plate.plate:active {
+  transform: scale(0.985);
+}
+.plate.plate.gold {
+  color: #1b1307;
+  border-color: transparent;
+  background: linear-gradient(180deg, #f7e5b4, #e9c673 48%, #d5a94c);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.6),
+    0 14px 34px -16px rgb(230 180 80 / 0.7);
+}
+/* A light passes over it, as it does over the cards */
+.gold::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.75) 50%, transparent 65%);
+  transform: translateX(-100%);
+}
+.gold:hover::after {
+  transform: translateX(100%);
+  transition: transform 0.8s ease-out;
+}
+.plate.plate:disabled {
+  cursor: default;
+  transform: none;
+}
+.plate:disabled > * {
+  opacity: 0.6;
+}
+
+.link.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  font-family: var(--font-pack-text), Georgia, "Times New Roman", serif;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: #c2b18f;
+  cursor: pointer;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+.link.link:hover {
+  color: #f4ead2;
+  text-decoration: underline;
+}
+
+.plate.plate:focus-visible,
+.link.link:focus-visible {
+  outline: 2px solid #f8e2a8;
+  outline-offset: 3px;
+}
+.link.link:focus-visible {
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gold:hover::after {
+    transition: none;
+  }
+}

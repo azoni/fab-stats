@@ -80,8 +80,7 @@ test("byes are in none of the counts", () => {
     match("2026-05-01", "Round 7", Bye, { format: GameFormat.Blitz }),
   ]);
   assert.equal(stats.totalMatches, 5);
-  assert.deepEqual(stats.formatBreakdown, [{ name: GameFormat.ClassicConstructed, count: 5 }]);
-  assert.equal(stats.favoriteFormat?.count, 5);
+  assert.deepEqual(stats.formatBreakdown, [{ name: GameFormat.ClassicConstructed, count: 5, winRate: 100 }]);
 });
 
 test("a top finish counts for every stage it reached, however GEM names the round", () => {

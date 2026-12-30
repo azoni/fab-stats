@@ -49,7 +49,7 @@ export async function warmUp(contents: PackContents, onlySealed?: boolean) {
   await Promise.all([
     scene,
     loadFonts(JSON.stringify([cards, contents.playerName])),
-    loadPaintings({ ...contents, cards }, scaleOf(), onlySealed),
+    loadPaintings({ ...contents, cards }, onlySealed),
     onlySealed ? null : canEncode(),
   ]);
 }
@@ -105,7 +105,7 @@ export function usePack(
     const at = place.current;
     const scale = scaleOf();
     let gone = false;
-    const sharpness = new Sharpness(Math.min(window.devicePixelRatio || 1, 2));
+    const sharpness = new Sharpness(window.devicePixelRatio || 1, element.clientWidth, element.clientHeight);
     let shown: PackView | undefined;
     const tidy: (() => void)[] = [];
 
@@ -149,7 +149,7 @@ export function usePack(
       const starting = flat ? null : startScene();
       const list = await cardsOf(pack, at.winRate);
       const drawn = { year: pack.year, playerName: pack.playerName, cards: list };
-      void loadPaintings(drawn, scale);
+      void loadPaintings(drawn);
       const letters = await loadFonts(JSON.stringify([list, pack.playerName]));
       const [scene, wrapper] = await Promise.all([starting, drawWrapper(drawn, letters, scale)]);
       if (gone) return;

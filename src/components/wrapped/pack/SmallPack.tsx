@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { StillPack } from "../StillPack";
 import { drawFace, drawWrapper } from "./art";
-import { shine, withFoil } from "./flat";
+import { shine, withSheen } from "./flat";
 import { loadFonts } from "./fonts";
 import { cardsOf, winRateOf, type PackContents } from "./usePack";
 
@@ -13,14 +13,8 @@ async function draw(contents: PackContents, opened: boolean): Promise<HTMLCanvas
   const cards = await cardsOf(contents, winRateOf(contents));
   const fonts = await loadFonts(JSON.stringify([cards, contents.playerName, contents.year]));
   const pack = { ...contents, cards };
-  if (opened) {
-    const last = cards.length - 1;
-    return withFoil({
-      front: await drawFace(pack, last, fonts, SCALE),
-      foil: await drawFace(pack, last, fonts, SCALE, true),
-    });
-  }
-  const { front } = await drawWrapper(pack, fonts, SCALE);
+  if (opened) return withSheen(await drawFace(pack, cards.length - 1, fonts, SCALE));
+  const front = (await drawWrapper(pack, fonts, SCALE)).flat();
   const ctx = front.getContext("2d")!;
   ctx.resetTransform();
   shine(ctx, 0, 0, front.width, front.height);

@@ -45,8 +45,8 @@ export interface WrappedStats {
   /** The days it began and ended */
   winStreakDates: { from: string; to: string } | null;
   longestLossStreak: number;
-  formatBreakdown: { name: string; count: number }[];
-  favoriteFormat: { name: string; count: number; winRate: number } | null;
+  /** The most played one first */
+  formatBreakdown: { name: string; count: number; winRate: number }[];
   homeVenue: { name: string; matches: number; winRate: number } | null;
   /** Different stores and other places to play */
   stores: number;
@@ -232,38 +232,15 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
     : null;
 
   // Format breakdown
-  const formatMap = new Map<string, number>();
+  const formats = new Map<string, { count: number; wins: number }>();
   for (const m of matches) {
     if (!isPlayed(m)) continue;
-    formatMap.set(m.format, (formatMap.get(m.format) ?? 0) + 1);
+    const { count, wins } = formats.get(m.format) ?? { count: 0, wins: 0 };
+    formats.set(m.format, { count: count + 1, wins: wins + (m.result === MatchResult.Win ? 1 : 0) });
   }
-  const formatBreakdown = Array.from(formatMap.entries())
-    .map(([name, count]) => ({ name, count }))
+  const formatBreakdown = [...formats]
+    .map(([name, { count, wins }]) => ({ name, count, winRate: (wins / count) * 100 }))
     .sort((a, b) => b.count - a.count);
-
-  // Favorite format — most played with win rate
-  const favoriteFormat =
-    formatBreakdown.length > 0
-      ? (() => {
-          const fav = formatBreakdown[0];
-          const favMatches = matches.filter((m) => m.format === fav.name);
-          const wins = favMatches.filter(
-            (m) => m.result === MatchResult.Win
-          ).length;
-          const losses = favMatches.filter(
-            (m) => m.result === MatchResult.Loss
-          ).length;
-          const draws = favMatches.filter(
-            (m) => m.result === MatchResult.Draw
-          ).length;
-          const played = wins + losses + draws;
-          return {
-            name: fav.name,
-            count: fav.count,
-            winRate: played > 0 ? (wins / played) * 100 : 0,
-          };
-        })()
-      : null;
 
   // Home venue
   const homeVenue =
@@ -350,7 +327,6 @@ export function computeWrappedStats(matches: MatchRecord[]): WrappedStats {
     winStreakDates: longestWinStreakDates(matches),
     longestLossStreak: overall.streaks.longestLossStreak,
     formatBreakdown,
-    favoriteFormat,
     homeVenue,
     stores: stores.length,
     eventTypeBreakdown,

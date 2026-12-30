@@ -1,0 +1,284 @@
+/* The page of a year: the binder with its cards, and below it the numbers, as in an old ledger.
+   It goes by its own width, because the menu beside it takes a part of the window. */
+
+.book {
+  container-type: inline-size;
+  --glow: 40rem 34rem at 50% 32rem;
+  --won: linear-gradient(180deg, #f6e0a6, #d3a54a);
+  --lost: #a04a30;
+  --pale: rgb(244 234 210 / 0.26);
+  --line: rgb(214 184 122 / 0.26);
+}
+
+.top {
+  display: grid;
+  justify-items: center;
+  gap: 2rem 3rem;
+  padding: 2.25rem 1rem 0;
+  text-align: center;
+}
+.season {
+  font-size: clamp(2.5rem, 7cqw, 5rem);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1.5rem;
+}
+.binder {
+  width: 100%;
+}
+.record {
+  width: 100%;
+  max-width: 30rem;
+}
+
+.ledger {
+  display: grid;
+  gap: 3.25rem 4rem;
+  padding: 3.5rem 1rem;
+}
+.column {
+  display: grid;
+  align-content: start;
+  gap: 3.25rem;
+}
+
+/* Every part begins under a gold line */
+.part {
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--line);
+}
+.head {
+  display: grid;
+  grid-template-columns: 1fr 4rem 3.25rem;
+  align-items: baseline;
+  margin-bottom: 0.35rem;
+}
+.head > span {
+  font-style: italic;
+  text-align: right;
+  color: #a3937a;
+}
+
+/* The line under a name is as long as its matches, and as far as they were won, it's gold */
+.row {
+  display: grid;
+  grid-template-columns: 1fr 4rem 3.25rem;
+  align-items: center;
+  min-height: 3.1rem;
+  padding: 0.45rem 0 0.55rem;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  background:
+    linear-gradient(90deg, #f0d694, #d3a54a) 0 100% / calc(var(--length) * var(--share) * 100%) 3px no-repeat,
+    linear-gradient(var(--pale), var(--pale)) 0 100% / calc(var(--length) * 100%) 3px no-repeat,
+    linear-gradient(rgb(214 184 122 / 0.14), rgb(214 184 122 / 0.14)) 0 calc(100% - 1px) / 100% 1px no-repeat;
+}
+.name {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.amount {
+  font-family: var(--font-pack-title), Georgia, "Times New Roman", serif;
+  font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
+  text-align: right;
+}
+.dim {
+  color: #a3937a;
+}
+
+.months {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: clamp(0.25rem, 1.2cqw, 0.6rem);
+  height: 15.5rem;
+  margin-top: 1.4rem;
+  text-align: center;
+}
+.month {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+}
+.month > span:last-child {
+  margin-top: 0.45rem;
+  font-size: 0.95rem;
+  line-height: 1;
+  color: #a3937a;
+}
+.pillar {
+  /* The rest is for the number above it and the month below it */
+  flex: none;
+  height: calc(var(--length) * (100% - 2.65rem));
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background:
+    var(--won) 0 100% / 100% calc(var(--share) * 100%) no-repeat,
+    var(--pale);
+}
+.month .amount {
+  margin-bottom: 0.3rem;
+  font-size: 0.95rem;
+  line-height: 1;
+  text-align: center;
+}
+
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1.5rem;
+  font-family: var(--font-pack-title), Georgia, "Times New Roman", serif;
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: lining-nums;
+}
+.result > span::before {
+  content: "";
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.55rem;
+  vertical-align: 0.12em;
+  background: var(--color);
+  rotate: 45deg;
+}
+.bar {
+  display: flex;
+  gap: 3px;
+  height: 0.8rem;
+  margin: 0.8rem 0 0.7rem;
+}
+.bar > span {
+  background: var(--color);
+  flex: var(--part) 0 0;
+}
+.bar > span:first-child {
+  border-radius: 3px 0 0 3px;
+}
+.bar > span:last-child {
+  border-radius: 0 3px 3px 0;
+}
+.win {
+  --color: var(--won);
+}
+.loss {
+  --color: var(--lost);
+}
+.draw {
+  --color: #a3937a;
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem 2.25rem;
+  margin-top: 1.6rem;
+  color: #a3937a;
+}
+.numbers span {
+  display: block;
+}
+
+.cuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 3rem;
+  margin: 0 1rem;
+  padding: 1.6rem 0 1.75rem;
+  border-top: 1px solid var(--line);
+}
+.cuts ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2.25rem;
+}
+
+.moments {
+  display: grid;
+  gap: 2.25rem 3rem;
+  margin: 0 1rem;
+  padding: 2.25rem 0;
+  border: solid var(--line);
+  border-width: 1px 0;
+}
+.moment {
+  display: grid;
+  grid-template-columns: 5.75rem 1fr;
+  gap: 1rem;
+}
+.moment > .figure {
+  text-align: right;
+}
+.figure {
+  font-family: var(--font-pack-title), Georgia, "Times New Roman", serif;
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: lining-nums;
+  white-space: nowrap;
+  color: #e9c673;
+}
+
+.end {
+  padding: 2.75rem 1rem 3rem;
+  text-align: center;
+}
+
+@container (min-width: 38rem) {
+  .top,
+  .ledger {
+    padding-inline: 2rem;
+  }
+  .cuts,
+  .moments {
+    margin-inline: 2rem;
+  }
+  .moments {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@container (min-width: 54rem) {
+  .top {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    justify-items: start;
+    padding: 2.75rem 2.75rem 0;
+    text-align: left;
+  }
+  .binder {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .lead {
+    align-self: end;
+  }
+  .actions,
+  .result,
+  .numbers {
+    justify-content: start;
+  }
+  .ledger {
+    grid-template-columns: 1fr 1fr;
+    padding: 4rem 2.75rem;
+  }
+  .cuts,
+  .moments {
+    margin-inline: 2.75rem;
+  }
+}
+@container (min-width: 66rem) {
+  .moments {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

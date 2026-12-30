@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { describeCard, type WrappedCard } from "@/lib/wrapped-cards";
 import { drawBackFace, drawFace } from "./art";
 import css from "./binder.module.css";
-import { withFoil } from "./flat";
+import { withSheen } from "./flat";
 import { loadFonts } from "./fonts";
 import { cardsOf, winRateOf, type PackContents } from "./usePack";
 
@@ -39,17 +39,14 @@ export function Binder({
       const drawn = list.map((card) => ({
         card,
         face: undefined as HTMLCanvasElement | undefined,
-        back: drawBackFace(contents.year, fonts, { scale: SCALE }),
+        back: drawBackFace(contents.year, fonts, SCALE),
       }));
       setCards(drawn);
       if (!opened) return;
       for (let i = 0; i < list.length; i++) {
-        const side = {
-          front: await drawFace(pack, i, fonts, SCALE),
-          foil: await drawFace(pack, i, fonts, SCALE, true),
-        };
+        const face = await drawFace(pack, i, fonts, SCALE);
         if (!current) return;
-        drawn[i] = { ...drawn[i], face: i === list.length - 1 ? withFoil(side) : side.front };
+        drawn[i] = { ...drawn[i], face: i === list.length - 1 ? withSheen(face) : face };
         setCards([...drawn]);
         await wait();
       }

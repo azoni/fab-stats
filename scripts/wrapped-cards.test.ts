@@ -185,30 +185,25 @@ test("a full year gives nine cards, the foil at the end", () => {
   assert.deepEqual(find(cards, "grind"), {
     id: "grind",
     name: "The Grind",
-    type: "Season",
     number: "13",
-    unit: "Matches",
-    text: ["5 events."],
+    text: "13 matches at 5 events.",
     flavor: "March 7 to June 5.",
   });
-  assert.deepEqual(
-    [find(cards, "hero")?.type, find(cards, "hero")?.text],
-    ["Warrior Hero", ["62% of your year.", "You won 7 of them."]],
-  );
-  assert.deepEqual(find(cards, "bench")?.text, ["Fang got a turn, too: 5 matches."]);
+  assert.equal(find(cards, "hero")?.text, "8 matches, 62% of your year. You won 7.");
+  assert.equal(find(cards, "bench")?.text, "Fang got a turn, too: 5 matches.");
   assert.deepEqual(find(cards, "calendar")?.months, [0, 0, 7, 0, 0, 6, 0, 0, 0, 0, 0, 0]);
   assert.deepEqual(
     [find(cards, "streak")?.number, find(cards, "streak")?.text],
-    ["6", ["March 7 to 21.", "**Go again**"]],
+    ["6", "6 wins in a row, March 7 to 21. Go again."],
   );
   assert.deepEqual(
     [find(cards, "rival")?.number, find(cards, "rival")?.text],
-    ["2–1", ["You met 3 times, and you're ahead."]],
+    ["2–1", "You met Sample Rival 3 times, and you're ahead."],
   );
-  assert.deepEqual(find(cards, "home")?.text, ["at **Example Games**, more than anywhere else."]);
-  assert.deepEqual([find(cards, "cut")?.number, find(cards, "cut")?.unit], ["1", "Top 8"]);
+  assert.equal(find(cards, "home")?.text, "9 matches at Example Games, more than anywhere else.");
+  assert.deepEqual([find(cards, "cut")?.number, find(cards, "cut")?.text], ["1", "1 Top 8 and 1 event win."]);
   const last = cards.at(-1)!;
-  assert.deepEqual([last.name, last.number, last.ribbon], ["Sample", "2026", "Dorinthea Ironsong"]);
+  assert.deepEqual([last.name, last.number, last.hero], ["Sample", "2026", "Dorinthea Ironsong"]);
   assert.deepEqual(last.columns, [
     { value: "13", label: "Matches" },
     { value: "5", label: "Events" },
@@ -225,7 +220,7 @@ test("a small year leaves out what it doesn't have", () => {
     cards.map((c) => c.id),
     ["grind", "year"],
   );
-  assert.deepEqual([cards[1].name, cards[1].hero, cards[1].ribbon], ["My Year", undefined, undefined]);
+  assert.deepEqual([cards[1].name, cards[1].hero], ["My Year", undefined]);
   assert.equal(cards[1].type, "Adventurer");
   assert.ok(cards.every((c) => !c.rarity));
 });
@@ -252,8 +247,7 @@ test("the year card shows the best rank, and a win rate only if the player wants
   assert.deepEqual([hidden.rarity, hidden.flavor], ["Majestic", "More matches than 79% of players on FaB Stats."]);
   // The wins would tell it too
   assert.deepEqual(hidden.columns?.[2], { value: "10", label: "Opponents" });
-  assert.deepEqual(hidden.text, ["60 wins in a row"]);
-  assert.doesNotMatch(JSON.stringify({ ...hidden, text: [] }), /60|92/);
+  assert.doesNotMatch(JSON.stringify(hidden), /60|92/);
   const nameless = cardsOf(stats({ opponents: 0 }), { showWinRate: false }).at(-1)!;
   assert.deepEqual(nameless.columns?.[2], { value: "2", label: "Days" });
   // Nothing to be ahead with still is a card of a counted year
@@ -286,18 +280,33 @@ test("byes and draws don't end up in a streak or a record", () => {
   );
   assert.deepEqual(
     [find(tied, "rival")?.number, find(tied, "rival")?.text],
-    ["1–1–3", ["You met 5 times, and it's a tie."]],
+    ["1–1–3", "You met Sample Rival 5 times, and it's a tie."],
   );
 });
 
+test("the finishes of a year make one sentence", () => {
+  const text = (...finish: Parameters<typeof finishes>) =>
+    find(cardsOf(stats({ playoffAppearances: finishes(...finish) })), "cut")?.text;
+  assert.equal(text(0), undefined);
+  assert.equal(text(4), "4 Top 8s. You made the cut.");
+  assert.equal(text(4, 1), "4 Top 8s and 1 final. So close.");
+  assert.equal(text(4, 1, 1), "4 Top 8s and 1 event win.");
+  assert.equal(text(4, 3, 2), "4 Top 8s, 3 finals and 2 event wins.");
+});
+
 test("a card reads well aloud", () => {
-  const [grind] = cardsOf(stats({ totalMatches: 80 }), { ranks: ranks({ matches: percents }) });
+  const cards = cardsOf(stats({ totalMatches: 80, homeVenue: null }), { ranks: ranks({ matches: percents }) });
   assert.equal(
-    describeCard(grind),
-    "The Grind: 80 Matches. 2 events. More matches than 79% of players on FaB Stats. Rarity: Majestic.",
+    describeCard(cards[0]),
+    "The Grind. 80 matches at 2 events. More matches than 79% of players on FaB Stats. Rarity: Majestic.",
   );
-  const home = cardsOf(stats({ homeVenue: { name: "Example Games", matches: 14, winRate: 50 }, stores: 1 })).find(
-    (c) => c.id === "home",
+  assert.equal(
+    describeCard(cards.at(-1)!),
+    "Sample: 2026. Warrior Adventurer. 80 Matches, 2 Events, 60% Won. More matches than 79% of players on FaB Stats. Rarity: Majestic.",
   );
-  assert.equal(describeCard(home!), "Home Ground: 14 Matches at Example Games. Your place. They know your name there.");
+  const rival = { name: "Sample Rival", matches: 4, wins: 1, losses: 3 };
+  assert.match(
+    describeCard(find(cardsOf(stats({ rival })), "rival")!),
+    /^The Rival: 1–3\. You met Sample Rival 4 times, and they're ahead\. For now\. /,
+  );
 });

@@ -1,45 +1,8 @@
-import {
-  AdditiveBlending,
-  CanvasTexture,
-  Color,
-  DoubleSide,
-  Group,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  LinearSRGBColorSpace,
-  Mesh,
-  NearestFilter,
-  PerspectiveCamera,
-  PlaneGeometry,
-  Scene,
-  ShaderMaterial,
-  Vector2,
-  Vector3,
-  WebGLRenderTarget,
-  WebGLRenderer,
-  type Object3D,
-  type Texture,
-} from "three";
+import { Group, Mesh, Vector2, Vector3, type IUniform, type ShaderMaterial, type Texture } from "three";
 import { gsap } from "gsap";
 import type { Rarity } from "@/lib/wrapped-cards";
-import {
-  BACKDROP_FRAGMENT,
-  BACKDROP_VERTEX,
-  CARD_FRAGMENT,
-  CARD_VERTEX,
-  CREASE_FRAGMENT,
-  ETCH_FRAGMENT,
-  GLOW_FRAGMENT,
-  GLOW_VERTEX,
-  PACK_FRAGMENT,
-  PACK_VERTEX,
-  SCREEN_VERTEX,
-  SLOPE_FRAGMENT,
-  SPECK_FRAGMENT,
-  SPECK_VERTEX,
-} from "./shaders";
+import { CARD, cardMaterial, cardShape, dress, dustOf, flakesOf, LAMP, LIGHT, PACK, wallOf, wrapperOf } from "./models";
+import { FOV, Studio } from "./studio";
 import type { CardAssets, Film, Insets, OnStage, PackView, Stage, WrapperAssets } from "./view";
 
 interface Card {
@@ -47,99 +10,50 @@ interface Card {
   group: Group;
   mat: ShaderMaterial;
   rest: { r: number; x: number; y: number };
-  backdrop: Texture;
+  /** What the wall shows behind it */
+  colors: Texture;
   rarity?: Rarity;
+  /** Painting and print, gone when the card is exchanged */
+  own: Texture[];
 }
 
-const FOV = 26;
-const CARD = { w: 5, h: 7 };
-const PACK = { w: 5.6, h: 9.184 };
 /** From one card of the stack to the next */
-const GAP = 0.04;
+const GAP = 0.06;
 /** How many cards of the stack are drawn: the ones further down can't be seen */
 const DEEP = 3;
 /** The camera on the wrapper and on a card */
 const ON_PACK = { w: PACK.w, h: PACK.h, pad: 0.86 };
-const ON_CARD = { w: CARD.w, h: CARD.h, pad: 0.92 };
+const ON_CARD = { w: CARD.w, h: CARD.h, pad: 0.9 };
+/** Half the size of what throws the shadow */
+const PACK_BODY = { w: PACK.w * 0.46, h: PACK.h / 2, on: 0 };
+const CARD_BODY = { w: CARD.w / 2, h: CARD.h / 2, on: 1 };
+/** The light behind the year card */
+const BEHIND = { power: 0.3, rays: 0.22 };
 /** How long a film stays on the year card */
 const FILM_END = 3.2;
 
-const LIGHT: Record<Rarity, [number, number, number]> = {
-  Rare: [0.3, 0.55, 1],
-  "Super Rare": [0.62, 0.36, 1],
-  Majestic: [1, 0.26, 0.2],
-  Legendary: [1, 0.64, 0.22],
-  Fabled: [1, 0.95, 0.9],
-};
-const GOLD: [number, number, number] = [1, 0.72, 0.34];
-
-/** The shape of the metal, worked out once: how high it is, and from that how steep */
-interface Relief {
-  w: number;
-  h: number;
-  /** Works out the heights */
-  shader: string;
-  /** How many pixels away, to both sides, the heights are that get compared */
-  step: [number, number];
-  gain: [number, number];
-  /** Holds the steepest places back */
-  limit: number;
-}
-const CREASES: Relief = { w: 560, h: 918, shader: CREASE_FRAGMENT, step: [1, 2], gain: [61.6, 30.8], limit: 0 };
-const ETCHING: Relief = { w: 500, h: 700, shader: ETCH_FRAGMENT, step: [2, 3], gain: [3.86, 3.61], limit: 1.1 };
-
-/** An effect that takes longer than this is waited for in the ordinary way */
-const PATIENCE_MS = 4000;
-
-/** What the graphics card handed over, from the bottom row up, as a drawing */
-function drawingOf(pixels: Uint8Array, w: number, h: number): HTMLCanvasElement {
-  const drawing = document.createElement("canvas");
-  drawing.width = w;
-  drawing.height = h;
-  // Stays out of the graphics card: fetching it from there again would take as long as the first time
-  const ctx = drawing.getContext("2d", { willReadFrequently: true })!;
-  const image = ctx.createImageData(w, h);
-  const from = new Uint32Array(pixels.buffer);
-  const to = new Uint32Array(image.data.buffer);
-  for (let y = 0; y < h; y++) to.set(from.subarray((h - 1 - y) * w, (h - y) * w), y * w);
-  const SOLID = 0xff000000;
-  for (let i = 0; i < to.length; i++) to[i] |= SOLID;
-  ctx.putImageData(image, 0, 0);
-  return drawing;
-}
-
 /**
  * The booster pack in three dimensions: a sealed wrapper that tears open, a stack of cards, and a
- * cold foil card that turns over. Everything on the cards is drawn before, by `drawCard`.
+ * cold foil card that turns over. Everything on the cards is drawn before, by `draw-card.ts`.
  */
 export class PackScene implements PackView {
   stage: Stage = "sealed";
   index = 0;
-  private readonly renderer: WebGLRenderer;
-  private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(FOV, 1, 0.1, 100);
-  private readonly pack = new Group();
+  private readonly studio: Studio;
+  private readonly wall: ReturnType<typeof wallOf>;
+  private readonly flakes: ReturnType<typeof flakesOf>;
+  private readonly dust: ReturnType<typeof dustOf>;
+  private readonly wrapper: ReturnType<typeof wrapperOf>;
   private readonly deck = new Group();
+  private readonly shape = cardShape();
   private readonly cards: Card[] = [];
-  private readonly backdrop: ShaderMaterial;
-  private readonly glow: ShaderMaterial;
-  private readonly specks: Mesh<InstancedBufferGeometry, ShaderMaterial>;
-  private readonly packMats: ShaderMaterial[] = [];
-  private readonly strip: Mesh;
-  /** The color of the wrapper */
-  private readonly tint = new Vector3();
-  private wrapper!: WrapperAssets;
-  private packArt: Texture | null = null;
-  private back?: { front: Texture; foil: Texture };
-  private readonly textures: Texture[] = [];
-  private readonly baked: WebGLRenderTarget[] = [];
-  private readonly geometries: PlaneGeometry[] = [];
-  /** Effects the graphics card is still learning */
-  private readonly learning: Promise<void>[] = [];
-  private readonly size = new Vector2(1, 1);
+  private assets!: WrapperAssets;
+  private packColors: Texture | null = null;
+  private back?: Texture;
   private readonly insets: Insets = { top: 0, bottom: 0, left: 0, right: 0 };
   /** What the camera frames, animated between the pack and the cards */
   private readonly frame = { ...ON_PACK };
+  private readonly body = { ...PACK_BODY };
   /** The size of a pixel on the pack */
   private units = 0.01;
   private readonly tilt = new Vector2();
@@ -150,7 +64,6 @@ export class PackScene implements PackView {
   private entered = false;
   /** What is being shown: the opening, the last card turning, a film */
   private story?: gsap.core.Timeline;
-  private clock = 0;
   private last = 0;
   private raf = 0;
   private onFrame?: (ms: number) => void;
@@ -161,7 +74,6 @@ export class PackScene implements PackView {
   /** What the screen needs. While a film is made, the canvas has the size of the film. */
   private readonly screen = { w: 1, h: 1, ratio: 1, insets: { top: 0, bottom: 0, left: 0, right: 0 } };
   private filming = false;
-  private gone = false;
 
   /** Nothing is in it yet, but the graphics card already learns the effects. Fails without one that
    *  can do this. */
@@ -169,296 +81,70 @@ export class PackScene implements PackView {
     element: HTMLCanvasElement,
     private readonly onStage: OnStage = () => {},
   ) {
-    this.renderer = new WebGLRenderer({
-      canvas: element,
-      antialias: true,
-      alpha: false,
-      powerPreference: "high-performance",
-      failIfMajorPerformanceCaveat: true,
-    });
-    // The shaders write the colors as they are. This way the same ones do for the screen and for pictures.
-    this.renderer.outputColorSpace = LinearSRGBColorSpace;
-    this.renderer.setClearColor(0x080604, 1);
-    // Without one of the effects there is nothing to see. Whoever shows the pack hears that the
-    // graphics card is gone, and draws it flat.
-    this.renderer.debug.onShaderError = () => this.renderer.forceContextLoss();
-
-    this.backdrop = new ShaderMaterial({
-      vertexShader: BACKDROP_VERTEX,
-      fragmentShader: BACKDROP_FRAGMENT,
-      depthTest: false,
-      depthWrite: false,
-      uniforms: {
-        uArt: { value: null },
-        uNext: { value: null },
-        uMix: { value: 0 },
-        uCover: { value: new Vector2(1, 1) },
-        uShift: { value: new Vector2() },
-        uLight: { value: 1 },
-        uTint: { value: this.tint },
-      },
-    });
-    const wall = new Mesh(this.plane(2, 2), this.backdrop);
-    wall.frustumCulled = false;
-    wall.renderOrder = -10;
-    this.scene.add(wall);
-
-    this.glow = new ShaderMaterial({
-      vertexShader: GLOW_VERTEX,
-      fragmentShader: GLOW_FRAGMENT,
-      blending: AdditiveBlending,
-      transparent: true,
-      depthWrite: false,
-      depthTest: false,
-      uniforms: {
-        uPower: { value: 0 },
-        uRays: { value: 0 },
-        uPrism: { value: 0 },
-        uTime: { value: 0 },
-        uColor: { value: new Vector3(...GOLD) },
-      },
-    });
-    const glow = new Mesh(this.plane(24, 24), this.glow);
-    glow.position.z = -1.6;
-    glow.renderOrder = -5;
-    this.scene.add(glow);
-
-    this.scene.add(this.deck);
-    this.strip = this.buildPack();
-    this.specks = this.buildSpecks();
-    this.scene.add(this.specks);
-    this.learn(this.scene);
+    const studio = new Studio(element);
+    this.studio = studio;
+    studio.keep(this.shape);
+    this.wall = wallOf(studio);
+    this.flakes = flakesOf(studio);
+    this.dust = dustOf(studio);
+    this.wrapper = wrapperOf(studio);
+    this.wrapper.group.position.z = 0.2;
+    studio.scene.add(this.wall, this.deck, this.wrapper.group, this.flakes, this.dust);
+    studio.learn(studio.scene);
     // All cards have the same effect. Learned now, no card has to wait for it.
-    this.learn(new Mesh(this.plane(1, 1), this.cardMaterial({})));
+    studio.learn(new Mesh(this.shape, cardMaterial(studio)));
   }
 
   /** What the pack looks like. Comes before its cards. */
   wrap(wrapper: WrapperAssets) {
-    this.wrapper = wrapper;
-    const { r, g, b } = new Color().setStyle(wrapper.tint, "");
-    this.tint.set(r, g, b);
-    const bits = this.specks.geometry.getAttribute("aColor");
-    for (let i = 0; i < bits.count; i += 4)
-      bits.setXYZ(i, ...([r, g, b].map((c) => c + (1 - c) * 0.35) as [number, number, number]));
-    const room = this.backdrop.uniforms;
-    this.packArt = room.uArt.value = room.uNext.value = this.texture(wrapper.backdrop, false);
-    const [front, foil] = [this.texture(wrapper.front), this.texture(wrapper.foil)];
-    for (const { uniforms } of this.packMats) {
-      uniforms.uFront.value = front;
-      uniforms.uFoil.value = foil;
-    }
+    this.assets = wrapper;
+    const { studio, wall } = this;
+    const { print, gold } = wrapper.layers();
+    const { uPrint, uStamp, uFilm } = this.wrapper.print as Record<string, IUniform>;
+    uPrint.value = studio.texture(print, "colors", { once: true });
+    uStamp.value = studio.texture(gold, "one number", { once: true });
+    uFilm.value = studio.texture(wrapper.film, "one number");
+    this.packColors = studio.texture(wrapper.backdrop, "colors", { mip: false });
+    const { uColors, uNext } = wall.material.uniforms;
+    uColors.value = uNext.value = this.packColors;
   }
 
-  /** The graphics card learns the effects of these things beside everything else. Otherwise the page
-   *  would stand still for it when they are drawn for the first time. */
-  private learn(what: Object3D, then?: () => void) {
-    this.learning.push(
-      Promise.race([
-        this.renderer.compileAsync(what, this.camera, this.scene),
-        new Promise((resolve) => setTimeout(resolve, PATIENCE_MS)),
-      ]).then(() => {
-        if (!this.gone) then?.();
-      }),
-    );
-  }
-
-  async ready() {
-    await Promise.all(this.learning);
-  }
-
-  private plane(w: number, h: number, sx = 1, sy = 1): PlaneGeometry {
-    const g = new PlaneGeometry(w, h, sx, sy);
-    this.geometries.push(g);
-    return g;
-  }
-
-  private texture(drawing: HTMLCanvasElement, mip = true): CanvasTexture {
-    const t = new CanvasTexture(drawing);
-    t.generateMipmaps = mip;
-    t.minFilter = mip ? LinearMipmapLinearFilter : LinearFilter;
-    t.magFilter = LinearFilter;
-    t.anisotropy = mip ? Math.min(8, this.renderer.capabilities.getMaxAnisotropy()) : 1;
-    // Hand it to the graphics card right away, so no frame has to wait for it later
-    this.renderer.initTexture(t);
-    this.textures.push(t);
-    return t;
-  }
-
-  /** The texture is there right away. It's filled as soon as the graphics card knows how. */
-  private relief({ w, h, shader, step, gain, limit }: Relief, front: Texture | null = null): Texture {
-    const heights = new WebGLRenderTarget(w, h, {
-      minFilter: NearestFilter,
-      magFilter: NearestFilter,
-      depthBuffer: false,
-    });
-    const slopes = new WebGLRenderTarget(w, h, {
-      generateMipmaps: true,
-      minFilter: LinearMipmapLinearFilter,
-      magFilter: LinearFilter,
-      depthBuffer: false,
-    });
-    this.baked.push(heights, slopes);
-    const draw = (fragmentShader: string, uniforms: ShaderMaterial["uniforms"]) => {
-      const mat = new ShaderMaterial({ vertexShader: SCREEN_VERTEX, fragmentShader, uniforms, depthTest: false });
-      const quad = new Mesh(this.plane(2, 2), mat);
-      quad.frustumCulled = false;
-      return quad;
-    };
-    const first = draw(shader, { uFront: { value: front } });
-    const second = draw(SLOPE_FRAGMENT, {
-      uHeights: { value: heights.texture },
-      uStep: { value: new Vector2(step[0] / w, step[1] / h) },
-      uGain: { value: new Vector2(...gain) },
-      uLimit: { value: limit },
-    });
-    this.learn(new Group().add(first, second), () => {
-      this.renderer.setRenderTarget(heights);
-      this.renderer.render(first, this.camera);
-      this.renderer.setRenderTarget(slopes);
-      this.renderer.render(second, this.camera);
-      this.renderer.setRenderTarget(null);
-      first.material.dispose();
-      second.material.dispose();
-      heights.dispose();
-    });
-    return slopes.texture;
-  }
-
-  private buildPack(): Mesh {
-    const crease = this.relief(CREASES);
-    const geometry = this.plane(PACK.w, PACK.h, 72, 48);
-    const meshes = [0, 1].map((strip) => {
-      const mat = new ShaderMaterial({
-        vertexShader: PACK_VERTEX,
-        fragmentShader: PACK_FRAGMENT,
-        side: DoubleSide,
-        transparent: true,
-        uniforms: {
-          uFront: { value: null },
-          uFoil: { value: null },
-          uCrease: { value: crease },
-          uTear: { value: 0 },
-          uStrip: { value: strip },
-          uPuff: { value: 1 },
-          uSweep: { value: 0 },
-          uAlpha: { value: 1 },
-          uGlow: { value: 0 },
-          uTint: { value: this.tint },
-        },
-      });
-      const mesh = new Mesh(geometry, mat);
-      mesh.renderOrder = 30 + strip;
-      mesh.frustumCulled = false;
-      this.packMats.push(mat);
-      this.pack.add(mesh);
-      return mesh;
-    });
-    this.pack.position.z = 0.2;
-    this.scene.add(this.pack);
-    return meshes[1];
-  }
-
-  private cardMaterial({ front, foil, etch }: { front?: Texture; foil?: Texture; etch?: Texture }): ShaderMaterial {
-    return new ShaderMaterial({
-      vertexShader: CARD_VERTEX,
-      fragmentShader: CARD_FRAGMENT,
-      side: DoubleSide,
-      transparent: true,
-      uniforms: {
-        uFront: { value: front ?? null },
-        uFrontFoil: { value: foil ?? null },
-        uEtch: { value: etch ?? null },
-        uBack: { value: this.back?.front ?? null },
-        uBackFoil: { value: this.back?.foil ?? null },
-        uHolo: { value: etch ? 1 : 0 },
-        uSweep: { value: 0 },
-        uShade: { value: 1 },
-        uAlpha: { value: 1 },
-        uBend: { value: 0 },
-      },
-    });
+  ready() {
+    return this.studio.ready();
   }
 
   addCard(card: CardAssets, last: boolean) {
+    const { studio } = this;
     const i = this.cards.length;
-    if (!this.back) {
-      const { front, foil } = this.wrapper.back();
-      this.back = { front: this.texture(front), foil: this.texture(foil) };
-    }
-    const front = this.texture(card.front);
-    const mat = this.cardMaterial({
-      front,
-      foil: this.texture(card.foil),
-      etch: last ? this.relief(ETCHING, front) : undefined,
-    });
+    this.back ??= studio.texture(this.assets.backPlate(), "one number", { once: true });
+    const mat = cardMaterial(studio);
+    mat.uniforms.uBack.value = this.back;
+    mat.uniforms.uHolo.value = last ? 1 : 0;
     const spread = [0, 0.016, -0.02, 0.012, -0.01, 0.022, -0.016, 0.008, -0.012, 0.014];
     const rest = { r: spread[i % 10], x: spread[(i * 3) % 10] * 1.6, y: spread[(i * 7) % 10] * 1.4 };
     const group = new Group();
-    const mesh = new Mesh(this.plane(CARD.w, CARD.h, 16, 1), mat);
-    mesh.renderOrder = i;
-    group.add(mesh);
+    group.add(new Mesh(this.shape, mat));
     group.position.set(rest.x, rest.y, -i * GAP);
     group.rotation.set(0, last ? Math.PI : 0, rest.r);
     group.visible = false;
     this.deck.add(group);
-    this.cards.push({ group, mat, rest, backdrop: this.texture(card.backdrop, false), rarity: card.rarity });
+    this.cards.push({
+      group,
+      mat,
+      rest,
+      own: dress(studio, mat, card.layers(), card.rarity),
+      colors: studio.texture(card.backdrop, "colors", { mip: false }),
+      rarity: card.rarity,
+    });
   }
 
   changeCard(i: number, card: CardAssets) {
-    const { uFront, uFrontFoil } = this.cards[i].mat.uniforms;
-    for (const old of [uFront, uFrontFoil]) old.value.dispose();
-    uFront.value = this.texture(card.front);
-    uFrontFoil.value = this.texture(card.foil);
-    this.cards[i].rarity = card.rarity;
+    const old = this.cards[i];
+    const { own } = old;
+    old.own = dress(this.studio, old.mat, card.layers(), card.rarity);
+    own.forEach((texture) => texture.dispose());
+    old.rarity = card.rarity;
     if (this.stage === "done" && i === this.index) this.shineLike(card.rarity);
-  }
-
-  private buildSpecks() {
-    const n = 110;
-    const geometry = new InstancedBufferGeometry();
-    const quad = this.plane(1, 1);
-    geometry.index = quad.index;
-    geometry.setAttribute("position", quad.getAttribute("position"));
-    geometry.instanceCount = n;
-    let seed = 11;
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const from = new Float32Array(n * 3);
-    const speed = new Float32Array(n * 3);
-    const spin = new Float32Array(n * 3);
-    const color = new Float32Array(n * 3);
-    const size = new Float32Array(n);
-    // One in four gets the color of the wrapper later
-    const colors = ["#ffcf73", "#ffe9b8", "#e4e4ea"].map((c) => new Color().setStyle(c, ""));
-    for (let i = 0; i < n; i++) {
-      const a = (rnd() - 0.5) * 2.4;
-      const v = 5 + rnd() * 8.5;
-      from.set([(rnd() - 0.5) * 4.6, (rnd() - 0.5) * 0.4, 0.4 + rnd() * 0.5], i * 3);
-      speed.set([Math.sin(a) * v * 0.75, Math.cos(a) * v * 0.92, (rnd() - 0.8) * 5], i * 3);
-      spin.set([(rnd() - 0.5) * 9, (rnd() - 0.5) * 9, (rnd() - 0.5) * 7], i * 3);
-      const c = colors[Math.floor(rnd() * colors.length)];
-      color.set([c.r, c.g, c.b], i * 3);
-      size[i] = 0.045 + rnd() * 0.085;
-    }
-    geometry.setAttribute("aFrom", new InstancedBufferAttribute(from, 3));
-    geometry.setAttribute("aSpeed", new InstancedBufferAttribute(speed, 3));
-    geometry.setAttribute("aSpin", new InstancedBufferAttribute(spin, 3));
-    geometry.setAttribute("aColor", new InstancedBufferAttribute(color, 3));
-    geometry.setAttribute("aSize", new InstancedBufferAttribute(size, 1));
-    const mesh = new Mesh(
-      geometry,
-      new ShaderMaterial({
-        vertexShader: SPECK_VERTEX,
-        fragmentShader: SPECK_FRAGMENT,
-        side: DoubleSide,
-        transparent: true,
-        depthWrite: false,
-        uniforms: { uT: { value: 0 } },
-      }),
-    );
-    mesh.frustumCulled = false;
-    mesh.visible = false;
-    mesh.renderOrder = 40;
-    return mesh;
   }
 
   // ── Camera and movement ──
@@ -471,22 +157,18 @@ export class PackScene implements PackView {
     if (!this.raf) return;
     // A new size empties the canvas
     this.update(0);
-    this.render();
+    this.studio.render();
   }
 
   private fill(w: number, h: number, ratio: number, insets?: Partial<Insets>) {
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(w, h, false);
-    this.lookAt(w, h, insets);
+    this.studio.lookAt(w, h, ratio);
+    this.dustFor(h * ratio);
+    Object.assign(this.insets, insets);
   }
 
-  private lookAt(w: number, h: number, insets?: Partial<Insets>) {
-    this.size.set(w, h);
-    Object.assign(this.insets, insets);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    const a = w / h;
-    this.backdrop.uniforms.uCover.value.set(a > 1 ? 0.9 : 0.9 * a, a > 1 ? 0.9 / a : 0.9);
+  /** The size of a speck of dust depends on how many pixels the picture is high. */
+  private dustFor(pixels: number) {
+    this.dust.material.uniforms.uPixels.value = pixels / (2 * Math.tan((FOV * Math.PI) / 360));
   }
 
   setInsets(insets: Partial<Insets>) {
@@ -496,12 +178,12 @@ export class PackScene implements PackView {
 
   private place() {
     const { w, h, pad } = this.frame;
-    const { x: W, y: H } = this.size;
+    const { x: W, y: H } = this.studio.size;
     const freeW = Math.max(W - this.insets.left - this.insets.right, 80);
     const freeH = Math.max(H - this.insets.top - this.insets.bottom, 80);
     this.units = Math.max(h / (freeH * pad), w / (freeW * pad));
     const dist = (H * this.units) / (2 * Math.tan((FOV * Math.PI) / 360));
-    this.camera.position.set(
+    this.studio.camera.position.set(
       ((this.insets.right - this.insets.left) / 2) * this.units,
       ((this.insets.top - this.insets.bottom) / 2) * this.units,
       dist,
@@ -513,20 +195,39 @@ export class PackScene implements PackView {
   }
 
   private update(dt: number) {
-    this.clock += dt;
-    const t = this.clock;
+    const { uTime } = this.studio.light;
+    const t = (uTime.value += dt);
     this.tilt.lerp(this.aim, 1 - Math.exp(-dt * 7));
     const s = this.sway;
     const ry = Math.sin(t * 0.75) * 0.17 * s + this.tilt.x * 0.42;
-    const rx = Math.cos(t * 0.6) * 0.06 * s - this.tilt.y * 0.26;
-    this.pack.rotation.set(rx, ry + this.entry.turn, Math.sin(t * 0.5) * 0.012 * s);
-    this.pack.position.y = this.packY + this.entry.y + Math.sin(t * 0.9) * 0.06 * s;
-    const live = this.stage === "done" ? 1.2 : 0.6;
+    const rx = Math.cos(t * 0.6) * 0.07 * s - this.tilt.y * 0.28;
+    const { group } = this.wrapper;
+    group.rotation.set(rx, ry + this.entry.turn, Math.sin(t * 0.5) * 0.012 * s);
+    group.position.y = this.packY + this.entry.y + Math.sin(t * 0.9) * 0.06 * s;
+    const live = this.stage === "done" ? 1.15 : 0.85;
     this.deck.rotation.x += (rx * live - this.deck.rotation.x) * (1 - Math.exp(-dt * 9));
     this.deck.rotation.y += (ry * live - this.deck.rotation.y) * (1 - Math.exp(-dt * 9));
-    this.backdrop.uniforms.uShift.value.set(-this.tilt.x * 0.012 + Math.sin(t * 0.11) * 0.008, this.tilt.y * 0.01);
-    this.glow.uniforms.uTime.value = t;
     this.place();
+    this.shadow();
+  }
+
+  /** The wall sees the outline of whatever floats in front of it. */
+  private shadow() {
+    const { uBody, uTurn, uSoft } = this.wall.material.uniforms;
+    const { w, h, on } = this.body;
+    const { group: pack } = this.wrapper;
+    const alone = on === 1 && this.index === this.cards.length - 1 ? this.cards[this.index].group : null;
+    const { deck } = this;
+    const turned = (alone ? alone.rotation.y : 0) + (on ? deck.rotation.y : pack.rotation.y);
+    const at = alone?.position;
+    uBody.value.set(
+      at?.x ?? 0,
+      pack.position.y * (1 - on) + (deck.position.y + (at?.y ?? 0)) * on,
+      w * Math.max(Math.abs(Math.cos(turned)), 0.02),
+      h,
+    );
+    uTurn.value = alone?.rotation.z ?? 0;
+    uSoft.value = 1.25 + (at?.z ?? 0) * 0.5;
   }
 
   /** Holds still like this, for a picture */
@@ -535,49 +236,55 @@ export class PackScene implements PackView {
     this.tilt.set(x, y);
     this.aim.set(x, y);
     this.update(0);
-    this.deck.rotation.set(this.pack.rotation.x * 1.2, this.pack.rotation.y * 1.2, 0);
+    const { x: rx, y: ry } = this.wrapper.group.rotation;
+    this.deck.rotation.set(rx * 1.15, ry * 1.15, 0);
+    this.shadow();
   }
 
-  /** Drawn beside the screen. What takes long is to get it from the graphics card, and the card on
-   *  the screen goes on moving meanwhile. */
   async picture(w: number, h: number, insets: Insets): Promise<HTMLCanvasElement> {
-    const { size, tilt, aim, deck, sway, renderer } = this;
+    const { studio, tilt, aim, deck, sway, wall, flakes } = this;
+    const { x: W, y: H } = studio.size;
     const before = {
-      w: size.x,
-      h: size.y,
       insets: { ...this.insets },
       tilt: tilt.clone(),
       aim: aim.clone(),
       turned: deck.rotation.clone(),
+      flying: flakes.visible,
     };
-    const target = new WebGLRenderTarget(w, h, { samples: 4 });
-    this.lookAt(w, h, insets);
-    // Here the foil shows its whole rainbow
-    this.pose(0.2, 0.1);
-    renderer.setRenderTarget(target);
-    this.render();
-    renderer.setRenderTarget(null);
+    // Whatever is still moving is over in the picture
+    const { uSweep, uDeep } = this.cards[this.cards.length - 1].mat.uniforms;
+    const { uPower, uRays } = wall.material.uniforms;
+    const settled: [IUniform, number][] = [
+      [studio.light.uRoom, 1],
+      [uSweep, 0],
+      [uDeep, 1],
+      [uPower, BEHIND.power],
+      [uRays, BEHIND.rays],
+    ];
+    const moving = settled.map(([uniform]) => uniform.value);
+    settled.forEach(([uniform, value]) => void (uniform.value = value));
+    flakes.visible = false;
+    studio.lookAt(w, h);
+    this.dustFor(h);
+    Object.assign(this.insets, insets);
+    // From here the foil shows the most
+    this.pose(-0.42, 0.3);
+    const drawing = studio.picture(w, h);
     this.sway = sway;
     tilt.copy(before.tilt);
     aim.copy(before.aim);
     deck.rotation.copy(before.turned);
-    this.lookAt(before.w, before.h, before.insets);
+    flakes.visible = before.flying;
+    settled.forEach(([uniform], i) => void (uniform.value = moving[i]));
+    Object.assign(this.insets, before.insets);
+    studio.lookAt(W, H);
+    this.dustFor(H * this.screen.ratio);
     this.update(0);
-    try {
-      const pixels = new Uint8Array(w * h * 4);
-      await renderer.readRenderTargetPixelsAsync(target, 0, 0, w, h, pixels);
-      return drawingOf(pixels, w, h);
-    } finally {
-      target.dispose();
-    }
-  }
-
-  private render() {
-    this.renderer.render(this.scene, this.camera);
+    return drawing;
   }
 
   start(onFrame?: (ms: number) => void) {
-    if (this.gone) return;
+    if (this.studio.gone) return;
     this.stop();
     if (!this.entered && this.stage === "sealed") this.enter();
     this.entered = true;
@@ -587,7 +294,7 @@ export class PackScene implements PackView {
       const ms = now - (this.last || now);
       this.last = now;
       this.update(Math.min(ms / 1000, 0.05));
-      this.render();
+      this.studio.render();
       if (ms) onFrame?.(ms);
     };
     this.raf = requestAnimationFrame(loop);
@@ -605,31 +312,26 @@ export class PackScene implements PackView {
 
   // ── The wrapper ──
 
-  private set tear(p: number) {
-    for (const m of this.packMats) m.uniforms.uTear.value = p;
-  }
-  private get tear(): number {
-    return this.packMats[0].uniforms.uTear.value;
+  private each(name: "uTear" | "uSweep" | "uGlow"): IUniform[] {
+    return this.wrapper.materials.map((m) => m.uniforms[name]);
   }
 
-  /** It rises out of the dark and turns to the viewer */
+  private set tear(p: number) {
+    for (const uniform of this.each("uTear")) uniform.value = p;
+  }
+  private get tear(): number {
+    return this.each("uTear")[0].value;
+  }
+
+  /** The lamps go on, and it rises and turns to the viewer */
   private enter() {
-    gsap.fromTo(this.entry, { y: -3.4, turn: -1.25 }, { y: 0, turn: 0, duration: 1.3, ease: "power3.out" });
-    gsap.fromTo(this.backdrop.uniforms.uLight, { value: -0.7 }, { value: 1, duration: 1.4, ease: "power1.inOut" });
-    const { uPower } = this.glow.uniforms;
-    gsap
-      .timeline()
-      .to(uPower, { value: 0.42, duration: 0.7, ease: "power2.out" })
-      .to(uPower, { value: 0, duration: 1.1 });
+    gsap.fromTo(this.entry, { y: -3.2, turn: -1.3 }, { y: 0, turn: 0, duration: 1.5, ease: "power3.out" });
+    gsap.fromTo(this.studio.light.uRoom, { value: 0 }, { value: 1, duration: 1.5, ease: "power1.inOut" });
   }
 
   hint() {
     if (this.stage !== "sealed" || this.tear > 0.02) return;
-    gsap.fromTo(
-      this.packMats.map((m) => m.uniforms.uSweep),
-      { value: 0 },
-      { value: 1, duration: 1.2, ease: "power1.inOut", overwrite: true },
-    );
+    gsap.fromTo(this.each("uSweep"), { value: 0 }, { value: 1, duration: 1.2, ease: "power1.inOut", overwrite: true });
     gsap.to(this, {
       tear: 0.13,
       duration: 0.45,
@@ -642,9 +344,10 @@ export class PackScene implements PackView {
   }
 
   stripAt(x: number, y: number): number | null {
+    const { camera, size } = this.studio;
     const corner = (cx: number, cy: number) => {
-      const p = new Vector3(cx, cy + this.entry.y, 0.2).project(this.camera);
-      return { x: ((p.x + 1) / 2) * this.size.x, y: ((1 - p.y) / 2) * this.size.y };
+      const p = new Vector3(cx, cy + this.entry.y, 0.2).project(camera);
+      return { x: ((p.x + 1) / 2) * size.x, y: ((1 - p.y) / 2) * size.y };
     };
     const [from, to] = [corner(-PACK.w / 2, PACK.h / 2), corner(PACK.w / 2, PACK.h * 0.28)];
     return y >= from.y - 40 && y <= to.y ? (x - from.x) / (to.x - from.x) : null;
@@ -664,33 +367,36 @@ export class PackScene implements PackView {
   }
 
   private opening(): gsap.core.Timeline {
-    const glow = this.glow.uniforms;
+    const { deck, frame, body, studio } = this;
+    const { group: pack, strip } = this.wrapper;
+    const { uPower } = this.wall.material.uniforms;
+    const { uRoom } = studio.light;
     const cards = this.cards.slice(this.index, this.index + DEEP);
     const tl = gsap.timeline();
     tl.to(this, { tear: 1, duration: 0.2 + 0.6 * (1 - this.tear), ease: "power2.inOut" });
-    tl.to(
-      this.packMats.map((m) => m.uniforms.uGlow),
-      { value: 1, duration: 0.45 },
-      "<0.15",
-    );
-    tl.to(glow.uPower, { value: 0.5, duration: 0.45, ease: "power2.out" }, "<0.1");
+    // The light comes from inside now
+    tl.to(uRoom, { value: 0.7, duration: 0.5, ease: "power1.inOut" }, "<");
+    tl.to(this.each("uGlow"), { value: 1, duration: 0.45 }, "<0.15");
+    tl.to(uPower, { value: 0.5, duration: 0.45, ease: "power2.out" }, "<0.1");
     // The strip flies off
     tl.addLabel("off", ">-0.05");
-    tl.to(this.strip.position, { x: 4.6, z: 2.4, duration: 1.0, ease: "power1.out" }, "off");
-    tl.to(this.strip.position, { y: 1.5, duration: 0.36, ease: "power2.out" }, "off");
-    tl.to(this.strip.position, { y: -13, duration: 0.75, ease: "power2.in" }, "off+=0.36");
-    tl.to(this.strip.rotation, { z: -2.2, y: 2.2, duration: 1.1, ease: "none" }, "off");
+    tl.to(strip.position, { x: 4.6, z: 2.4, duration: 1.0, ease: "power1.out" }, "off");
+    tl.to(strip.position, { y: 1.5, duration: 0.36, ease: "power2.out" }, "off");
+    tl.to(strip.position, { y: -13, duration: 0.75, ease: "power2.in" }, "off+=0.36");
+    tl.to(strip.rotation, { z: -2.2, y: 2.2, duration: 1.1, ease: "none" }, "off");
     tl.add(this.burst(0, PACK.h * 0.4, 0.1), "off");
     // The cards come up, the wrapper drops away
     tl.addLabel("up", "off+=0.12");
     tl.add(() => cards.forEach(({ group }) => void (group.visible = true)), "up");
-    cards.forEach(({ mat }, i) => tl.set(mat.uniforms.uShade, { value: i === 0 ? 1 : 0.8 }, "up"));
-    tl.fromTo(this.deck.position, { y: -0.7 }, { y: 1.55, duration: 0.55, ease: "power3.out" }, "up");
+    cards.forEach(({ mat }, i) => tl.set(mat.uniforms.uShade, { value: i === 0 ? 1 : 0.7 }, "up"));
+    tl.fromTo(deck.position, { y: -0.7 }, { y: 1.55, duration: 0.55, ease: "power3.out" }, "up");
     tl.to(this, { packY: -14, duration: 0.8, ease: "power2.in" }, "up+=0.30");
-    tl.to(this.deck.position, { y: 0, duration: 0.75, ease: "back.out(1.4)" }, "up+=0.80");
-    tl.to(this.frame, { ...ON_CARD, duration: 0.9, ease: "power3.inOut" }, "up+=0.55");
-    tl.to(glow.uPower, { value: 0.12, duration: 0.9 }, "up+=0.8");
-    tl.set(this.pack, { visible: false }, "up+=1.15");
+    tl.to(deck.position, { y: 0, duration: 0.75, ease: "back.out(1.4)" }, "up+=0.80");
+    tl.to(frame, { ...ON_CARD, duration: 0.9, ease: "power3.inOut" }, "up+=0.55");
+    tl.to(body, { ...CARD_BODY, duration: 0.6, ease: "power2.inOut" }, "up+=0.25");
+    tl.to(uRoom, { value: 1, duration: 0.8, ease: "power1.inOut" }, "up+=0.4");
+    tl.to(uPower, { value: 0, duration: 0.9 }, "up+=0.8");
+    tl.set(pack, { visible: false }, "up+=1.15");
     return tl;
   }
 
@@ -711,31 +417,28 @@ export class PackScene implements PackView {
   /** Ends whatever is moving */
   private still() {
     this.story?.kill();
-    const glow = this.glow.uniforms;
-    const room = this.backdrop.uniforms;
+    const { uPower, uRays, uMix } = this.wall.material.uniforms;
+    const { strip } = this.wrapper;
     gsap.killTweensOf([
       this,
       this.entry,
       this.frame,
+      this.body,
       this.deck.position,
-      this.strip.position,
-      this.strip.rotation,
-      glow.uPower,
-      glow.uRays,
-      room.uMix,
-      room.uLight,
-      this.specks.material.uniforms.uT,
+      strip.position,
+      strip.rotation,
+      uPower,
+      uRays,
+      uMix,
+      this.studio.light.uRoom,
+      this.flakes.material.uniforms.uT,
+      ...this.each("uSweep"),
+      ...this.each("uGlow"),
     ]);
-    gsap.killTweensOf(this.packMats.flatMap((m) => [m.uniforms.uSweep, m.uniforms.uGlow]));
-    for (const { group, mat } of this.cards)
-      gsap.killTweensOf([
-        group.position,
-        group.rotation,
-        group.scale,
-        mat.uniforms.uSweep,
-        mat.uniforms.uShade,
-        mat.uniforms.uBend,
-      ]);
+    for (const { group, mat } of this.cards) {
+      const { uSweep, uShade, uBend, uDeep } = mat.uniforms;
+      gsap.killTweensOf([group.position, group.rotation, group.scale, uSweep, uShade, uBend, uDeep]);
+    }
   }
 
   /** Every card face up in its place in the stack, only the last one face down */
@@ -745,9 +448,9 @@ export class PackScene implements PackView {
       group.position.set(rest.x, rest.y, -Math.max(i - this.index, 0) * GAP);
       group.rotation.set(0, i === this.cards.length - 1 ? Math.PI : 0, rest.r);
       group.scale.set(1, 1, 1);
-      Object.assign(mat.uniforms.uSweep, { value: 0 });
-      Object.assign(mat.uniforms.uShade, { value: 1 });
-      Object.assign(mat.uniforms.uBend, { value: 0 });
+      const { uSweep, uShade, uBend, uDeep } = mat.uniforms;
+      uSweep.value = uBend.value = 0;
+      uShade.value = uDeep.value = 1;
     });
   }
 
@@ -755,21 +458,21 @@ export class PackScene implements PackView {
     this.still();
     this.index = index;
     this.stack();
-    this.pack.visible = true;
+    const { group, strip } = this.wrapper;
+    group.visible = true;
     this.packY = this.entry.y = this.entry.turn = 0;
-    this.strip.position.set(0, 0, 0);
-    this.strip.rotation.set(0, 0, 0);
+    strip.position.set(0, 0, 0);
+    strip.rotation.set(0, 0, 0);
     this.deck.position.y = 0;
-    this.specks.visible = false;
-    for (const { uniforms } of this.packMats) uniforms.uTear.value = uniforms.uGlow.value = uniforms.uSweep.value = 0;
+    this.flakes.visible = false;
+    for (const uniform of [...this.each("uTear"), ...this.each("uGlow"), ...this.each("uSweep")]) uniform.value = 0;
     Object.assign(this.frame, ON_PACK);
-    const room = this.backdrop.uniforms;
-    room.uArt.value = room.uNext.value = this.packArt;
-    room.uMix.value = 0;
-    room.uLight.value = 1;
-    this.glow.uniforms.uPower.value = this.glow.uniforms.uRays.value = 0;
-    this.glow.uniforms.uPrism.value = 0;
-    this.glow.uniforms.uColor.value.set(...GOLD);
+    Object.assign(this.body, PACK_BODY);
+    this.studio.light.uRoom.value = 1;
+    const wall = this.wall.material.uniforms;
+    wall.uColors.value = wall.uNext.value = this.packColors;
+    wall.uMix.value = wall.uPower.value = wall.uRays.value = 0;
+    this.colorOf(undefined);
   }
 
   seal() {
@@ -786,48 +489,52 @@ export class PackScene implements PackView {
     if (u) gsap.fromTo(u, { value: 0 }, { value: 1, duration: 1.15, delay, ease: "power1.inOut", overwrite: true });
   }
 
+  /** The layers of the card move apart, and it opens like a window */
+  private unfold(i: number) {
+    const u = this.cards[i]?.mat.uniforms.uDeep;
+    if (u) gsap.fromTo(u, { value: 0 }, { value: 1, duration: 1.2, delay: 0.1, ease: "back.out(2)", overwrite: true });
+  }
+
   private burst(x: number, y: number, z: number): gsap.core.Tween {
+    const { flakes } = this;
     return gsap.fromTo(
-      this.specks.material.uniforms.uT,
+      flakes.material.uniforms.uT,
       { value: 0 },
       {
-        value: 2.4,
-        duration: 2.4,
+        value: 2.8,
+        duration: 2.8,
         ease: "none",
         immediateRender: false,
         onStart: () => {
-          this.specks.position.set(x, y, z);
-          this.specks.visible = true;
+          flakes.position.set(x, y, z);
+          flakes.visible = true;
         },
-        onComplete: () => void (this.specks.visible = false),
+        onComplete: () => void (flakes.visible = false),
       },
     );
   }
 
-  /** The backdrop follows the card on top, and a rare one brings its light along */
+  /** The wall takes the colors of the card on top, and a rare one brings its light along */
   private show(i: number) {
-    const card = this.cards[i];
-    const b = this.backdrop.uniforms;
-    gsap.killTweensOf(b.uMix);
-    if (b.uMix.value > 0.5) b.uArt.value = b.uNext.value;
-    b.uNext.value = card.backdrop;
-    b.uMix.value = 0;
-    gsap.to(b.uMix, { value: 1, duration: 0.7, ease: "power1.inOut" });
-    const glow = this.glow.uniforms;
-    const bright =
-      i < this.cards.length - 1 &&
-      (card.rarity === "Majestic" || card.rarity === "Legendary" || card.rarity === "Fabled");
-    gsap.killTweensOf([glow.uPower, glow.uRays]);
+    const { colors, rarity } = this.cards[i];
+    const { uMix, uColors, uNext, uPower, uRays } = this.wall.material.uniforms;
+    gsap.killTweensOf(uMix);
+    if (uMix.value > 0.5) uColors.value = uNext.value;
+    uNext.value = colors;
+    uMix.value = 0;
+    gsap.to(uMix, { value: 1, duration: 0.7, ease: "power1.inOut" });
+    if (i < this.cards.length - 1) this.unfold(i);
+    const bright = i < this.cards.length - 1 && ["Majestic", "Legendary", "Fabled"].includes(rarity ?? "");
+    gsap.killTweensOf([uPower, uRays]);
     if (bright) {
-      glow.uColor.value.set(...LIGHT[card.rarity!]);
-      glow.uPrism.value = card.rarity === "Fabled" ? 0.7 : 0;
+      this.colorOf(rarity);
       gsap
         .timeline()
-        .to(glow.uPower, { value: 0.75, duration: 0.25, ease: "power2.out" })
-        .to(glow.uRays, { value: 0.42, duration: 0.25 }, "<")
-        .to(glow.uPower, { value: 0.22, duration: 1.3 })
-        .to(glow.uRays, { value: 0.1, duration: 1.3 }, "<");
-    } else gsap.to([glow.uPower, glow.uRays], { value: 0, duration: 0.5 });
+        .to(uPower, { value: 1.1, duration: 0.25, ease: "power2.out" })
+        .to(uRays, { value: 0.6, duration: 0.25 }, "<")
+        .to(uPower, { value: 0.3, duration: 1.3 })
+        .to(uRays, { value: 0.14, duration: 1.3 }, "<");
+    } else gsap.to([uPower, uRays], { value: 0, duration: 0.5 });
   }
 
   drag(pixels: number) {
@@ -838,9 +545,10 @@ export class PackScene implements PackView {
       // To the right, the card before comes back with the finger
       this.fetching = x > 0;
       const { group, mat } = before;
+      const { camera, size } = this.studio;
       gsap.killTweensOf([group.position, group.rotation, mat.uniforms.uBend]);
       group.visible = this.fetching;
-      group.position.set(this.camera.position.x - (this.size.x * this.units + CARD.w) / 2 + x, 0.1, 0.8);
+      group.position.set(camera.position.x - (size.x * this.units + CARD.w) / 2 + x, 0.1, 0.8);
       group.rotation.set(0, 0.16, 0.07);
       mat.uniforms.uBend.value = 0;
     }
@@ -915,7 +623,7 @@ export class PackScene implements PackView {
       if (depth < 0) return;
       group.visible = depth < DEEP;
       gsap.to(group.position, { x: rest.x, y: rest.y, z: -depth * GAP, duration: 0.3, overwrite: true });
-      gsap.to(mat.uniforms.uShade, { value: depth === 0 ? 1 : 0.8, duration: 0.3, overwrite: true });
+      gsap.to(mat.uniforms.uShade, { value: depth === 0 ? 1 : 0.7, duration: 0.3, overwrite: true });
       if (depth === 0) {
         gsap.fromTo(
           group.scale,
@@ -929,56 +637,60 @@ export class PackScene implements PackView {
 
   private turning(): gsap.core.Timeline {
     const { group, mat, rarity } = this.cards[this.cards.length - 1];
-    const glow = this.glow.uniforms;
-    const light = this.backdrop.uniforms.uLight;
+    const { uPower, uRays } = this.wall.material.uniforms;
+    const { uRoom } = this.studio.light;
+    const { uDeep, uSweep } = mat.uniforms;
     const tl = gsap.timeline();
-    tl.add(() => this.colorOf(rarity));
-    // It rises, the room goes dark, light leaks out from behind
-    tl.to(group.position, { z: 1.7, duration: 0.75, ease: "power2.inOut" }, 0);
-    tl.to(light, { value: -0.55, duration: 0.6 }, 0);
-    tl.to(glow.uPower, { value: 0.55, duration: 0.7, ease: "power2.in" }, 0);
-    tl.to(glow.uRays, { value: 0.5, duration: 0.7, ease: "power2.in" }, 0.05);
-    tl.to(
-      group.rotation,
-      { keyframes: { z: [0, 0.012, -0.014, 0.017, -0.02, 0.018, 0] }, duration: 0.6, ease: "none" },
-      0.1,
-    );
-    // It turns
-    tl.addLabel("turn", 0.72);
-    tl.to(group.rotation, { y: Math.PI * 1.03, duration: 0.14, ease: "power1.out" }, "turn-=0.14");
-    tl.to(group.rotation, { y: 0, duration: 1.15, ease: "back.out(1.1)" }, "turn");
-    tl.to(glow.uPower, { value: 1.5, duration: 0.2, ease: "power2.out" }, "turn+=0.1");
-    tl.to(glow.uRays, { value: 1.25, duration: 0.25, ease: "power2.out" }, "turn+=0.1");
-    tl.add(this.burst(0, -0.4, -0.5), "turn+=0.14");
-    tl.to(group.position, { x: 0, y: 0, z: 0, duration: 0.9, ease: "power2.inOut" }, "turn+=0.45");
+    tl.add(() => {
+      this.colorOf(rarity);
+      uDeep.value = 0;
+    });
+    // The lamps go out while it rises. What's left comes from behind it.
+    tl.to(uRoom, { value: 0.07, duration: 0.8, ease: "power2.inOut" }, 0);
+    tl.to(group.position, { z: 1.9, duration: 0.95, ease: "power2.inOut" }, 0);
+    tl.to(uPower, { value: 0.8, duration: 0.85, ease: "power2.in" }, 0.1);
+    tl.to(uRays, { value: 0.6, duration: 0.85, ease: "power2.in" }, 0.15);
+    // It turns, slowly at first, until only the gilt edge is there
+    tl.to(group.rotation, { y: Math.PI * 0.53, z: 0, duration: 0.75, ease: "power2.in" }, 0.35);
+    tl.addLabel("turn", 1.1);
+    tl.to(uRoom, { value: 1.45, duration: 0.3, ease: "power2.out" }, "turn-=0.06");
+    tl.to(group.rotation, { y: 0, duration: 1.15, ease: "back.out(1.25)" }, "turn");
+    tl.to(uPower, { value: 2.2, duration: 0.2, ease: "power2.out" }, "turn+=0.05");
+    tl.to(uRays, { value: 1.7, duration: 0.25, ease: "power2.out" }, "turn+=0.05");
+    tl.add(this.burst(0, -0.4, -0.5), "turn+=0.1");
+    tl.to(uDeep, { value: 1, duration: 1.3, ease: "back.out(2.2)" }, "turn+=0.3");
+    tl.to(group.position, { x: 0, y: 0, z: 0, duration: 0.95, ease: "power2.inOut" }, "turn+=0.4");
     tl.fromTo(
-      mat.uniforms.uSweep,
+      uSweep,
       { value: 0 },
       { value: 1, duration: 1.3, ease: "power1.inOut", immediateRender: false },
-      "turn+=0.5",
+      "turn+=0.55",
     );
-    tl.to(light, { value: 1, duration: 1.4 }, "turn+=0.5");
-    tl.to(glow.uPower, { value: 0.34, duration: 1.6, ease: "power1.inOut" }, "turn+=0.45");
-    tl.to(glow.uRays, { value: 0.3, duration: 1.6, ease: "power1.inOut" }, "turn+=0.45");
+    tl.to(uRoom, { value: 1, duration: 1.4, ease: "power1.inOut" }, "turn+=0.4");
+    tl.to(uPower, { value: BEHIND.power, duration: 1.6, ease: "power1.inOut" }, "turn+=0.45");
+    tl.to(uRays, { value: BEHIND.rays, duration: 1.6, ease: "power1.inOut" }, "turn+=0.45");
     return tl;
   }
 
   private colorOf(rarity: Rarity | undefined) {
-    this.glow.uniforms.uColor.value.set(...(rarity ? LIGHT[rarity] : GOLD));
-    this.glow.uniforms.uPrism.value = rarity === "Fabled" ? 0.85 : 0;
+    const { uColor, uPrism } = this.wall.material.uniforms;
+    uColor.value.set(...(rarity ? LIGHT[rarity] : LAMP));
+    uPrism.value = rarity === "Fabled" ? 0.8 : 0;
   }
 
   /** The light behind the year card once it's turned over */
   private shineLike(rarity: Rarity | undefined) {
+    const { uPower, uRays } = this.wall.material.uniforms;
     this.colorOf(rarity);
-    this.glow.uniforms.uPower.value = 0.34;
-    this.glow.uniforms.uRays.value = 0.3;
+    uPower.value = BEHIND.power;
+    uRays.value = BEHIND.rays;
   }
 
   reveal() {
     if (this.stage !== "last") return;
     this.go("turning");
-    gsap.killTweensOf([this.glow.uniforms.uPower, this.glow.uniforms.uRays]);
+    const { uPower, uRays } = this.wall.material.uniforms;
+    gsap.killTweensOf([uPower, uRays]);
     this.story = this.turning();
     this.story.add(() => this.go("done"), "turn+=1.05");
   }
@@ -987,21 +699,22 @@ export class PackScene implements PackView {
   skipTo(i: number) {
     this.putBack(i);
     const last = i === this.cards.length - 1;
-    this.pack.visible = false;
+    this.wrapper.group.visible = false;
     Object.assign(this.frame, ON_CARD);
+    Object.assign(this.body, CARD_BODY);
     this.cards.forEach(({ group }, k) => void (group.visible = k >= i && k < i + DEEP));
-    const { group, rarity, backdrop } = this.cards[i];
+    const { group, rarity, colors } = this.cards[i];
     group.position.set(0, 0, 0);
     group.rotation.set(0, 0, 0);
-    const room = this.backdrop.uniforms;
-    room.uArt.value = room.uNext.value = backdrop;
+    const wall = this.wall.material.uniforms;
+    wall.uColors.value = wall.uNext.value = colors;
     if (last) this.shineLike(rarity);
     this.go(last ? "done" : "cards");
   }
 
   /** The canvas belongs to the screen again. False if it already did. */
   private leaveFilm(): boolean {
-    if (!this.filming || this.gone) return false;
+    if (!this.filming || this.studio.gone) return false;
     this.filming = false;
     const { w, h, ratio, insets } = this.screen;
     this.fill(w, h, ratio, insets);
@@ -1019,33 +732,34 @@ export class PackScene implements PackView {
     this.fill(w, h, 1, insets);
     this.point(0, 0);
     this.tilt.set(0, 0);
-    this.clock = 0;
+    this.studio.light.uTime.value = 0;
     const tl = gsap.timeline({ paused: true });
-    tl.fromTo(
-      this.packMats.map((m) => m.uniforms.uSweep),
-      { value: 0 },
-      { value: 1, duration: 0.9, ease: "power1.inOut" },
-      0.1,
-    );
-    tl.add(this.opening(), 0.75);
-    tl.add(this.turning(), ">-1.45");
-    tl.add(() => void (this.stage = "done"), ">-1.6");
+    tl.fromTo(this.each("uSweep"), { value: 0 }, { value: 1, duration: 0.9, ease: "power1.inOut" }, 0.1);
+    const opening = this.opening();
+    tl.add(opening, 0.75);
+    const falls = 0.75 + opening.labels.up + 0.3;
+    const turning = this.turning();
+    const turns = 0.75 + opening.labels.up + 1.1;
+    tl.add(turning, turns);
+    const end = turns + turning.labels.turn + 1.05;
+    tl.add(() => void (this.stage = "done"), end);
     this.story = tl;
-    const end = tl.duration() - 1;
+    const canvas = this.studio.renderer.domElement;
     let now = 0;
     return {
       duration: end + FILM_END,
       at: (seconds) => {
-        if (!this.filming) return this.renderer.domElement;
+        if (!this.filming) return canvas;
         tl.time(Math.min(seconds, tl.duration()));
         // At the end, the card turns in the light
         const t = Math.max(seconds - end, 0);
-        this.point(Math.sin(t * 2.1) * 0.75, Math.sin(t * 1.3) * 0.3);
+        this.point(Math.sin(t * 2.1) * -0.75, Math.sin(t * 1.3) * 0.3);
         this.update(seconds - now);
-        this.render();
+        this.studio.render();
         now = seconds;
-        return this.renderer.domElement;
+        return canvas;
       },
+      line: (seconds) => gsap.utils.clamp(0, 1, Math.max(1 - (seconds - falls) / 0.3, 1 + (seconds - end) / 0.5)),
       end: () => {
         if (this.leaveFilm()) this.skipTo(last);
       },
@@ -1053,17 +767,9 @@ export class PackScene implements PackView {
   }
 
   dispose() {
-    this.gone = true;
     this.stop();
     this.still();
     gsap.killTweensOf(this.insets);
-    this.textures.forEach((t) => t.dispose());
-    this.baked.forEach((t) => t.dispose());
-    this.geometries.forEach((g) => g.dispose());
-    this.specks.geometry.dispose();
-    for (const m of [this.backdrop, this.glow, this.specks.material, ...this.packMats, ...this.cards.map((c) => c.mat)])
-      m.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
+    this.studio.dispose();
   }
 }

@@ -4,6 +4,7 @@ import { Copy, Download, Film, Share2 } from "lucide-react";
 import { logActivity } from "@/lib/activity-log";
 import { canShareImages, handOverImage, saveImage, shareImage } from "@/lib/share-image";
 import type { Fonts } from "./canvas";
+import plates from "../plates.module.css";
 import css from "./pack.module.css";
 import { canMakeFilm, makeFilm, makePicture, SHAPES, type Picture, type Shape } from "./share";
 import type { PackView } from "./view";
@@ -221,7 +222,7 @@ export function SharePanel({
           type="button"
           onClick={sharePicture}
           disabled={drawing || filming}
-          className={`${css.plate} ${ready && phone ? "" : css.gold} ${phone && films ? "" : css.wide}`}
+          className={`${plates.plate} ${ready && phone ? "" : plates.gold} ${phone && films ? "" : css.wide}`}
         >
           {phone ? <Share2 className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           <span>{phone ? "Share picture" : "Copy picture"}</span>
@@ -231,7 +232,7 @@ export function SharePanel({
             type="button"
             onClick={savePicture}
             disabled={drawing || filming}
-            className={`${css.plate} ${films ? "" : css.wide}`}
+            className={`${plates.plate} ${films ? "" : css.wide}`}
           >
             <Download className="h-4 w-4" />
             <span>Save picture</span>
@@ -243,7 +244,7 @@ export function SharePanel({
             onClick={startFilm}
             disabled={filming || changing}
             style={{ "--done": `${percent ?? 0}%` } as React.CSSProperties}
-            className={`${css.plate} ${ready && phone ? css.gold : ""}`}
+            className={`${plates.plate} ${ready && phone ? plates.gold : ""}`}
           >
             <Film className="h-4 w-4" />
             <span className="tabular-nums">

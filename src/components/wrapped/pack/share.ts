@@ -1,5 +1,5 @@
 /** The year card as a picture or a short film, to post. */
-import { canvas, metal, type Ctx, type Fonts } from "./canvas";
+import { C, canvas, gold, type Ctx, type Fonts } from "./canvas";
 import type { Insets, PackView } from "./view";
 
 export type Shape = "post" | "story";
@@ -16,17 +16,18 @@ const FPS = 30;
 const BITRATE = 7_000_000;
 
 /** Where to get one, and whose paintings these are */
-function sign(ctx: Ctx, w: number, y: number, fonts: Fonts) {
+function sign(ctx: Ctx, w: number, y: number, fonts: Fonts, strength = 1) {
   ctx.save();
+  ctx.globalAlpha = strength;
   ctx.textAlign = "center";
   ctx.shadowColor = "rgba(0,0,0,0.85)";
   ctx.shadowBlur = 12;
-  ctx.font = `800 38px ${fonts.title}`;
-  ctx.fillStyle = metal(ctx, y - 30, y + 4);
+  ctx.font = `700 42px ${fonts.title}`;
+  ctx.fillStyle = gold(ctx, y - 30, y + 4);
   ctx.fillText("Open yours: fabstats.net/wrapped", w / 2, y);
-  ctx.font = `500 23px ${fonts.text}`;
-  ctx.fillStyle = "rgba(240,222,178,0.72)";
-  ctx.fillText("Fan made, not an official product. Art © Legend Story Studios", w / 2, y + 36);
+  ctx.font = `500 26px ${fonts.text}`;
+  ctx.fillStyle = C.bone;
+  ctx.fillText("Fan made, not an official product. Art © Legend Story Studios", w / 2, y + 38);
   ctx.restore();
 }
 
@@ -82,7 +83,7 @@ export async function makeFilm(
     const frames = Math.round(film.duration * FPS);
     for (let i = 0; i < frames; i++) {
       ctx.drawImage(film.at(i / FPS), 0, 0);
-      sign(ctx, w, line, fonts);
+      sign(ctx, w, line, fonts, film.line(i / FPS));
       await source.add(i / FPS, 1 / FPS);
       if (i % 3 === 0) {
         onProgress(Math.round((i / frames) * 100));
