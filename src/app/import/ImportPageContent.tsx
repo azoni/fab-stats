@@ -1285,6 +1285,20 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   // Every match is stored already, with all that this import knows about it. (On /share the recap is the point.)
   const nothingToDo = !checkingHistory && !shareMode && !clearBeforeImport && newToImport === 0 && completions.length === 0;
 
+  // Whoever pressed Import and then chose to go on as a guest doesn't have to press it again.
+  // It waits for what this browser has stored, or matches could be saved twice.
+  const goOnAsGuestRef = useRef(() => {});
+  goOnAsGuestRef.current = () => {
+    if (!askSignIn || !isGuest) return;
+    setAskSignIn(false);
+    if (!nothingToDo) handleImportClick();
+  };
+  useEffect(() => { if (storedMatches) goOnAsGuestRef.current(); }, [storedMatches]);
+
+  // Both take the place of a long list. Whoever pressed the button below it would see only their end.
+  const asking = signedOut && askSignIn;
+  useEffect(() => { if (asking || imported) window.scrollTo(0, 0); }, [asking, imported]);
+
   // Stays in view below a list of events that is longer than the screen
   const stickyImportBar = totalToImport > 0 && !importing && !sessionRecap && !nothingToDo && (
     <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 right-0 z-40 md:bottom-0 md:left-64 pointer-events-none">
