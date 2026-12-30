@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Firestore } from "firebase-admin/firestore";
 import {
+  askedFor,
   cleanFoil,
   foilDescription,
   isLinkId,
@@ -227,6 +228,14 @@ async function visit(path: string, answer: () => Response) {
     globalThis.fetch = real;
   }
 }
+
+test("the picture is found by its own address", () => {
+  const ask = (path: string) => askedFor(new URL(path, "https://www.fabstats.net"));
+  assert.deepEqual(ask("/og/wrapped/rin-of-aria-a1b2c3.jpg"), { id: "rin-of-aria-a1b2c3", picture: true });
+  const here = "/.netlify/functions/wrapped-link";
+  assert.deepEqual(ask(`${here}?id=rin-a1b2c3`), { id: "rin-a1b2c3", picture: false });
+  assert.deepEqual(ask(here), { id: null, picture: false });
+});
 
 test("the head names the player and shows the foil, and the page gets the card", async () => {
   const named = { ...foil, name: `$1 "Rin" </script><b>` };

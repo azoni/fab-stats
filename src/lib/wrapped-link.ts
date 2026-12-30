@@ -34,6 +34,14 @@ export const isLinkId = (id: string) => /^[a-z0-9_-]{3,20}-[a-z0-9]{6}$/.test(id
 /** Whose link it is */
 export const usernameOf = (id: string) => id.slice(0, -7);
 
+/** Which link a request to wrapped-link.mts is about, and whether it wants the picture. The picture
+ *  has an address of its own, and behind a redirect a function sees the address the browser asked
+ *  for: the id isn't in the query then. */
+export function askedFor({ pathname, searchParams }: URL): { id: string | null; picture: boolean } {
+  const id = /^\/og\/wrapped\/([^/]+)\.jpg$/.exec(pathname)?.[1];
+  return id ? { id, picture: true } : { id: searchParams.get("id"), picture: false };
+}
+
 export function toSharedFoil(year: string, card: WrappedCard): SharedFoil {
   const { name, type = "", hero, columns = [], flavor = "", rarity, honor } = card;
   return {
