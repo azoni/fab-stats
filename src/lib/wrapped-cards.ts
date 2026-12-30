@@ -219,7 +219,10 @@ function tellResults([best, ...others]: BigFinish[]): string {
     `${HOW_FAR[best.result]}: ${recordOf(best)}${best.hero ? ` with ${together(firstName(best.hero))}` : ""}.`,
     others.length > 1
       ? `And ${others.length} more big results.`
-      : next && (next.result === "champion" ? `And you ${finishLine(next).replace("Won", "won")}.` : `And ${finishLine(next)}.`),
+      : next &&
+        (next.result === "champion"
+          ? `And you ${finishLine(next).replace("Won", "won")}.`
+          : `And ${finishLine(next)}.`),
   ]
     .filter(Boolean)
     .join(" ");
@@ -407,11 +410,7 @@ export function buildWrappedCards(
         : { value: instead[0].toLocaleString("en-US"), label: instead[0] === 1 ? instead[1] : `${instead[1]}s` },
     ],
     honor: big,
-    flavor: big
-      ? finishLine(big)
-      : best
-        ? than(best.line)(best.percent)
-        : `${span(dateRange.first, dateRange.last)}.`,
+    flavor: big ? finishLine(big) : best ? than(best.line)(best.percent) : `${span(dateRange.first, dateRange.last)}.`,
     rarity: best ? rarityOf(best.percent) : ranks ? "Rare" : undefined,
   });
   return cards;

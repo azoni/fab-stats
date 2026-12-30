@@ -27,6 +27,15 @@ export interface BigFinish {
 
 export const RESULT_LABEL: Record<Result, string> = { ...FINISH_LABEL, day2: "Day 2" };
 
+/** For the share cards */
+export const RESULT_TAGLINE: Record<Result, string> = {
+  champion: "Standing at the top.",
+  finalist: "So close to glory.",
+  top4: "Among the best.",
+  top8: "Making their mark.",
+  day2: "Still in it on day two.",
+};
+
 /** What a win is worth at each kind of event. Anything else is a smaller one. */
 const WORTH: Record<string, number> = {
   Worlds: 100,
@@ -63,6 +72,12 @@ export const grandeurOf = ({ score }: Pick<BigFinish, "score">) =>
 /** "11–4", or "9–4–1" with a draw */
 export const recordOf = ({ wins, losses, draws }: Pick<BigFinish, "wins" | "losses" | "draws">) =>
   [wins, losses, draws].filter((n, i) => i < 2 || n > 0).join("–");
+
+/** "9–4–1 with Oscilio" */
+export const recordWithHero = (finish: Pick<BigFinish, "wins" | "losses" | "draws" | "hero">) => {
+  const hero = finish.hero && finish.hero !== "Unknown" && finish.hero.split(",")[0];
+  return `${recordOf(finish)}${hero ? ` with ${hero}` : ""}`;
+};
 
 // ── Names ──
 

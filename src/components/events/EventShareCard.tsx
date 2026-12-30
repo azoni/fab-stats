@@ -8,10 +8,9 @@ import { localDate } from "@/lib/constants";
 import { HeroImg } from "@/components/heroes/HeroImg";
 import { FINISH_THEMES, type FinishTheme } from "@/components/profile/BestFinishCard";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
-import { eventFinish } from "@/lib/stats";
-import { FINISH_LABEL } from "@/lib/placements";
+import { computeBigFinishes } from "@/lib/stats";
+import { RESULT_LABEL, RESULT_TAGLINE, type BigFinish } from "@/lib/big-finishes";
 import {
-  TIER_MAP,
   col,
   glowFilter,
   renderTrophyDesign,
@@ -32,22 +31,16 @@ function formatDate(dateStr: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function PlacementBadge({ event, theme }: { event: EventStats; theme: FinishTheme }) {
-  const finish = eventFinish(event);
-  if (!finish) return null;
-  const tier = TIER_MAP[event.eventType || ""] || "marble";
-  const c = col(finish);
-  const id = "event-share-badge";
-  const wrapperStyle = { transform: "scale(2.5)", transformOrigin: "center" as const, filter: glowFilter(finish) };
-
-  const badge = renderTrophyDesign(event.eventType || "Other", 0, finish, id, 0);
-
+function PlacementBadge({ result, eventType }: BigFinish) {
   return (
     <div className="text-center mb-3">
       <div className="flex items-center justify-center h-20 mb-2">
-        <div style={wrapperStyle}>{badge}</div>
+        {/* Not with a transform: Safari would draw it small and blow that up */}
+        <div style={{ zoom: 2.5, filter: glowFilter(result) }}>
+          {renderTrophyDesign(eventType, 0, result, "event-share-badge", 0)}
+        </div>
       </div>
-      <p style={{ color: c.from }} className="text-lg font-black">{FINISH_LABEL[finish]}</p>
+      <p style={{ color: col(result).from }} className="text-lg font-black">{RESULT_LABEL[result]}</p>
     </div>
   );
 }
@@ -63,6 +56,7 @@ export function EventShareCardInner({ data, theme }: { data: EventShareData; the
   const heroClass = heroInfo?.classes[0];
 
   const isPositive = event.wins >= event.losses;
+  const [finish] = computeBigFinishes([event]);
 
   return (
     <div style={{ backgroundColor: t.surface, borderColor: t.border, width: 380 }} className="border rounded-xl overflow-hidden relative">
@@ -96,7 +90,7 @@ export function EventShareCardInner({ data, theme }: { data: EventShareData; the
 
       <div className="px-5 pt-4 pb-4 relative">
         {/* Placement badge */}
-        <PlacementBadge event={event} theme={t} />
+        {finish && <PlacementBadge {...finish} />}
 
         {/* Record */}
         <div className="text-center mb-3">
@@ -104,13 +98,13 @@ export function EventShareCardInner({ data, theme }: { data: EventShareData; the
             <span style={{ color: "#4ade80" }} className="text-4xl font-black">
               {event.wins}
             </span>
-            <span style={{ color: t.dim }} className="text-2xl font-light">-</span>
+            <span style={{ color: t.text }} className="text-2xl font-light opacity-60">–</span>
             <span style={{ color: "#f87171" }} className="text-4xl font-black">
               {event.losses}
             </span>
             {event.draws > 0 && (
               <>
-                <span style={{ color: t.dim }} className="text-2xl font-light">-</span>
+                <span style={{ color: t.text }} className="text-2xl font-light opacity-60">–</span>
                 <span style={{ color: t.muted }} className="text-4xl font-black">{event.draws}</span>
               </>
             )}
@@ -123,7 +117,7 @@ export function EventShareCardInner({ data, theme }: { data: EventShareData; the
         {/* Event info */}
         <div className="text-center">
           <p style={{ color: t.text }} className="text-sm font-bold leading-tight">{event.eventName}</p>
-          <p style={{ color: t.dim }} className="text-xs mt-1">
+          <p style={{ color: t.text }} className="text-xs mt-1 opacity-80">
             {event.format === "Classic Constructed" ? "CC" : event.format}
             {event.eventType && event.eventType !== "Other" ? ` \u00b7 ${event.eventType}` : ""}
             {" \u00b7 "}{formatDate(event.eventDate)}
@@ -137,28 +131,27 @@ export function EventShareCardInner({ data, theme }: { data: EventShareData; the
           {sharedHero && (
             <div className="flex items-center justify-center gap-1.5 mt-1">
               <HeroImg name={sharedHero} size="sm" />
-              <span style={{ color: t.dim }} className="text-xs">{sharedHero}</span>
+              <span style={{ color: t.text }} className="text-xs opacity-80">{sharedHero}</span>
             </div>
           )}
         </div>
 
         {/* Tagline */}
-        <p style={{ color: t.dim }} className="text-[10px] text-center mt-3 italic">
-          {(() => {
-            const finish = eventFinish(event);
-            if (finish === "champion") return "Standing at the top.";
-            if (finish === "finalist") return "So close to glory.";
-            if (finish === "top4") return "Among the best.";
-            if (finish === "top8") return "Making their mark.";
-            return event.wins > event.losses ? "A tournament to remember." : event.wins === event.losses ? "A hard-fought day." : "Learning from every match.";
-          })()}
+        <p style={{ color: t.text }} className="text-xs text-center mt-3 italic opacity-75">
+          {finish
+            ? RESULT_TAGLINE[finish.result]
+            : event.wins > event.losses
+              ? "A tournament to remember."
+              : event.wins === event.losses
+                ? "A hard-fought day."
+                : "Learning from every match."}
         </p>
       </div>
 
       {/* Footer */}
       <OrnamentalDivider color={t.accent} className="mx-3" />
       <div style={{ backgroundColor: t.backgroundImage ? `${t.bg}CC` : t.bg }} className="px-5 py-2.5 relative">
-        <p style={{ color: t.accent }} className="text-[11px] text-center tracking-wider font-semibold opacity-50">fabstats.net</p>
+        <p style={{ color: t.accent }} className="text-xs text-center tracking-wider font-semibold opacity-80">fabstats.net</p>
       </div>
     </div>
   );
@@ -208,9 +201,9 @@ export function EventShareModal({ event, playerName, onClose }: EventShareModalP
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
-      <div className="bg-fab-surface border border-fab-border rounded-xl max-w-lg w-full mx-4 overflow-hidden max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-fab-surface border border-fab-border rounded-xl max-w-lg w-full mx-4 overflow-hidden max-h-[90dvh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         {/* Modal header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-fab-border">
+        <div className="flex shrink-0 items-center justify-between px-4 py-3 border-b border-fab-border">
           <h3 className="text-sm font-semibold text-fab-text">Share Event Result</h3>
           <button onClick={onClose} aria-label="Close" className="-m-2 rounded-md p-2.5 text-fab-muted hover:text-fab-text transition-colors">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -219,6 +212,8 @@ export function EventShareModal({ event, playerName, onClose }: EventShareModalP
           </button>
         </div>
 
+        {/* On a phone this part scrolls, so the buttons below stay in view */}
+        <div className="min-h-0 overflow-y-auto">
         {/* Card preview */}
         <div className="px-4 pt-3 pb-2 sm:p-4">
           <CardPreview ref={cardRef}>
@@ -270,8 +265,10 @@ export function EventShareModal({ event, playerName, onClose }: EventShareModalP
           </div>
         </div>
 
+        </div>
+
         {/* Copy + Download buttons */}
-        <div className="px-4 pb-3 sm:pb-4 flex gap-2">
+        <div className="flex shrink-0 gap-2 border-t border-fab-border px-4 py-3">
           <button onClick={handleCopy} disabled={shareStatus === "sharing"} className="flex-1 py-2.5 rounded-lg text-sm font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light transition-colors disabled:opacity-50">
             {shareStatus === "sharing" ? "Capturing..." : shareStatus === "copied" ? "Image Copied!" : shareStatus === "text-copied" ? "Link Copied" : "Copy Image"}
           </button>

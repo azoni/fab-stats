@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Share2 } from "lucide-react";
 import { WinBurst } from "@/components/games/fx";
 import { renderTrophyDesign } from "@/components/profile/TrophyCase";
-import { finishLine, grandeurOf, isBig, recordOf, RESULT_LABEL, type BigFinish } from "@/lib/big-finishes";
+import { finishLine, grandeurOf, isBig, recordWithHero, RESULT_LABEL, type BigFinish } from "@/lib/big-finishes";
 import { localDate } from "@/lib/constants";
 import { eventColor } from "@/lib/event-borders";
 
@@ -14,8 +14,7 @@ const GOLD_LEAF = ["#f0cf6a", "#fbeec0", "#c2902f"];
 /** "11–4 with Verdance, June 6" */
 const details = (finish: BigFinish) => {
   const day = localDate(finish.date).toLocaleDateString("en-US", { month: "long", day: "numeric" });
-  const hero = finish.hero?.split(",")[0];
-  return `${recordOf(finish)}${hero ? ` with ${hero}` : ""}, ${day}`;
+  return `${recordWithHero(finish)}, ${day}`;
 };
 
 const stage = (finish: BigFinish): CSSProperties => {
@@ -73,7 +72,8 @@ export function BestResult({
           className={`absolute rounded-full blur-3xl ${big ? "h-40 w-52" : "h-20 w-28"}`}
           style={{ backgroundColor: finish.result === "champion" ? GOLD_LEAF[0] : color, opacity: 0.3 + 0.25 * grand }}
         />
-        <div className="relative" style={{ transform: `scale(${big ? 3.1 + 0.8 * grand : 2.1})` }}>
+        {/* Not with a transform: Safari would draw it small and blow that up */}
+        <div className="relative" style={{ zoom: big ? 3.1 + 0.8 * grand : 2.1 }}>
           {trophy(finish)}
         </div>
       </div>

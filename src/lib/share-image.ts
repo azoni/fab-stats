@@ -39,6 +39,49 @@ async function inlineImageSrc(img: HTMLImageElement): Promise<string | null> {
   }
 }
 
+/** Every browser on an iPhone is Safari inside. */
+const isSafari = () =>
+  /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Android/.test(navigator.userAgent);
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Safari says that a drawing is loaded before the pictures in it are, and leaves them out. So it's
+ *  drawn again until they have come and nothing changes anymore. */
+async function toBlobInSafari(
+  el: HTMLElement,
+  options: { pixelRatio: number; backgroundColor: string; cacheBust: boolean },
+): Promise<Blob | null> {
+  const { toSvg } = await import("html-to-image");
+  const drawing = new Image();
+  drawing.src = await toSvg(el, options);
+  await drawing.decode();
+
+  const canvas = document.createElement("canvas");
+  canvas.width = el.offsetWidth * options.pixelRatio;
+  canvas.height = el.offsetHeight * options.pixelRatio;
+  const small = document.createElement("canvas");
+  small.width = small.height = 48;
+  const [context, thumbnail] = [canvas.getContext("2d"), small.getContext("2d")];
+  if (!context || !thumbnail) return null;
+  const draw = () => {
+    context.fillStyle = options.backgroundColor;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(drawing, 0, 0, canvas.width, canvas.height);
+    thumbnail.drawImage(canvas, 0, 0, small.width, small.height);
+    return small.toDataURL();
+  };
+
+  const first = draw();
+  let last = first;
+  for (let tries = 0, same = 0; tries < 12 && same < 2; tries++) {
+    await pause(80);
+    const now = draw();
+    same = now === last && now !== first ? same + 1 : 0;
+    last = now;
+  }
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+}
+
 /** Convert a card DOM node to a PNG blob via html-to-image. */
 export async function captureCardBlob(
   el: HTMLElement,
@@ -68,7 +111,7 @@ export async function captureCardBlob(
         img.src = dataUrl || TRANSPARENT_PX;
       }),
     );
-    return await toBlob(el, base);
+    return await (isSafari() && images.length > 0 ? toBlobInSafari : toBlob)(el, base);
   } catch {
     if (opts.retryWithoutImages !== false) {
       try {
@@ -102,10 +145,11 @@ export async function copyCardImage(
 ): Promise<ShareResult> {
   if (!el) return "failed";
 
-  const blob = await captureCardBlob(el, opts);
-
-  // 1. Try copying image to clipboard (works on desktop and modern mobile browsers)
-  if (blob && (await copyImage(blob))) return "image";
+  // 1. Try copying image to clipboard (works on desktop and modern mobile browsers). Safari only
+  //    allows it right with the tap, so it gets the picture while that is still in the making.
+  const making = captureCardBlob(el, opts);
+  if (await copyImage(making)) return "image";
+  const blob = await making;
 
   // 2. Mobile fallback: use native share sheet
   const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -130,11 +174,13 @@ export async function copyCardImage(
   }
 }
 
-/** Puts a picture on the clipboard. False: this browser can't. */
-export async function copyImage(blob: Blob): Promise<boolean> {
+/** Puts a picture on the clipboard, finished or still in the making. False: this browser can't. */
+export async function copyImage(picture: Blob | Promise<Blob | null>): Promise<boolean> {
+  const png = Promise.resolve(picture).then((blob) => blob ?? Promise.reject(new Error("There is no picture")));
+  // Not every browser looks at it before it says no
+  png.catch(() => {});
   try {
-    // Safari requires ClipboardItem values to be Promises for async clipboard
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": Promise.resolve(blob) })]);
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
     return true;
   } catch {
     return false;

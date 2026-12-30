@@ -1,7 +1,7 @@
 "use client";
 import type { CSSProperties, ReactNode } from "react";
 import { HeroImg } from "@/components/heroes/HeroImg";
-import { finishLine, recordOf, type BigFinish } from "@/lib/big-finishes";
+import { finishLine, recordWithHero, type BigFinish } from "@/lib/big-finishes";
 import { eventColor } from "@/lib/event-borders";
 import type { WrappedStats } from "@/lib/wrapped";
 import { MONTHS, count, span } from "@/lib/wrapped-cards";
@@ -185,8 +185,7 @@ function BigResults({ results }: { results: BigFinish[] }) {
           <li key={`${finish.eventName} ${finish.date}`} style={{ "--event": eventColor(finish.eventType) } as CSSProperties}>
             <span className={css.what}>{finishLine(finish)}</span>
             <span className={css.dim}>
-              {recordOf(finish)}
-              {finish.hero && ` with ${finish.hero.split(",")[0]}`}, {span(finish.date, finish.date)}
+              {recordWithHero(finish)}, {span(finish.date, finish.date)}
             </span>
           </li>
         ))}
