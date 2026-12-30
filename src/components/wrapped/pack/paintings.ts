@@ -88,7 +88,7 @@ export async function loadScene(name: string): Promise<Painting | null> {
 }
 
 /** What the relief of a picture is called: like its file, in plain letters */
-export const reliefName = (url: string) =>
+const reliefName = (url: string) =>
   decodeURIComponent(url.split("/").pop()!)
     .replace(/\.\w+$/, "")
     .toLowerCase()
@@ -97,7 +97,7 @@ export const reliefName = (url: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-export const findHero = (name: string | undefined) => (name ? getHeroByName(resolveHeroName(name) || name) : undefined);
+const findHero = (name: string | undefined) => (name ? getHeroByName(resolveHeroName(name) || name) : undefined);
 
 async function loadRemote(url: string, part?: Box): Promise<Painting> {
   const [image, relief] = await Promise.all([

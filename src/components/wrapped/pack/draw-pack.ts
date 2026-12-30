@@ -3,15 +3,15 @@ import { C, canvas, fit, gold, roundRect, type Ctx, type Fonts } from "./canvas"
 import { asPlates, CARD_H, CARD_W, FRAME, inColor, type Press } from "./draw-card";
 import { near, PAINTED, type Picture, type Standing } from "./picture";
 
-export const PACK_W = 1000;
-export const PACK_H = 1640;
+const PACK_W = 1000;
+const PACK_H = 1640;
 /** The sealed ends, top and bottom */
-export const CRIMP = 104;
+const CRIMP = 104;
 /** Where the painting begins. The year behind the hero is a little lower than on the card. */
 const PAINTING = 150;
 export const PACK_STANDING: Standing = { head: 262, most: 260, year: { from: 106, to: 380, most: 330 } };
 
-export interface PackFace {
+interface PackFace {
   year: string;
   name?: string;
   contents: string;

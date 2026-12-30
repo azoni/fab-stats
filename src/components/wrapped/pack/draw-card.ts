@@ -10,7 +10,7 @@ export const CARD_W = 1000;
 export const CARD_H = 1400;
 const [W, H] = [CARD_W, CARD_H];
 
-export const RARITY_COLOR: Record<Rarity, string> = {
+const RARITY_COLOR: Record<Rarity, string> = {
   Rare: "#4a8ee0",
   "Super Rare": "#9a62e0",
   Majestic: "#e0403a",
@@ -81,7 +81,7 @@ export function fadeOf({ id, picture: { place } }: CardFace): [number, number] {
   return [from - early, to - early];
 }
 
-export function drawFade(ctx: Ctx, [from, to]: [number, number], bottom: number) {
+function drawFade(ctx: Ctx, [from, to]: [number, number], bottom: number) {
   const g = ctx.createLinearGradient(0, from, 0, to);
   for (let t = 0; t <= 1.001; t += 0.1)
     g.addColorStop(Math.min(t, 1), `rgba(7,6,5,${1 - (1 - Math.min(t, 1)) ** 1.7})`);
@@ -189,14 +189,14 @@ function printPillars(press: Press, months: number[]) {
 }
 
 /** What stands behind the hero */
-export function printBehind(press: Press, face: CardFace) {
+function printBehind(press: Press, face: CardFace) {
   press.ctx.textAlign = "center";
   if (face.months) printPillars(press, face.months);
   else printNumber(press, face, "behind");
 }
 
 /** What lies on top of everything */
-export function printFront(press: Press, face: CardFace) {
+function printFront(press: Press, face: CardFace) {
   const { ctx } = press;
   ctx.textAlign = "center";
   if (face.columns) printYear(press, face, face.columns);
