@@ -31,7 +31,9 @@ vec3 gilt(vec3 light) { return light * mix(vec3(1., .60, .17), GOLD, smoothstep(
 vec3 studio(vec3 r) {
   vec2 p = looks(r);
   // A large white cloth above. Its edge runs through whatever lies flat, so the smallest turn moves it.
-  float room = .13 + .14 * smoothstep(-.6, .7, p.y) + .80 * smoothstep(-.22, .24, dot(p, vec2(-.46, .89)));
+  // Further up it gets less light, and gold that mirrors nothing else still isn't the same all over.
+  float up = dot(p, vec2(-.46, .89));
+  float room = .13 + .14 * smoothstep(-.6, .7, p.y) + .80 * smoothstep(-.22, .24, up) * (1. - .45 * smoothstep(.12, .85, up));
   vec3 c = room * vec3(1., .985, .96);
   c += WARM * 2.6 * lamp(p, KEY, vec2(.07, .12), .06);
   c += COOL * 1.5 * lamp(p, STRIP, vec2(.02, .36), .04);
@@ -307,6 +309,12 @@ uniform float uTear, uStrip, uSweep, uGlow;
 varying vec2 vC;
 varying vec3 vPos, vN, vT, vB;
 float film(vec2 tile) { return texture2D(uFilm, (clamp(vC, .002, .998) + tile) * .5).r; }
+// Where the film turns away at the sides, it mirrors what's behind the pack: one large soft light, high up
+vec3 mirrored(vec3 v, vec3 m) {
+  vec3 r = reflect(-v, m);
+  float behind = (1. - smoothstep(.10, .72, vC.y)) * .95 + .05;
+  return mix(vec3(behind * uRoom), studio(r), smoothstep(-.92, -.30, r.z));
+}
 float tearLine(float x) {
   return .0835 + .0042 * sin(x * 31. + 1.) * sin(x * 13.) + .0030 * sin(x * 97.) + .0018 * sin(x * 211. + 2.);
 }
@@ -330,7 +338,7 @@ void main() {
   slope = mix(slope, vec2(cos(rib * 6.28318) * (1. - smoothstep(.25, .6, fwidth(rib))) * .52, slope.y * .3), end);
   float grain = noise(vC * vec2(420., 690.)) - .5;
   vec3 m = normalize(n * sqrt(max(1. - dot(slope, slope), .05)) + t * (slope.x + grain * .015) + b * (slope.y + grain * .015)) * side;
-  vec3 light = studio(reflect(-v, m));
+  vec3 light = mirrored(v, m);
   float graze = pow(1. - clamp(dot(m, v), 0., 1.), 5.);
 
   vec3 print = texture2D(uPrint, vC).rgb;
@@ -342,7 +350,7 @@ void main() {
   vec2 s = vec2(
     texture2D(uStamp, vC + vec2(e.x, 0.)).r - texture2D(uStamp, vC - vec2(e.x, 0.)).r,
     texture2D(uStamp, vC + vec2(0., e.y)).r - texture2D(uStamp, vC - vec2(0., e.y)).r);
-  vec3 gold = GOLD * studio(reflect(-v, normalize(m + (-t * s.x + b * s.y) * .35))) * 1.15 * mix(.6, 1., open);
+  vec3 gold = GOLD * mirrored(v, normalize(m + (-t * s.x + b * s.y) * .35)) * 1.15 * mix(.6, 1., open);
   col = mix(col, gold, stamp);
   // The ends are pressed flat: black film, with light on every rib
   col = mix(col, INK * 2. + light * light * .085 * vec3(1., .90, .72), end * (1. - stamp));
