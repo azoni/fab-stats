@@ -18,7 +18,7 @@ export function NewerMatchesHint({ matches, className = "" }: { matches: MatchRe
   const day = localDate(newest).toLocaleDateString("en-US", { month: "long", day: "numeric" });
   return (
     <p className={`text-base leading-snug text-fab-dim ${className}`}>
-      Your newest match here is from {day.replace(" ", "\u00a0")}. Played since?{" "}
+      Played since {day.replace(" ", "\u00a0")}?{" "}
       <Link href="/import" className="whitespace-nowrap font-semibold text-fab-gold hover:underline">
         Import the rest
       </Link>

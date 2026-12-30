@@ -128,6 +128,17 @@
 .beside .sub {
   font-size: 1.1875rem;
 }
+/* On a short phone the card needs the room, and it says who this is by itself. */
+@media (max-height: 620px) {
+  .panel:not(.beside) .extra {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 
 .window .close {
   position: absolute;
@@ -323,9 +334,19 @@
   border-color: var(--gold);
   background: rgb(230 192 106 / 0.14);
 }
+/* The narrowest phones, or a page zoomed in */
 @media (max-width: 22em) {
-  .buttons > :not(.place) {
+  .window .options {
+    column-gap: 0.5rem;
+  }
+  .shapes label {
+    padding: 0 0.5rem;
+  }
+  .buttons > .third {
     grid-column: 1 / -1;
+  }
+  .buttons > :not(.place) svg {
+    display: none;
   }
 }
 .window .preview + * {

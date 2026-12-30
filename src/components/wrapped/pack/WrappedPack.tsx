@@ -145,7 +145,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
           >
             {done && last ? (
               <div className={`${css.inner} ${css.arrive}`}>
-                <h2 ref={title} tabIndex={-1} className={css.title}>
+                <h2 ref={title} tabIndex={-1} className={`${css.title} ${example ? "" : css.extra}`}>
                   {example ? "Yours has your own year in it" : last.type}
                 </h2>
                 {example ? (
@@ -166,7 +166,7 @@ export function WrappedPack({ example, hint, onOpen, onClose, ...contents }: Wra
                   </>
                 ) : (
                   <>
-                    {last.because && <p className={css.sub}>{last.because}</p>}
+                    {last.because && <p className={`${css.sub} ${css.extra}`}>{last.because}</p>}
                     {view && fonts && (
                       <SharePanel
                         view={view}
