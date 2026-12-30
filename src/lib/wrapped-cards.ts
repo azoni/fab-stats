@@ -1,5 +1,6 @@
 /**
- * What the cards of the Wrapped pack say: a player's year as up to nine cards and one cold foil.
+ * What the cards of the Wrapped pack say: a player's year as up to ten cards. The last one is a cold
+ * foil, and so is the biggest result, for those who have one (`big-finishes.ts`).
  * Only names, numbers and texts; `components/wrapped/pack` draws them.
  */
 import { finishLine, finishSentence, RESULT_LABEL, type BigFinish } from "./big-finishes";

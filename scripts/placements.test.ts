@@ -117,8 +117,9 @@ test("every page names the same finish", () => {
     [["Clean Armory", "undefeated"], ["Small Skirmish", "champion"], ["Example Event", "champion"]],
   );
   assert.deepEqual(computeEventBadges(events).map((b) => b.bestFinish), ["Top 4"]);
-  assert.equal(computeBestFinish(events)?.label, "Champion");
-  assert.equal(computeBestFinish(events)?.eventName, "Example Event", "the bigger event of the two it won");
+  const best = (list: typeof events) => [computeBestFinish(list)?.label, computeBestFinish(list)?.eventName];
+  assert.deepEqual(best(events), ["Top 4", "Calling: Example"], "more than winning something smaller");
+  assert.deepEqual(best(events.slice(1)), ["Champion", "Example Event"], "the bigger event of the two it won");
 });
 
 const LONG = "1W 2W 3L 4W 5W 6W 7L 8W 9W 10L 11W 12W P1W P2L";

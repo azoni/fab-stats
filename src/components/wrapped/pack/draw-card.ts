@@ -125,7 +125,7 @@ export function write(
 
 /** Where the large number of a card stands, and how large it can be */
 const NUMBERS: Partial<
-  Record<CardFace["id"], { x?: number; top?: number; base?: number; size: number; width: number }>
+  Record<CardFace["id"], { x?: number; top?: number; base?: number; size: number; width: number; caps?: boolean }>
 > = {
   grind: { top: 96, size: 440, width: 800 },
   hero: { base: 948, size: 330, width: 720 },
@@ -133,7 +133,8 @@ const NUMBERS: Partial<
   rival: { top: 104, size: 440, width: 830 },
   home: { top: 84, size: 560, width: 800 },
   cut: { x: 492, top: 92, size: 800, width: 560 },
-  big: { top: 84, size: 430, width: 860 },
+  // Capitals: a head hides the lower edge of the letters, and "p" and "y" would lose what they are known by
+  big: { top: 84, size: 430, width: 860, caps: true },
   year: { top: 80, size: 900, width: 890 },
 };
 
@@ -141,12 +142,13 @@ function printNumber(press: Press, { id, number }: CardFace, part: "behind" | "g
   const at = NUMBERS[id];
   if (!number || !at || (part === "gold") !== (at.base !== undefined)) return;
   const { ctx } = press;
-  const size = fit(ctx, number, title(press), at.size, at.width);
+  const word = at.caps ? number.toUpperCase() : number;
+  const size = fit(ctx, word, title(press), at.size, at.width);
   // Counted from the ink itself: digits are of different heights
-  const { actualBoundingBoxAscent: up } = ctx.measureText(number);
+  const { actualBoundingBoxAscent: up } = ctx.measureText(word);
   const y = at.base ?? at.top! + up;
   ctx.fillStyle = press.ink(part, y - up, y + size * 0.01);
-  ctx.fillText(number, at.x ?? W / 2, y);
+  ctx.fillText(word, at.x ?? W / 2, y);
 }
 
 /** Where a pillar stands: the first one's middle, the way to the next, and the ground */

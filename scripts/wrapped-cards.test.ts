@@ -11,6 +11,7 @@ import {
   buildWrappedCards,
   describeCard,
   getPlayerType,
+  isFoil,
   loadWrappedRanks,
   rarityOf,
   type WrappedCard,
@@ -169,14 +170,14 @@ test("the first year is the one without older matches", () => {
   assert.equal(isFirstYear([], "2026"), false);
 });
 
-test("a full year gives nine cards, the foil at the end", () => {
+test("a full year gives a card for everything in it, the foil at the end", () => {
   const rival = { opponentName: "Sample Rival", opponentGemId: "1" };
   const year = [
     ...many(4, "2026-03-07", Win, { venue: "Riverside Games" }),
     ...many(2, "2026-03-21", Win, rival),
     ...many(1, "2026-03-22", Loss, rival),
     ...many(5, "2026-06-02", Loss, { heroPlayed: "Fang, Dracai of Blades" }),
-    match("2026-06-05", Win, { eventType: "ProQuest", notes: "ProQuest Example Town | Top 8" }),
+    match("2026-06-05", Win, { eventType: "Skirmish", notes: "Skirmish Example Town | Top 8" }),
   ];
   const cards = cardsOf(computeWrappedStats(year));
   assert.deepEqual(
@@ -293,6 +294,52 @@ test("the finishes of a year make one sentence", () => {
   assert.equal(text(4, 1), "4 Top 8s and 1 final. So close.");
   assert.equal(text(4, 1, 1), "4 Top 8s and 1 event win.");
   assert.equal(text(4, 3, 2), "4 Top 8s, 3 finals and 2 event wins.");
+});
+
+const at = (eventType: string, event: string, ...results: MatchResult[]) => {
+  const last = results.length - 1;
+  return results.map((result, i) =>
+    match("2026-06-05", result, { eventType, notes: `${event} | ${i === last ? "Playoff" : `Round ${i + 1}`}` }),
+  );
+};
+
+test("a big result has a foil of its own and stands on the one for sharing", () => {
+  const year = [...many(6, "2026-03-07", Win), ...at("The Calling", "CALLING: ROTTERDAM 2026", Win, Win, Loss, Loss)];
+  const cards = cardsOf(computeWrappedStats(year), { ranks: ranks({ finish: percents.map((p) => p * 0.32) }) });
+  const big = find(cards, "big")!;
+  assert.deepEqual(
+    [big.name, big.number, big.text, big.hero],
+    ["Calling Rotterdam", "Top 8", "Among the last eight: 2–2 with Dorinthea\u00a0Ironsong.", "Dorinthea Ironsong"],
+  );
+  assert.deepEqual([big.flavor, big.rarity], ["A bigger result than 93% of players on FaB Stats.", "Legendary"]);
+  assert.equal(find(cards, "cut"), undefined, "the only Top 8 of the year has its card already");
+  assert.deepEqual(cards.map((c) => c.id).slice(-2), ["big", "year"]);
+  assert.deepEqual(cards.filter(isFoil).length, 2);
+
+  const last = cards.at(-1)!;
+  assert.deepEqual([last.type, last.because], ["Warrior Contender", "You made Top 8 at Calling Rotterdam."]);
+  assert.equal(last.flavor, "Top 8 at Calling Rotterdam");
+  assert.equal(last.honor, big.honor);
+});
+
+test("a win at a big event makes a champion, and the next best result is named, too", () => {
+  const year = [
+    ...many(6, "2026-03-07", Win),
+    ...at("ProQuest", "ProQuest Example Town", Win, Win, Win),
+    ...at("Battle Hardened", "Battle Hardened: Atlanta", Win, Win, Loss),
+  ];
+  const cards = cardsOf(computeWrappedStats(year));
+  // The Top 8 of a Battle Hardened counts for more than the win
+  assert.deepEqual(
+    [find(cards, "big")?.name, find(cards, "big")?.text],
+    ["Battle Hardened Atlanta", "Among the last eight: 2–1 with Dorinthea\u00a0Ironsong. And you won a ProQuest."],
+  );
+  assert.equal(find(cards, "cut")?.text, "2 Top 8s and 1 event win.");
+
+  const won = cardsOf(computeWrappedStats(year.slice(0, 9))).at(-1)!;
+  assert.deepEqual([won.type, won.flavor], ["Warrior Champion", "Won a ProQuest"]);
+  // No store on the picture that's shared
+  assert.doesNotMatch(describeCard(won), /Example Town/);
 });
 
 test("a card reads well aloud", () => {

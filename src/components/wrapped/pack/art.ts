@@ -31,8 +31,8 @@ async function heroPicture(name: string | undefined, scale: number, standing: St
   return painting ? portrait(painting, scale, standing) : keyArt(scale);
 }
 
-/** How far down the head is below a word: the longer the word, the lower its letters */
-const headUnder = (word = "") => (word.length > 5 ? 232 : 300);
+/** How far down a head is that hides no more than the lower edge of a word. Long words have smaller letters. */
+const headUnder = (word = "") => (word.length > 5 ? 206 : 300);
 
 async function pictureOf({ id, hero, portraits, honor, number }: WrappedCard, scale: number): Promise<Picture> {
   if (id === "hero" || id === "year") return heroPicture(hero, scale, STANDING[id]);
