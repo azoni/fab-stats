@@ -187,6 +187,24 @@ export async function copyImage(picture: Blob | Promise<Blob | null>): Promise<b
   }
 }
 
+/** Puts a text on the clipboard. It may still be on its way, null if it never comes: Safari only
+ *  allows this right with the tap. */
+export async function copyText(text: string | Promise<string | null>): Promise<boolean> {
+  try {
+    if (typeof text === "string") await navigator.clipboard.writeText(text);
+    else {
+      const plain = text.then((words) =>
+        words === null ? Promise.reject(new Error("There is no text")) : new Blob([words], { type: "text/plain" }),
+      );
+      plain.catch(() => {});
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": plain })]);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 type SheetOptions = Pick<CopyOptions, "fileName" | "shareTitle" | "shareText">;
 
 /** An iPad says it's a Mac, but no Mac has a touch screen. */

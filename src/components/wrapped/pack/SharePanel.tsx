@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Check, Share2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { logActivity } from "@/lib/activity-log";
-import { copyImage, hasShareSheet, saveImage, shareImage, shareLink } from "@/lib/share-image";
+import { copyImage, copyText, hasShareSheet, saveImage, shareImage, shareLink } from "@/lib/share-image";
 import type { WrappedCard } from "@/lib/wrapped-cards";
 import { toSharedFoil } from "@/lib/wrapped-link";
 import type { Fonts } from "./canvas";
@@ -31,9 +31,29 @@ interface Made {
   pictures?: Partial<Record<Shape, Blob | null>>;
 }
 
+/** What is on its way. Null: it can't be made. */
+interface Coming {
+  link: Promise<string | null>;
+  post: Promise<Blob | null>;
+  /** Somebody waits for it now */
+  hurry: () => void;
+}
+
 interface Note {
-  /** "kept": saved, because this browser can't copy pictures */
-  what: "link" | "no copy" | "opened" | "copied" | "kept" | "saved" | "failed" | "filmed" | "film saved" | "no film";
+  /** "ready": it took so long that a phone wants another tap. "kept": saved, because this browser
+   *  can't copy pictures. */
+  what:
+    | "link"
+    | "no copy"
+    | "ready"
+    | "opened"
+    | "copied"
+    | "kept"
+    | "saved"
+    | "failed"
+    | "filmed"
+    | "film saved"
+    | "no film";
   place?: Place;
 }
 
@@ -78,11 +98,13 @@ export function SharePanel({
   const [percent, setPercent] = useState<number | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [changing, setChanging] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const coming = useRef<Coming>(null);
   const thumb = useRef<HTMLDivElement>(null);
   const stop = useRef<AbortController | null>(null);
 
   const filming = percent !== null;
-  const busy = filming || changing;
+  const busy = filming || changing || waiting;
   // Never the old one for somebody who just took the win rate off it
   const { link, linkPicture, pictures }: Partial<Made> = !changing && made.edition === edition ? made : {};
   const { post, story } = pictures ?? {};
@@ -100,27 +122,36 @@ export function SharePanel({
   useEffect(() => {
     if (changing) return;
     let current = true;
+    let hurry = () => {};
+    const hurried = new Promise<void>((resolve) => {
+      hurry = resolve;
+    });
+    const pause = (ms: number) => Promise.race([wait(ms), hurried]);
+    const calm = pause(CALM_MS);
     const add = (more: Partial<Made>) => {
       if (current) setMade((all) => ({ ...(all.edition === edition ? all : { edition }), ...more }));
     };
-    async function addLink() {
+    async function giveLink() {
+      await calm;
+      if (!current || !signedIn) return null;
       const foil = toSharedFoil(year, card);
       const picture = await makeLinkPicture(view, foil, fonts);
       add({ linkPicture: picture });
       // A single hitch on the way isn't worth giving up
-      add({ link: await makeLink(foil, picture).catch(() => makeLink(foil, picture)) });
+      return makeLink(foil, picture).catch(() => makeLink(foil, picture));
     }
-    (async () => {
-      await wait(CALM_MS);
-      if (current && signedIn) addLink().catch(() => add({ link: null }));
-      const pictures: Made["pictures"] = {};
-      for (const shape of sheet ? (["post", "story"] as const) : (["post"] as const)) {
-        await wait(REST_MS);
-        if (!current) return;
-        pictures[shape] = await makePicture(view, shape, fonts).catch(() => null);
-      }
-      add({ pictures });
-    })();
+    async function draw(shape: Shape, after: Promise<unknown>) {
+      await after;
+      // Nobody who has a link is waiting for a picture
+      await (signedIn ? wait : pause)(REST_MS);
+      return current ? makePicture(view, shape, fonts) : null;
+    }
+    const link = giveLink().catch(() => null);
+    const post = draw("post", calm).catch(() => null);
+    const story = sheet ? draw("story", post).catch(() => null) : undefined;
+    if (signedIn) link.then((link) => add({ link }));
+    Promise.all([post, story]).then(([post, story]) => add({ pictures: { post, story } }));
+    coming.current = { link, post, hurry };
     return () => {
       current = false;
     };
@@ -152,24 +183,43 @@ export function SharePanel({
     }
   }
 
-  async function copyLink(place?: Place) {
-    logActivity("wrapped_share", year);
-    const copied = await navigator.clipboard.writeText(link!).then(
-      () => true,
-      () => false,
-    );
-    setNote({ what: copied ? "link" : "no copy", place });
+  /** For whoever is faster than the link or the picture */
+  function soon<T>(which: (all: Coming) => Promise<T>): Promise<T> {
+    const all = coming.current!;
+    setWaiting(true);
+    all.hurry();
+    return which(all).finally(() => setWaiting(false));
   }
 
-  async function shareFoil() {
+  async function copyLink(place?: Place) {
     logActivity("wrapped_share", year);
-    if (!(await shareLink({ title: words.shareTitle, text, url: link! }))) await copyLink();
+    const url = link ?? soon((all) => all.link);
+    const copied = await copyText(url);
+    // Without a link, the panel says so by itself
+    if (await url) setNote({ what: copied ? "link" : "no copy", place });
   }
 
   async function copyPicture() {
     logActivity("wrapped_share", year);
-    if (post && (await copyImage(post))) return setNote({ what: "copied" });
-    setNote({ what: saveImage(post ?? null, name("png")) ? "kept" : "failed" });
+    const picture = post ?? soon((all) => all.post);
+    if (await copyImage(picture)) return setNote({ what: "copied" });
+    setNote({ what: saveImage(await picture, name("png")) ? "kept" : "failed" });
+  }
+
+  /** The large button of a phone */
+  async function shareFoil() {
+    logActivity("wrapped_share", year);
+    setNote(null);
+    if (byLink) {
+      const url = link ?? (await soon((all) => all.link));
+      if (!url || (await shareLink({ title: words.shareTitle, text, url }))) return;
+      if (link) return copyLink();
+    } else {
+      const picture = post ?? (await soon((all) => all.post));
+      if (picture && (await shareImage(picture, { ...words, fileName: name("png") }))) return;
+      if (post || !picture) return savePicture(picture);
+    }
+    setNote({ what: "ready" });
   }
 
   function savePicture(blob: Blob | null = post ?? null) {
@@ -234,6 +284,8 @@ export function SharePanel({
     switch (note?.what) {
       case "link":
         return ["Link copied", paste(`in any ${note.place ? `${note.place.name} channel` : "chat or post"}`)];
+      case "ready":
+        return ["It's ready. Tap once more"];
       case "no copy":
         return ["Copying didn't work", <span key="link">Here is your link: {link}</span>];
       case "opened":
@@ -309,19 +361,24 @@ export function SharePanel({
       </span>
     </button>
   );
-  const main = `${plates.plate} ${css.send}`;
+  const main = {
+    type: "button" as const,
+    disabled: filming || changing,
+    "aria-disabled": waiting,
+    "aria-busy": waiting,
+  };
+  const large = `${plates.plate} ${css.send}`;
 
   if (sheet)
     return (
       <div className={css.share}>
         <button
-          type="button"
-          onClick={byLink ? shareFoil : () => sharePicture(post)}
-          disabled={busy || !(byLink ? link : pictures)}
-          className={`${main} ${filmed ? "" : plates.gold}`}
+          {...main}
+          onClick={waiting ? undefined : shareFoil}
+          className={`${large} ${filmed && !waiting ? "" : plates.gold}`}
         >
           <Share2 className="h-5 w-5" />
-          <span>Share my foil</span>
+          <span>{waiting ? "One moment" : "Share my foil"}</span>
         </button>
         <p className={signedIn ? css.or : css.instead}>{signedIn ? "Or for Instagram and TikTok" : signIn}</p>
         <div className={css.row3}>
@@ -346,12 +403,11 @@ export function SharePanel({
         </>
       )}
       <button
-        type="button"
-        onClick={() => (byLink ? copyLink() : copyPicture())}
-        disabled={busy || !(byLink ? link : pictures)}
-        className={`${main} ${plates.gold}`}
+        {...main}
+        onClick={waiting ? undefined : () => (byLink ? copyLink() : copyPicture())}
+        className={`${large} ${plates.gold}`}
       >
-        <span>{byLink ? "Copy my link" : "Copy my foil"}</span>
+        <span>{waiting ? "One moment" : byLink ? "Copy my link" : "Copy my foil"}</span>
       </button>
       {byLink && (
         <div className={css.places}>

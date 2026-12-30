@@ -54,6 +54,15 @@
   transform: translateX(100%);
   transition: transform 0.8s ease-out;
 }
+/* Pressed already, and what it sends is still on its way */
+.gold[aria-busy="true"]::after {
+  animation: pass 1.1s ease-in-out infinite;
+}
+@keyframes pass {
+  to {
+    transform: translateX(100%);
+  }
+}
 .plate.plate:disabled {
   cursor: default;
   transform: none;
@@ -92,5 +101,8 @@
 @media (prefers-reduced-motion: reduce) {
   .gold:hover::after {
     transition: none;
+  }
+  .gold[aria-busy="true"]::after {
+    animation: none;
   }
 }

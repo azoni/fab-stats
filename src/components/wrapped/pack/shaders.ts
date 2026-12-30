@@ -214,6 +214,8 @@ void main() {
     float lively = smoothstep(.885, .975, relief(near, CUT, 3.2));
     float calm = mix(.12, .45, smoothstep(.62, .87, relief(near, CUT, 2.)));
     vec2 s = vec2(relief(near, SLOPE_X, 0.), relief(near, SLOPE_Y, 0.)) * 2. - 1.;
+    // What is almost flat is flat. The file is compressed, and metal would show its squares
+    s *= smoothstep(.04, .14, length(s));
     // Where something ends in front of something else, it's as steep as a wall, and would show every lamp as a line
     s *= mix(calm, 1., lively) * mix(1., .3, smoothstep(.3, .8, length(s)));
     if (uHolo > .5) {
