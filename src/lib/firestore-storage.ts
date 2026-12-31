@@ -16,6 +16,7 @@ import {
   writeBatch,
   runTransaction,
   deleteField,
+  waitForPendingWrites,
   type Unsubscribe,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
@@ -24,6 +25,8 @@ import { logToEcosystem } from "./mcp-webhook";
 import { sanitizeVenueForWrite } from "./venue-normalize";
 import { completesHeroes, isNoticeable, planImport } from "./match-dedup";
 import { forgetMatches } from "./match-store";
+import { readCollection, readDocument } from "./firestore-direct";
+import { clearMarksWhen, hasUnsentChanges, sent } from "./unsent";
 import type { MatchRecord, MatchUpdates, UserProfile } from "@/types";
 
 function matchesCollection(userId: string) {
@@ -51,7 +54,7 @@ export async function addMatchFirestore(
   match: Omit<MatchRecord, "id" | "createdAt">
 ): Promise<MatchRecord> {
   const now = new Date().toISOString();
-  const docRef = await addDoc(matchesCollection(userId), toMatchDoc(match, now));
+  const docRef = await sent(addDoc(matchesCollection(userId), toMatchDoc(match, now)));
   logToEcosystem("match_logged");
   return { ...match, id: docRef.id, createdAt: now };
 }
@@ -84,7 +87,7 @@ export async function importMatchesFirestore(
       for (const { stored: m, details } of completions.slice(i, i + batchSize)) {
         batch.update(doc(matchesCollection(userId), m.id), { ...details });
       }
-      await batch.commit();
+      await sent(batch.commit());
     }
 
     for (let i = 0; i < fresh.length; i += batchSize) {
@@ -96,7 +99,7 @@ export async function importMatchesFirestore(
         batch.set(docRef, clean);
         toCount.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
       }
-      await batch.commit();
+      await sent(batch.commit());
     }
   } finally {
     // Also when it stopped halfway: the pages must read the list again
@@ -134,7 +137,7 @@ export async function batchUpdateMatchesFirestore(
     for (const matchId of chunk) {
       batch.update(doc(db, "users", userId, "matches", matchId), clean);
     }
-    await batch.commit();
+    await sent(batch.commit());
   }
 }
 
@@ -149,16 +152,29 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
 /** The signed-in player's profile, or null if there is none yet. Tries until there is an
  *  answer: a failed read must not pass for "no profile", which sends the player to set one up. */
 export async function waitForProfile(userId: string, onTrouble?: () => void): Promise<UserProfile | null> {
-  for (let wait = 1000; ; wait = Math.min(wait * 2, 10_000)) {
-    try {
-      return await getProfile(userId);
-    } catch (err) {
-      if (auth.currentUser?.uid !== userId) return null; // signed out or switched while waiting
-      console.error("Couldn't read the profile, trying again:", err);
-      onTrouble?.();
-      await new Promise((resolve) => setTimeout(resolve, wait));
+  const unsent = hasUnsentChanges();
+  let there = false;
+
+  const askClient = async () => {
+    for (let wait = 1000; ; wait = Math.min(wait * 2, 10_000)) {
+      try {
+        const profile = await getProfile(userId);
+        if (unsent) clearMarksWhen(waitForPendingWrites(db)).catch(() => {});
+        return profile;
+      } catch (err) {
+        if (there || auth.currentUser?.uid !== userId) return null; // signed out or switched while waiting
+        console.error("Couldn't read the profile, trying again:", err);
+        onTrouble?.();
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
     }
-  }
+  };
+  if (unsent) return askClient();
+
+  // The plain way has the answer before Firestore's client is up, but doesn't try again
+  const profile = await Promise.any([readDocument(`users/${userId}/profile/main`), askClient()]);
+  there = true;
+  return profile as UserProfile | null;
 }
 
 export function subscribeToProfile(
@@ -226,10 +242,27 @@ export async function getProfileByUsername(
 }
 
 /** A player's full match records. Only for the player themselves and admins; the
- *  rules refuse everyone else, who gets the public part from lib/player-matches. */
+ *  rules refuse everyone else, who gets the public part from lib/player-matches.
+ *  From the database or not at all: what this device has kept can be weeks old. */
 export async function getMatchesByUserId(userId: string): Promise<MatchRecord[]> {
-  const snap = await getDocs(query(matchesCollection(userId), orderBy("createdAt", "desc")));
-  return snap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
+  if (!hasUnsentChanges()) {
+    try {
+      return (await readCollection(`users/${userId}/matches`, "createdAt")) as unknown as MatchRecord[];
+    } catch (err) {
+      console.warn("Asking for the matches the long way:", err);
+    }
+  }
+  const list = query(matchesCollection(userId), orderBy("createdAt", "desc"));
+  for (let tries = 1; ; tries++) {
+    try {
+      const snap = await getDocsFromServer(list);
+      return snap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
+    } catch (err) {
+      // Just after the start, or when a phone wakes up, the connection may take a few seconds
+      if (tries === 5 || (err as { code?: string }).code !== "unavailable") throw err;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+  }
 }
 
 export async function searchUsernames(
@@ -336,7 +369,7 @@ export async function updateProfile(
     // Loaded here, because this file is part of every page and the feed isn't.
     if (profile) await (await import("./profile-copies")).updateProfileCopies({ ...profile, ...clean }, updates);
   }
-  await updateDoc(profileRef, clean);
+  await sent(updateDoc(profileRef, clean));
 
   logActivity("profile_update", Object.keys(updates).join(", "));
 }
@@ -346,7 +379,7 @@ export async function uploadProfilePhoto(
   dataUrl: string
 ): Promise<void> {
   const profileRef = doc(db, "users", userId, "profile", "main");
-  await setDoc(profileRef, { photoUrl: dataUrl }, { merge: true });
+  await sent(setDoc(profileRef, { photoUrl: dataUrl }, { merge: true }));
 }
 
 // ── GEM ID functions ──
@@ -371,7 +404,7 @@ export async function updateOpponentHeroForUser(
   opponentHero: string
 ): Promise<void> {
   const matchRef = doc(db, "users", targetUserId, "matches", matchId);
-  await updateDoc(matchRef, { opponentHero });
+  await sent(updateDoc(matchRef, { opponentHero }));
 }
 
 /** Send a hero correction request notification to a linked opponent. */

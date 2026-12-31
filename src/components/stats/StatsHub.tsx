@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useMatches } from "@/hooks/useMatches";
 import { useAuth } from "@/contexts/AuthContext";
+import { MatchesTrouble } from "@/components/ui/MatchesTrouble";
 import { MatchesTab } from "./MatchesTab";
 import { EventsTab } from "./EventsTab";
 import { OpponentsTab } from "./OpponentsTab";
@@ -72,6 +73,8 @@ export function StatsHub({ defaultTab, showTabs = true }: StatsHubProps) {
     );
   }
 
+  if (matchesError && matches.length === 0) return <MatchesTrouble onRetry={refreshMatches} />;
+
   return (
     <div>
       {/* Tab bar */}
@@ -99,7 +102,7 @@ export function StatsHub({ defaultTab, showTabs = true }: StatsHubProps) {
 
       {/* Tab content */}
       {activeTab === "matches" && (
-        <MatchesTab matches={matches} user={user} profile={profile} updateMatch={updateMatch} deleteMatch={deleteMatch} hideOpponentNames={hideOpponentNames} privacyControl={privacyControl} loadError={matchesError} onRetryLoad={refreshMatches} />
+        <MatchesTab matches={matches} user={user} profile={profile} updateMatch={updateMatch} deleteMatch={deleteMatch} hideOpponentNames={hideOpponentNames} privacyControl={privacyControl} />
       )}
       {activeTab === "events" && (
         <EventsTab

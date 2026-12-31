@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { consumeReturnTo } from "@/lib/return-to";
-import { auth } from "@/lib/firebase";
+import { auth, prepareGoogleSignIn } from "@/lib/firebase";
 import { waitForProfile } from "@/lib/firestore-storage";
 import { SignInLogo } from "@/components/auth/SignInLogo";
 import { SupportEmail } from "@/components/support/SupportEmail";
@@ -19,6 +19,7 @@ const ERROR_MAP: Record<string, string> = {
   "auth/weak-password": "Password must be at least 6 characters.",
   "auth/too-many-requests": "Too many attempts. Please try again later.",
   "auth/popup-closed-by-user": "Sign-in popup was closed.",
+  "auth/popup-blocked": "Your browser blocked the Google window. Please press the button again.",
   "auth/cancelled-popup-request": "Sign-in cancelled.",
 };
 
@@ -41,6 +42,8 @@ export default function LoginPage() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+
+  useEffect(prepareGoogleSignIn, []);
 
   // The form is there before the page's code is. What people type or a password
   // manager fills in by then would be wiped by the next render.

@@ -36,6 +36,7 @@ import { db } from "./firebase";
 import { getMatchesByUserId } from "./firestore-storage";
 import { matchFingerprint } from "./match-dedup";
 import { forgetMatches } from "./match-store";
+import { sent } from "./unsent";
 import { removeLeaderboardEntry, updateLeaderboardEntry } from "./leaderboard";
 import { linkMatchesWithOpponents } from "./match-linking";
 import { computeH2HForUser } from "./h2h";
@@ -82,7 +83,7 @@ async function commitInChunks<T>(items: T[], apply: (batch: ReturnType<typeof wr
   for (let i = 0; i < items.length; i += BATCH_SIZE) {
     const batch = writeBatch(db);
     for (const item of items.slice(i, i + BATCH_SIZE)) apply(batch, item);
-    await batch.commit();
+    await sent(batch.commit());
   }
 }
 

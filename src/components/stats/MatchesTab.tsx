@@ -2,7 +2,6 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { MatchList } from "@/components/matches/MatchList";
-import { ErrorState } from "@/components/ui/ErrorState";
 import type { MatchRecord, MatchUpdates, UserProfile } from "@/types";
 import type { User } from "firebase/auth";
 
@@ -14,13 +13,9 @@ interface MatchesTabProps {
   deleteMatch?: (id: string) => Promise<void>;
   hideOpponentNames?: boolean;
   privacyControl?: ReactNode;
-  /** From the SAME useMatches instance that owns `matches` (StatsHub's) — a
-   *  second hook instance here retried into unrendered state. */
-  loadError?: string | null;
-  onRetryLoad?: () => Promise<void>;
 }
 
-export function MatchesTab({ matches, user, profile, updateMatch, deleteMatch, hideOpponentNames = false, privacyControl, loadError, onRetryLoad }: MatchesTabProps) {
+export function MatchesTab({ matches, user, profile, updateMatch, deleteMatch, hideOpponentNames = false, privacyControl }: MatchesTabProps) {
   return (
     <div>
       {matches.length > 0 && (user || privacyControl) && (
@@ -37,15 +32,7 @@ export function MatchesTab({ matches, user, profile, updateMatch, deleteMatch, h
         </div>
       )}
 
-      {matches.length === 0 && loadError && user ? (
-        <ErrorState
-          title="Couldn't load your matches"
-          detail="Your match history is safe — this is a connection problem, not a data problem."
-          // Don't pre-clear the error: it stays up while the retry is in
-          // flight (no onboarding flash) and clears itself on success.
-          onRetry={() => onRetryLoad?.().catch(() => {})}
-        />
-      ) : matches.length === 0 ? (
+      {matches.length === 0 ? (
         <div className="text-center py-16 text-fab-dim">
           <img src="/assets/empty-states/no-matches.webp" alt="" className="w-24 h-24 mx-auto mb-4 object-contain opacity-70" />
           <p className="text-lg mb-2">No matches yet</p>

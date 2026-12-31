@@ -2,6 +2,7 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useMatches } from "@/hooks/useMatches";
+import { MatchesTrouble } from "@/components/ui/MatchesTrouble";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTeamOnce } from "@/hooks/useTeam";
 import {
@@ -103,7 +104,7 @@ const tooltipStyle = {
 };
 
 export default function TrendsPage() {
-  const { matches, isLoaded } = useMatches();
+  const { matches, isLoaded, error: matchesError, refreshMatches } = useMatches();
   const { user, profile } = useAuth();
   const { team: myTeam } = useTeamOnce(profile?.teamId || null);
   const [granularity, setGranularity] = useState<"weekly" | "monthly">("weekly");
@@ -533,6 +534,8 @@ export default function TrendsPage() {
   if (!isLoaded) {
     return <div className="h-8 w-48 bg-fab-surface rounded animate-pulse" />;
   }
+
+  if (matchesError && matches.length === 0) return <MatchesTrouble onRetry={refreshMatches} />;
 
   if (matches.length < 2) {
     return (

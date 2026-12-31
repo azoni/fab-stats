@@ -3,6 +3,7 @@ import { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMatches } from "@/hooks/useMatches";
+import { prepareGoogleSignIn } from "@/lib/firebase";
 import { updateProfile, uploadProfilePhoto, getMatchesByUserId, registerGemId, deleteGemId } from "@/lib/firestore-storage";
 import { deleteAccount } from "@/lib/delete-account";
 import { storeProfilePhoto } from "@/lib/profile-photo";
@@ -1042,7 +1043,11 @@ export default function SettingsPage() {
             </p>
             {!confirmDelete ? (
               <button
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => {
+                  // Those who signed in with Google confirm it in their window
+                  prepareGoogleSignIn();
+                  setConfirmDelete(true);
+                }}
                 className="px-4 py-2 rounded-md text-sm font-semibold bg-fab-surface border border-fab-loss/30 text-fab-loss hover:bg-fab-loss/10 transition-colors"
               >
                 Delete My Account...

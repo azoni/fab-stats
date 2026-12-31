@@ -22,8 +22,9 @@ import {
   type ActionCodeSettings,
 } from "firebase/auth";
 import { toast } from "sonner";
-import { auth } from "@/lib/firebase";
-import { getProfile, importMatchesFirestore, waitForProfile } from "@/lib/firestore-storage";
+import { auth, prepareGoogleSignInIfNeeded } from "@/lib/firebase";
+import { getMatchesByUserId, getProfile, importMatchesFirestore, waitForProfile } from "@/lib/firestore-storage";
+import { loadMatches } from "@/lib/match-store";
 import { checkIsAdmin } from "@/lib/admin-check";
 import { setActivityUsername } from "@/lib/activity-log";
 import { getAllMatches, clearAllData } from "@/lib/storage";
@@ -31,6 +32,11 @@ import type { UserProfile } from "@/types";
 
 const googleProvider = new GoogleAuthProvider();
 const GUEST_KEY = "fab-stats-guest-mode";
+
+/** Pages about the player's own matches, and the sign-in page, which leads to one. They only appear
+ *  once the profile is there, so the list is asked for at the same time and not after it. */
+const ABOUT_MATCHES =
+  /^\/(events|matches|opponents|trends|tournament-stats|wrapped|share-stats|import|login)?\/?$/;
 
 const emailActionSettings: ActionCodeSettings = {
   url: "https://www.fabstats.net/login",
@@ -133,6 +139,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      if (ABOUT_MATCHES.test(window.location.pathname)) loadMatches(u.uid, getMatchesByUserId).catch(() => {});
+
       // Run profile fetch + admin check concurrently (no extra render cycle)
       const [p, admin] = await Promise.all([
         waitForProfile(u.uid, showProfileTrouble),
@@ -149,6 +157,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return unsubscribe;
   }, []);
+
+  // Nobody is signed in: once the page has settled, get ready for the case that they want to
+  const signedOut = !loading && !user;
+  useEffect(() => {
+    if (!signedOut) return;
+    const later = setTimeout(prepareGoogleSignInIfNeeded, 3000);
+    return () => clearTimeout(later);
+  }, [signedOut]);
 
   const refreshProfile = useCallback(async () => {
     if (!user) return;
