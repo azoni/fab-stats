@@ -297,6 +297,8 @@ This is where the public/private boundary is crossed, server-side:
   public stats doc incl. `venueBreakdown` + `venueSlugs`.
 - **`leaderboard-compactor.mts`** (every 30 min) and **`community-aggregator.mts`** (twice a day)
   publish ready-made copies in `community/*`: rankings, totals, home page meta, player directory. The
+  first one also counts everybody's last 7 and 30 days again each day (`recent-numbers.ts`), because
+  an entry keeps those numbers as they were on its player's last visit. The
   second one also corrects copies of privacy settings that got out of step with the profile.
 - **`store-aggregator.mts`** (cron **every 30 min**; **full** resync if >24h since last full, else
   **incremental**): reads leaderboard docs via admin SDK, rolls up per-venue player/hero/format stats

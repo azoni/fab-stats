@@ -13,16 +13,20 @@
 //     community/_meta_home / _meta_home_auth — computeMetaStats() and
 //                                              computeTop8HeroMeta() output for the
 //                                              logged-out home and /meta/snapshot
-//     community/_totals                    — players and matches on the whole site
+//     community/_totals                    — players and matches on the whole site, and how
+//                                              many matches were added in the last 7 days
 //     community/_lb_state                  — run bookkeeping
 //
 // Schedule (every 30 min; the handler decides):
-//   FULL (every 6 h or when state is missing): scan the collection, externalize
-//     base64 profile photos to Storage (a photo is ~15 KB — more than the rest
-//     of a row — and ~1,000 entries carried one), publish rows + meta docs.
+//   FULL (every 6 h, when a new day begins or when state is missing): scan the
+//     collection, externalize base64 profile photos to Storage (a photo is ~15 KB —
+//     more than the rest of a row — and ~1,000 entries carried one), publish rows +
+//     meta docs.
 //   INCREMENTAL: leaderboard docs with updatedAt > last run, merged into the
 //     previous rows. A live count() shortfall (an entry was deleted) forces a
 //     full rebuild, so removed accounts drop out within one cycle.
+//   Both count the last 7 and 30 days of their players again (renewRecent), because
+//     an entry is only written when its player opens the site.
 //
 // First deploy: nothing is published until every base64 photo has been moved
 // (bounded per run), so clients keep the raw scan until the snapshot is
@@ -46,7 +50,9 @@ import {
   type CompactShard,
 } from "../../src/lib/leaderboard-compact-format.ts";
 import { computeMetaStats, computeTop8HeroMeta } from "../../src/lib/meta-stats.ts";
-import type { LeaderboardEntry } from "../../src/types/index.ts";
+import { countRecent, RECENT_FIELDS } from "../../src/lib/recent-numbers.ts";
+import { getMonthStart, getWeekStart, localDateStr } from "../../src/lib/rolling-windows.ts";
+import type { LeaderboardEntry, MatchRecord } from "../../src/types/index.ts";
 
 // Hard-blocked test/spam accounts — mirror of src/lib/blocked-users.ts.
 const BLOCKED_USER_IDS = new Set<string>([
@@ -58,6 +64,8 @@ const FULL_INTERVAL_MS = 6 * 60 * 60 * 1000;
 /** Photo uploads per run are bounded by wall-clock so a run never times out. */
 const PHOTO_BUDGET_MS = 20_000;
 const PHOTO_WORKERS = 5;
+/** Players whose matches are read at the same time. */
+const MATCH_WORKERS = 20;
 
 const IDX_USER = COMPACT_FIELDS.indexOf("userId");
 const IDX_HIDE_GUESTS = COMPACT_FIELDS.indexOf("hideFromGuests");
@@ -66,6 +74,8 @@ type LbDoc = Partial<LeaderboardEntry> & Record<string, unknown> & { userId: str
 
 interface State {
   lastFullAt?: string;
+  /** The day of the last full run, which its weekly and monthly numbers belong to. */
+  day?: string;
   lastIncrementalAt?: string;
   photosPending?: number;
   /** Public entries that get no row (blocked accounts). Rows plus these is what a live
@@ -173,6 +183,58 @@ async function externalizePhotos(docs: LbDoc[]): Promise<{ migrated: number; pen
   return { migrated, pending: candidates.length - attempted, failed };
 }
 
+// ── The last 7 and 30 days ───────────────────────────────────────────────
+
+const matchesOf = (uid: string) => getAdminDb().collection("users").doc(uid).collection("matches");
+
+async function eachOf<T>(items: T[], job: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) await job(items[next++]);
+  };
+  await Promise.all(Array.from({ length: MATCH_WORKERS }, worker));
+}
+
+/**
+ * Counts the weekly and monthly numbers of the given docs for today (changing the docs, not the
+ * database). They stay as they were on the player's last visit otherwise, and a ranking would list
+ * whoever came today instead of whoever played most. Older entries need no look: every import
+ * writes the entry, so their players have no match in the last 30 days.
+ */
+async function renewRecent(docs: LbDoc[]): Promise<{ renewed: number }> {
+  const since = getMonthStart();
+  // A day more: a match has the date of the place it was played at.
+  const oldest = localDateStr(31);
+  const due = docs.filter((d) => d.weekStart !== getWeekStart() && String(d.updatedAt ?? "") >= oldest);
+  let renewed = 0;
+  await eachOf(due, async (d) => {
+    try {
+      const snap = await matchesOf(d.userId)
+        .where("date", ">=", since)
+        .select(...RECENT_FIELDS)
+        .get();
+      const total = Number(d.totalMatches || 0) + Number(d.totalByes || 0);
+      Object.assign(d, countRecent(snap.docs.map((m) => m.data() as MatchRecord), total));
+      renewed++;
+    } catch (err) {
+      console.warn(`[leaderboard-compactor] could not count the last days of ${d.userId}:`, err);
+    }
+  });
+  return { renewed };
+}
+
+/** Matches that came in during the last 7 days, whenever they were played. */
+async function countAdded(): Promise<number> {
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const changed = await getAdminDb().collection("leaderboard").where("updatedAt", ">=", since).select().get();
+  const counts: number[] = [];
+  await eachOf(changed.docs, async (d) => {
+    const added = await matchesOf(d.id).where("createdAt", ">=", since).count().get();
+    counts.push(added.data().count);
+  });
+  return counts.reduce((sum, n) => sum + n, 0);
+}
+
 // ── Row packing / publishing ─────────────────────────────────────────────
 
 async function publishTier(base: "_lb_auth" | "_lb_guest", rows: CompactRow[], updatedAt: string): Promise<number> {
@@ -260,14 +322,16 @@ async function publishMeta(docs: LbDoc[], updatedAt: string): Promise<void> {
 /** The counters on the logged-out home. Private players count, so visitors can't add this up themselves. */
 async function publishTotals(): Promise<void> {
   const db = getAdminDb();
-  const [players, matches] = await Promise.all([
+  const [players, matches, addedThisWeek] = await Promise.all([
     db.collection("usernames").count().get(),
     db.collection("leaderboard").aggregate({ total: AggregateField.sum("totalMatches") }).get(),
+    countAdded(),
   ]);
   await db.collection("community").doc("_totals").set({
     v: 1,
     players: players.data().count,
     matches: matches.data().total,
+    addedThisWeek,
     updatedAt: new Date().toISOString(),
   });
 }
@@ -294,6 +358,8 @@ async function runFull(): Promise<Record<string, unknown>> {
     return result;
   }
 
+  const day = localDateStr(0);
+  const recent = await renewRecent(docs);
   const rows = docs.map((d) => toCompactRow(withHeroCompletion(d)));
   const pub = await publishRows(rows);
   await publishMeta(docs, pub.updatedAt);
@@ -301,11 +367,13 @@ async function runFull(): Promise<Record<string, unknown>> {
     mode: "full",
     published: true,
     docs: docs.length,
+    ...recent,
     ...pub,
     ...photos,
     ms: Date.now() - t0,
   };
   await saveState({
+    day,
     lastFullAt: pub.updatedAt,
     lastIncrementalAt: pub.updatedAt,
     photosPending: photos.pending,
@@ -353,9 +421,10 @@ async function runIncremental(sinceIso: string, state: State): Promise<Record<st
   }
 
   const photos = await externalizePhotos(changed);
+  const recent = await renewRecent(changed);
   for (const d of changed) rows.set(d.userId, toCompactRow(withHeroCompletion(d)));
   const pub = await publishRows([...rows.values()]);
-  const result = { mode: "incremental", changed: changed.length, wentPrivate, rows: rows.size, ...pub, ...photos, ms: Date.now() - t0 };
+  const result = { mode: "incremental", changed: changed.length, wentPrivate, rows: rows.size, ...recent, ...pub, ...photos, ms: Date.now() - t0 };
   await saveState({ lastIncrementalAt: pub.updatedAt, lastRun: result });
   return result;
 }
@@ -375,7 +444,7 @@ export default async function handler(req: Request) {
   try {
     const state = await getState();
     const lastFull = state.lastFullAt ? Date.parse(state.lastFullAt) : 0;
-    const staleFull = !lastFull || Date.now() - lastFull > FULL_INTERVAL_MS;
+    const staleFull = !lastFull || Date.now() - lastFull > FULL_INTERVAL_MS || state.day !== localDateStr(0);
     const result =
       mode === "full" || staleFull || !state.lastIncrementalAt
         ? await runFull()

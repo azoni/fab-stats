@@ -1,6 +1,3 @@
-// Firebase-free source for the rolling windows (leaderboard.ts re-exports
-// these but also pulls the Firestore client in).
-import { getWeekStart, getMonthStart } from "./rolling-windows";
 import { EVENT_BORDER_RANK, EVENT_BORDER_STYLE } from "./event-borders";
 import type { LeaderboardEntry } from "@/types";
 
@@ -11,9 +8,6 @@ export interface LeaderboardRank {
 }
 
 type RankTab = { id: string; label: string; filter: (e: LeaderboardEntry) => boolean; sort: (a: LeaderboardEntry, b: LeaderboardEntry) => number };
-
-const currentWeekStart = getWeekStart();
-const currentMonthStart = getMonthStart();
 
 const RANK_TABS: RankTab[] = [
   {
@@ -43,31 +37,31 @@ const RANK_TABS: RankTab[] = [
   {
     id: "weeklymatches",
     label: "Weekly Matches",
-    filter: (e) => e.weekStart === currentWeekStart && e.weeklyMatches > 0,
+    filter: (e) => e.weeklyMatches > 0,
     sort: (a, b) => b.weeklyMatches - a.weeklyMatches || b.weeklyWins - a.weeklyWins,
   },
   {
     id: "weeklywins",
     label: "Weekly Wins",
-    filter: (e) => e.weekStart === currentWeekStart && e.weeklyWins > 0,
+    filter: (e) => e.weeklyWins > 0,
     sort: (a, b) => b.weeklyWins - a.weeklyWins || b.weeklyMatches - a.weeklyMatches,
   },
   {
     id: "monthlymatches",
     label: "Monthly Matches",
-    filter: (e) => e.monthStart === currentMonthStart && (e.monthlyMatches ?? 0) > 0,
+    filter: (e) => (e.monthlyMatches ?? 0) > 0,
     sort: (a, b) => (b.monthlyMatches ?? 0) - (a.monthlyMatches ?? 0) || (b.monthlyWins ?? 0) - (a.monthlyWins ?? 0),
   },
   {
     id: "monthlywins",
     label: "Monthly Wins",
-    filter: (e) => e.monthStart === currentMonthStart && (e.monthlyWins ?? 0) > 0,
+    filter: (e) => (e.monthlyWins ?? 0) > 0,
     sort: (a, b) => (b.monthlyWins ?? 0) - (a.monthlyWins ?? 0) || (b.monthlyMatches ?? 0) - (a.monthlyMatches ?? 0),
   },
   {
     id: "monthlywinrate",
     label: "Monthly Win Rate",
-    filter: (e) => e.monthStart === currentMonthStart && (e.monthlyMatches ?? 0) >= 5,
+    filter: (e) => (e.monthlyMatches ?? 0) >= 5,
     sort: (a, b) => (b.monthlyWinRate ?? 0) - (a.monthlyWinRate ?? 0) || (b.monthlyMatches ?? 0) - (a.monthlyMatches ?? 0),
   },
   {

@@ -6,7 +6,6 @@ import { useLeaderboard } from "@/hooks/useLeaderboard";
 import { useMatches } from "@/hooks/useMatches";
 import { useAuth } from "@/contexts/AuthContext";
 import { computeOpponentStats } from "@/lib/stats";
-import { getWeekStart, getMonthStart } from "@/lib/leaderboard";
 import { countQualifyingTabs, computeUserRanks, computeUserRanksByTab, type LeaderboardRank } from "@/lib/leaderboard-ranks";
 import { HeroShieldBadge } from "@/components/profile/HeroShieldBadge";
 import { TeamBadge } from "@/components/profile/TeamBadge";
@@ -573,9 +572,6 @@ function LeaderboardView({ searchParams }: { searchParams: Pick<URLSearchParams,
     return map;
   }, [user, matches]);
 
-  const currentWeekStart = useMemo(() => getWeekStart(), []);
-  const currentMonthStart = useMemo(() => getMonthStart(), []);
-
   // Filter out hideFromGuests entries when viewer is not logged in
   const visibleEntries = useMemo(() => {
     if (user || isAdmin) return entries;
@@ -595,15 +591,15 @@ function LeaderboardView({ searchParams }: { searchParams: Pick<URLSearchParams,
       case "mostlosses":
         return [...visibleEntries].filter((e) => e.totalLosses > 0).sort((a, b) => b.totalLosses - a.totalLosses || b.totalMatches - a.totalMatches);
       case "weeklymatches":
-        return [...visibleEntries].filter((e) => e.weekStart === currentWeekStart && e.weeklyMatches > 0).sort((a, b) => b.weeklyMatches - a.weeklyMatches || b.weeklyWins - a.weeklyWins);
+        return [...visibleEntries].filter((e) => e.weeklyMatches > 0).sort((a, b) => b.weeklyMatches - a.weeklyMatches || b.weeklyWins - a.weeklyWins);
       case "weeklywins":
-        return [...visibleEntries].filter((e) => e.weekStart === currentWeekStart && e.weeklyWins > 0).sort((a, b) => b.weeklyWins - a.weeklyWins || b.weeklyMatches - a.weeklyMatches);
+        return [...visibleEntries].filter((e) => e.weeklyWins > 0).sort((a, b) => b.weeklyWins - a.weeklyWins || b.weeklyMatches - a.weeklyMatches);
       case "monthlymatches":
-        return [...visibleEntries].filter((e) => e.monthStart === currentMonthStart && (e.monthlyMatches ?? 0) > 0).sort((a, b) => (b.monthlyMatches ?? 0) - (a.monthlyMatches ?? 0) || (b.monthlyWins ?? 0) - (a.monthlyWins ?? 0));
+        return [...visibleEntries].filter((e) => (e.monthlyMatches ?? 0) > 0).sort((a, b) => (b.monthlyMatches ?? 0) - (a.monthlyMatches ?? 0) || (b.monthlyWins ?? 0) - (a.monthlyWins ?? 0));
       case "monthlywins":
-        return [...visibleEntries].filter((e) => e.monthStart === currentMonthStart && (e.monthlyWins ?? 0) > 0).sort((a, b) => (b.monthlyWins ?? 0) - (a.monthlyWins ?? 0) || (b.monthlyMatches ?? 0) - (a.monthlyMatches ?? 0));
+        return [...visibleEntries].filter((e) => (e.monthlyWins ?? 0) > 0).sort((a, b) => (b.monthlyWins ?? 0) - (a.monthlyWins ?? 0) || (b.monthlyMatches ?? 0) - (a.monthlyMatches ?? 0));
       case "monthlywinrate":
-        return [...visibleEntries].filter((e) => e.monthStart === currentMonthStart && (e.monthlyMatches ?? 0) >= 5).sort((a, b) => (b.monthlyWinRate ?? 0) - (a.monthlyWinRate ?? 0) || (b.monthlyMatches ?? 0) - (a.monthlyMatches ?? 0));
+        return [...visibleEntries].filter((e) => (e.monthlyMatches ?? 0) >= 5).sort((a, b) => (b.monthlyWinRate ?? 0) - (a.monthlyWinRate ?? 0) || (b.monthlyMatches ?? 0) - (a.monthlyMatches ?? 0));
       case "streaks":
         return [...visibleEntries].filter((e) => e.longestWinStreak > 0).sort((a, b) => b.longestWinStreak - a.longestWinStreak || b.totalMatches - a.totalMatches);
       case "draws":
@@ -803,7 +799,7 @@ function LeaderboardView({ searchParams }: { searchParams: Pick<URLSearchParams,
       default:
         return visibleEntries;
     }
-  }, [visibleEntries, activeTab, currentWeekStart, currentMonthStart, kudosMap, kudosGivenMap, gamesMap]);
+  }, [visibleEntries, activeTab, kudosMap, kudosGivenMap, gamesMap]);
 
   // Search filter
   const filtered = useMemo(() => {

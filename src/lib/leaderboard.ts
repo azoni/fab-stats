@@ -16,33 +16,17 @@ import { inOrderPlayed, computeOverallStats, computeEventStats, computePlayoffFi
 import { computeEloRating } from "./elo";
 import { isBlockedUser } from "./blocked-users";
 import { storeName, storeSlugs } from "./venue-normalize";
-import { localDateStr, getWeekStart, getMonthStart, getWindowEnd } from "./rolling-windows";
+import { localDateStr, isThisMonth, isThisWeek } from "./rolling-windows";
+import { countRecent, isValidHeroName } from "./recent-numbers";
 import { readCompactLeaderboard } from "./leaderboard-compact";
 import type { LeaderboardEntry, MatchRecord, UserProfile } from "@/types";
 import { MatchResult } from "@/types";
 import { splitNotes } from "./match-notes";
 import { countOpponents } from "./opponent-groups";
 
-function isValidHeroName(name: string): boolean {
-  if (!name || name.length < 2) return false;
-  const lower = name.toLowerCase().trim();
-  const blocked = [
-    "not rated", "rated", "unrated", "competitive", "casual",
-    "classic constructed", "blitz", "draft", "sealed", "clash",
-    "ultimate pit fight", "other", "unknown",
-  ];
-  if (blocked.includes(lower)) return false;
-  if (/\b(19|20)\d{2}\b/.test(name)) return false;
-  return true;
-}
-
 function leaderboardCollection() {
   return collection(db, "leaderboard");
 }
-
-// Date helpers moved to ./rolling-windows (Firebase-free, shared with the
-// compactor function); re-exported for the existing importers.
-export { getWeekStart, getMonthStart } from "./rolling-windows";
 
 /** The parts of an entry that repeat the player's profile. */
 function profileFields(profile: UserProfile) {
@@ -150,65 +134,6 @@ export async function updateLeaderboardEntry(
         dates: [...data.dates].sort(),
         eventKeys: [...data.eventKeys],
       };
-    });
-
-  // Weekly stats
-  const weekStart = getWeekStart();
-  const windowEnd = getWindowEnd();
-  let weeklyMatchList = matches.filter((m) => m.date >= weekStart && m.date <= windowEnd && m.result !== MatchResult.Bye);
-  // Guard against bulk-import pollution: if nearly all matches land in "this week"
-  // the dates are almost certainly wrong (set to the import date, not the event date)
-  if (weeklyMatchList.length > matches.length * 0.8 && matches.length > 30) {
-    weeklyMatchList = [];
-  }
-  const weeklyWins = weeklyMatchList.filter((m) => m.result === MatchResult.Win).length;
-
-  // Weekly hero breakdown (for meta filtering by week)
-  const weeklyHeroData = new Map<string, { matches: number; wins: number }>();
-  for (const m of weeklyMatchList) {
-    if (m.heroPlayed && isValidHeroName(m.heroPlayed)) {
-      const et = getEventType(m);
-      const key = `${m.heroPlayed}|${m.format}|${et}`;
-      const cur = weeklyHeroData.get(key) || { matches: 0, wins: 0 };
-      cur.matches++;
-      if (m.result === MatchResult.Win) cur.wins++;
-      weeklyHeroData.set(key, cur);
-    }
-  }
-  const weeklyHeroBreakdown = [...weeklyHeroData.entries()]
-    .sort((a, b) => b[1].matches - a[1].matches)
-    .slice(0, 15)
-    .map(([key, data]) => {
-      const [hero, format, eventType] = key.split("|");
-      return { hero, format, eventType, matches: data.matches, wins: data.wins };
-    });
-
-  // Monthly stats
-  const monthStart = getMonthStart();
-  let monthlyMatchList = matches.filter((m) => m.date >= monthStart && m.date <= windowEnd && m.result !== MatchResult.Bye);
-  if (monthlyMatchList.length > matches.length * 0.8 && matches.length > 50) {
-    monthlyMatchList = [];
-  }
-  const monthlyWins = monthlyMatchList.filter((m) => m.result === MatchResult.Win).length;
-
-  // Monthly hero breakdown (for meta filtering by month)
-  const monthlyHeroData = new Map<string, { matches: number; wins: number }>();
-  for (const m of monthlyMatchList) {
-    if (m.heroPlayed && isValidHeroName(m.heroPlayed)) {
-      const et = getEventType(m);
-      const key = `${m.heroPlayed}|${m.format}|${et}`;
-      const cur = monthlyHeroData.get(key) || { matches: 0, wins: 0 };
-      cur.matches++;
-      if (m.result === MatchResult.Win) cur.wins++;
-      monthlyHeroData.set(key, cur);
-    }
-  }
-  const monthlyHeroBreakdown = [...monthlyHeroData.entries()]
-    .sort((a, b) => b[1].matches - a[1].matches)
-    .slice(0, 15)
-    .map(([key, data]) => {
-      const [hero, format, eventType] = key.split("|");
-      return { hero, format, eventType, matches: data.matches, wins: data.wins };
     });
 
   // Armory stats
@@ -351,13 +276,7 @@ export async function updateLeaderboardEntry(
     bothHeroesCompletionPct: overall.totalMatches > 0 ? Math.round(matches.filter((m) => m.result !== MatchResult.Bye && m.heroPlayed && m.heroPlayed !== "Unknown" && m.opponentHero && m.opponentHero !== "Unknown").length / overall.totalMatches * 100) : 0,
     topHero,
     topHeroMatches,
-    weeklyMatches: weeklyMatchList.length,
-    weeklyWins,
-    weekStart,
-    monthlyMatches: monthlyMatchList.length,
-    monthlyWins,
-    monthlyWinRate: monthlyMatchList.length > 0 ? (monthlyWins / monthlyMatchList.length) * 100 : 0,
-    monthStart,
+    ...countRecent(matches, matches.length),
     earnings: profile.earnings,
     armoryMatches: armoryMatchList.length,
     armoryWins,
@@ -365,8 +284,6 @@ export async function updateLeaderboardEntry(
     armoryEvents,
     heroBreakdown,
     heroBreakdownDetailed,
-    weeklyHeroBreakdown,
-    monthlyHeroBreakdown,
     totalTop8s,
     top8sByEventType,
     minorTop8sByEventType,
@@ -459,13 +376,6 @@ export function invalidateLeaderboardCache() {
 }
 
 function sanitizeEntries(docs: LeaderboardEntry[]): LeaderboardEntry[] {
-  // Rolling windows: data is stale when the stored window has no overlap
-  // with the current window. Weekly covers 7 days, monthly covers 30 days.
-  // Stored window: [entry.start, entry.start + period]. No overlap when
-  // entry.start + period < currentStart, i.e. entry.start < currentStart - period.
-  const weeklyCutoff = localDateStr(14);  // 7-day window written >7 days before current start → no overlap
-  const monthlyCutoff = localDateStr(60); // 30-day window written >30 days before current start → no overlap
-
   return docs.filter((entry) => !isBlockedUser(entry.userId)).map((entry) => {
     entry.totalByes ??= 0; // Missing in the oldest entries
     // Backfill heroCompletionPct for entries that predate the field
@@ -483,18 +393,16 @@ function sanitizeEntries(docs: LeaderboardEntry[]): LeaderboardEntry[] {
     }
     if (entry.opponentHeroCompletionPct === undefined) entry.opponentHeroCompletionPct = 0;
     if (entry.bothHeroesCompletionPct === undefined) entry.bothHeroesCompletionPct = 0;
-    if (!entry.weekStart || entry.weekStart < weeklyCutoff) {
+    // Numbers of an earlier week or month. The pages can take the rest as they are.
+    if (!isThisWeek(entry.weekStart)) {
       entry.weeklyMatches = 0;
       entry.weeklyWins = 0;
-      entry.weekStart = getWeekStart();
       entry.weeklyHeroBreakdown = [];
     }
-
-    if (!entry.monthStart || entry.monthStart < monthlyCutoff) {
+    if (!isThisMonth(entry.monthStart)) {
       entry.monthlyMatches = 0;
       entry.monthlyWins = 0;
       entry.monthlyWinRate = 0;
-      entry.monthStart = getMonthStart();
       entry.monthlyHeroBreakdown = [];
     }
 
@@ -610,6 +518,8 @@ export async function getLeaderboardEntries(
   const all = [...entries, ...others];
   if (!own) return all;
   const at = all.findIndex((e) => e.userId === own.userId);
+  // Nothing newer: the snapshot's row stays, because its weekly and monthly numbers are today's.
+  if (own.isPublic === true && all[at]?.updatedAt === own.updatedAt) return all;
   if (own.isPublic === true || scope !== "public") all.splice(at === -1 ? all.length : at, at === -1 ? 0 : 1, own);
   else if (at !== -1) all.splice(at, 1);
   return all;

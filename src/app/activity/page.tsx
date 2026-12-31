@@ -21,7 +21,15 @@ function formatCompact(value: number) {
   return new Intl.NumberFormat("en-US", { notation: value >= 10000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
 }
 
-function ActivityStat({ label, value, tone = "gold", className = "" }: { label: string; value: string; tone?: "gold" | "green" | "blue" | "rose"; className?: string }) {
+interface ActivityStatProps {
+  label: string;
+  value: string;
+  title?: string;
+  tone?: "gold" | "green" | "blue" | "rose";
+  className?: string;
+}
+
+function ActivityStat({ label, value, title, tone = "gold", className = "" }: ActivityStatProps) {
   const toneClass = {
     gold: "text-fab-gold",
     green: "text-emerald-300",
@@ -30,7 +38,10 @@ function ActivityStat({ label, value, tone = "gold", className = "" }: { label: 
   }[tone];
 
   return (
-    <div className={`rounded-xl border border-fab-border/70 bg-fab-bg/45 px-3 py-2.5 shadow-inner shadow-black/10 sm:px-4 sm:py-3 ${className}`}>
+    <div
+      title={title}
+      className={`rounded-xl border border-fab-border/70 bg-fab-bg/45 px-3 py-2.5 shadow-inner shadow-black/10 sm:px-4 sm:py-3 ${className}`}
+    >
       <p className={`text-lg font-black leading-none sm:text-xl ${toneClass}`}>{value}</p>
       <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.14em] text-fab-dim sm:text-[10px] sm:tracking-[0.16em]">{label}</p>
     </div>
@@ -81,7 +92,7 @@ function SignedOutActivityPanel() {
 
 export default function ActivityPage() {
   const { user } = useAuth();
-  const { userCount, matchCount } = useCommunityStats();
+  const { userCount, matchCount, addedThisWeek } = useCommunityStats();
   const { matches } = useMatches();
   // Rank/tier maps + CommunityHighlights (weekly hero mix, recent top 8s) all
   // read fields the compact snapshot carries.
@@ -105,7 +116,6 @@ export default function ActivityPage() {
     const activePlayers = lbEntries.filter((e) => e.weeklyMatches > 0 || e.monthlyMatches > 0).length;
     const publicProfiles = lbEntries.filter((e) => e.isPublic).length;
     const rankedPlayers = lbEntries.filter((e) => (e.ratedMatches ?? 0) >= 20 || (e.totalMatches ?? 0) >= 20).length;
-    const recentMatches = lbEntries.reduce((sum, e) => sum + (e.weeklyMatches ?? 0), 0);
     const totalTop8s = lbEntries.reduce((sum, e) => sum + (e.totalTop8s ?? 0), 0);
 
     return {
@@ -114,7 +124,6 @@ export default function ActivityPage() {
       publicProfiles,
       rankedPlayers,
       activePlayers,
-      recentMatches,
       totalTop8s,
     };
   }, [lbEntries, matchCount, userCount]);
@@ -140,7 +149,12 @@ export default function ActivityPage() {
         <div className="grid min-w-[22rem] grid-cols-3 gap-2 lg:min-w-[28rem]">
           <ActivityStat label="Players" value={formatCompact(pulseStats.players)} />
           <ActivityStat label="Matches" value={formatCompact(pulseStats.matches)} tone="green" />
-          <ActivityStat label="This Week" value={formatCompact(pulseStats.recentMatches)} tone="blue" />
+          <ActivityStat
+            label="This Week"
+            value={addedThisWeek > 0 ? `+${formatCompact(addedThisWeek)}` : "–"}
+            title="Matches added in the last 7 days"
+            tone="blue"
+          />
         </div>
       </section>
 

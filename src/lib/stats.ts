@@ -322,7 +322,7 @@ export function computeRollingWinRate(
   return results;
 }
 
-export function getEventType(match: MatchRecord): string {
+export function getEventType(match: Pick<MatchRecord, "eventType" | "eventTypeOverride" | "notes">): string {
   if (match.eventTypeOverride) return match.eventTypeOverride;
   // Pure function of (eventType, notes) — up to ~18 regex tests per call and
   // invoked per match per pass, so memoize on those two strings.

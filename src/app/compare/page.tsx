@@ -23,7 +23,6 @@ import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib
 import { getH2H } from "@/lib/h2h";
 import { getVersus } from "@/lib/player-matches";
 import type { CommonOpponent, HeadToHead, VersusResponse } from "@/lib/versus";
-import { getWeekStart, getMonthStart } from "@/lib/leaderboard";
 import type { LeaderboardEntry } from "@/types";
 
 // ── Main Page ──
@@ -376,8 +375,6 @@ function ComparisonView({ p1, p2, allEntries }: { p1: LeaderboardEntry; p2: Lead
   }, [p1.userId, p2.userId]);
 
   // Current week/month for checking freshness
-  const currentWeekStart = useMemo(() => getWeekStart(), []);
-  const currentMonthStart = useMemo(() => getMonthStart(), []);
 
   // ── Build stat sections ──
   const sections: StatSection[] = useMemo(() => {
@@ -437,11 +434,11 @@ function ComparisonView({ p1, p2, allEntries }: { p1: LeaderboardEntry; p2: Lead
     const p1StreakVal = p1.currentStreakType === "win" ? p1.currentStreakCount : p1.currentStreakType === "loss" ? -p1.currentStreakCount : 0;
     const p2StreakVal = p2.currentStreakType === "win" ? p2.currentStreakCount : p2.currentStreakType === "loss" ? -p2.currentStreakCount : 0;
 
-    const p1HasMonthly = p1.monthStart === currentMonthStart && (p1.monthlyMatches ?? 0) >= 5;
-    const p2HasMonthly = p2.monthStart === currentMonthStart && (p2.monthlyMatches ?? 0) >= 5;
+    const p1HasMonthly = (p1.monthlyMatches ?? 0) >= 5;
+    const p2HasMonthly = (p2.monthlyMatches ?? 0) >= 5;
 
-    const p1HasWeekly = p1.weekStart === currentWeekStart && p1.weeklyMatches > 0;
-    const p2HasWeekly = p2.weekStart === currentWeekStart && p2.weeklyMatches > 0;
+    const p1HasWeekly = p1.weeklyMatches > 0;
+    const p2HasWeekly = p2.weeklyMatches > 0;
     const p1WeekStr = p1HasWeekly ? `${p1.weeklyWins}W / ${p1.weeklyMatches}` : "---";
     const p2WeekStr = p2HasWeekly ? `${p2.weeklyWins}W / ${p2.weeklyMatches}` : "---";
 
@@ -509,7 +506,7 @@ function ComparisonView({ p1, p2, allEntries }: { p1: LeaderboardEntry; p2: Lead
       { title: "Streaks & Momentum", rows: streaks },
       { title: "Format Breakdown", rows: formats },
     ];
-  }, [p1, p2, currentWeekStart, currentMonthStart]);
+  }, [p1, p2]);
 
   // Flatten for scoring
   const allStats = useMemo(() => sections.flatMap((s) => s.rows), [sections]);

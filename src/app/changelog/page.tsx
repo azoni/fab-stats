@@ -40,6 +40,8 @@ const changelog: Entry[] = [
       { type: "new", text: "With that version, the import page gets your matches from GEM with one click, without a detour over the GEM website." },
       { type: "fixed", text: "A button you press while a page is still loading isn't lost any more. On phones, the first second or two after opening a page used to swallow it." },
       { type: "fixed", text: "When you add an opponent's hero to an event, the list of heroes opens right away. You had to clear \"Unknown\" first." },
+      { type: "fixed", text: "The weekly and monthly rankings list everybody who played in that time. They used to show only players who had opened FaB Stats that day." },
+      { type: "improved", text: "The Activity page tells you how many matches were added to FaB Stats this week." },
       { type: "new", text: "Your 2026 Wrapped is a booster pack. Tear it open on the home page: up to nine cards about your year, as rare as your numbers are among all players, and a cold foil to share. The foil names none of your opponents, and you decide whether it shows your win rate." },
       { type: "new", text: "Your foil has a link of its own. Post it on Discord, X, Reddit, Facebook, or in a chat, and your foil shows up there by itself. Whoever opens the link can tilt it in the light. A picture and a video are still there if you like them better, and you can take your links down again." },
       { type: "improved", text: "A shared foil is there much sooner on phones. Whoever opened your link used to look at grey boxes for a few seconds." },

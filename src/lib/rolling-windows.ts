@@ -19,6 +19,20 @@ export function getMonthStart(): string {
   return localDateStr(30);
 }
 
+// An entry's weekly and monthly numbers belong to the day they were counted on. The compactor counts
+// them every day; these two allow it a late run, and the reader another time zone.
+const SLACK_DAYS = 2;
+
+/** Whether weekly numbers counted from this day on are still about the last 7 days. */
+export function isThisWeek(weekStart: string | undefined): boolean {
+  return !!weekStart && weekStart >= localDateStr(7 + SLACK_DAYS);
+}
+
+/** Whether monthly numbers counted from this day on are still about the last 30 days. */
+export function isThisMonth(monthStart: string | undefined): boolean {
+  return !!monthStart && monthStart >= localDateStr(30 + SLACK_DAYS);
+}
+
 /** The end of a window that runs until now. Tomorrow, because event dates can be
  *  a timezone ahead of the reader. Without an end, events saved with a mistyped
  *  year (2065) would count as this week. */

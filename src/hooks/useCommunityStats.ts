@@ -7,6 +7,8 @@ const KEY = "fab_community_totals";
 interface Totals {
   players: number;
   matches: number;
+  /** Matches added in the last 7 days, whenever they were played. */
+  addedThisWeek?: number;
 }
 
 /** Shows the numbers from the last visit, then the current ones. */
@@ -16,7 +18,7 @@ async function loadTotals(show: (totals: Totals) => void) {
     if (stored) show(stored);
     const data = (await getDoc(doc(db, "community", "_totals"))).data() as Totals | undefined;
     if (!data) return;
-    const current = { players: data.players, matches: data.matches };
+    const current = { players: data.players, matches: data.matches, addedThisWeek: data.addedThisWeek ?? 0 };
     show(current);
     localStorage.setItem(KEY, JSON.stringify(current));
   } catch {}
@@ -32,5 +34,5 @@ export function useCommunityStats() {
     loadTotals(setTotals);
   }, []);
 
-  return { userCount: totals.players, matchCount: totals.matches };
+  return { userCount: totals.players, matchCount: totals.matches, addedThisWeek: totals.addedThisWeek ?? 0 };
 }
