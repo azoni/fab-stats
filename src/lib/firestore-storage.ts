@@ -16,6 +16,7 @@ import {
   writeBatch,
   runTransaction,
   deleteField,
+  waitForPendingWrites,
   type Unsubscribe,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
@@ -24,6 +25,8 @@ import { logToEcosystem } from "./mcp-webhook";
 import { sanitizeVenueForWrite } from "./venue-normalize";
 import { completesHeroes, isNoticeable, planImport } from "./match-dedup";
 import { forgetMatches } from "./match-store";
+import { readCollection } from "./firestore-direct";
+import { clearMarksWhen, hasUnsentChanges, sent } from "./unsent";
 import type { MatchRecord, MatchUpdates, UserProfile } from "@/types";
 
 function matchesCollection(userId: string) {
@@ -51,7 +54,7 @@ export async function addMatchFirestore(
   match: Omit<MatchRecord, "id" | "createdAt">
 ): Promise<MatchRecord> {
   const now = new Date().toISOString();
-  const docRef = await addDoc(matchesCollection(userId), toMatchDoc(match, now));
+  const docRef = await sent(addDoc(matchesCollection(userId), toMatchDoc(match, now)));
   logToEcosystem("match_logged");
   return { ...match, id: docRef.id, createdAt: now };
 }
@@ -84,7 +87,7 @@ export async function importMatchesFirestore(
       for (const { stored: m, details } of completions.slice(i, i + batchSize)) {
         batch.update(doc(matchesCollection(userId), m.id), { ...details });
       }
-      await batch.commit();
+      await sent(batch.commit());
     }
 
     for (let i = 0; i < fresh.length; i += batchSize) {
@@ -96,7 +99,7 @@ export async function importMatchesFirestore(
         batch.set(docRef, clean);
         toCount.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
       }
-      await batch.commit();
+      await sent(batch.commit());
     }
   } finally {
     // Also when it stopped halfway: the pages must read the list again
@@ -134,7 +137,7 @@ export async function batchUpdateMatchesFirestore(
     for (const matchId of chunk) {
       batch.update(doc(db, "users", userId, "matches", matchId), clean);
     }
-    await batch.commit();
+    await sent(batch.commit());
   }
 }
 
@@ -227,8 +230,18 @@ export async function getProfileByUsername(
 
 /** A player's full match records. Only for the player themselves and admins; the
  *  rules refuse everyone else, who gets the public part from lib/player-matches. */
+/** A player's matches, the newest entries first. */
 export async function getMatchesByUserId(userId: string): Promise<MatchRecord[]> {
+  const unsent = hasUnsentChanges();
+  if (!unsent) {
+    try {
+      return (await readCollection(`users/${userId}/matches`, "createdAt")) as unknown as MatchRecord[];
+    } catch (err) {
+      console.warn("Asking for the matches the long way:", err);
+    }
+  }
   const snap = await getDocs(query(matchesCollection(userId), orderBy("createdAt", "desc")));
+  if (unsent) clearMarksWhen(waitForPendingWrites(db)).catch(() => {});
   return snap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
 }
 
@@ -371,7 +384,7 @@ export async function updateOpponentHeroForUser(
   opponentHero: string
 ): Promise<void> {
   const matchRef = doc(db, "users", targetUserId, "matches", matchId);
-  await updateDoc(matchRef, { opponentHero });
+  await sent(updateDoc(matchRef, { opponentHero }));
 }
 
 /** Send a hero correction request notification to a linked opponent. */
