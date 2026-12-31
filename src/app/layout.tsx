@@ -17,12 +17,14 @@ import { WhatsNewModal } from "@/components/layout/WhatsNewModal";
 import { SonnerProvider } from "@/components/ui/sonner-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { PageVisitTracker } from "@/components/PageVisitTracker";
+import { EarlyTaps } from "@/components/layout/EarlyTaps";
 import { ScrollProgress } from "@/components/ui/ScrollProgress";
 import { AutoSyncRecompute } from "@/components/AutoSyncRecompute";
 import { WalletReconcile } from "@/components/WalletReconcile";
 import { GemUpdater } from "@/components/gem/GemUpdater";
 import { AprilFoolsProvider, FoolsBanner } from "@/contexts/AprilFoolsContext";
 import { FoolsScrambler } from "@/components/april-fools/FoolsScrambler";
+import { REMEMBER_EARLY_TAPS } from "@/lib/early-taps";
 import { websiteJsonLd, renderJsonLdScript } from "@/lib/kg/json-ld";
 import { sharePicture } from "@/lib/share-picture";
 
@@ -136,6 +138,8 @@ export default function RootLayout({
             __html: `try{var d=document,h=d.documentElement,g=localStorage.getItem('fab-stats-guest-mode')==='true',p=localStorage.getItem('fab_last_visit_date');if(g||p)h.setAttribute('data-known','');if(g)h.setAttribute('data-guest','');if(p)['securetoken','identitytoolkit'].forEach(function(n){var l=d.createElement('link');l.rel='preconnect';l.crossOrigin='anonymous';l.href='https://'+n+'.googleapis.com';d.head.appendChild(l)})}catch(e){}`,
           }}
         />
+        {/* Buttons pressed before the page's code runs, see EarlyTaps */}
+        <script dangerouslySetInnerHTML={{ __html: REMEMBER_EARLY_TAPS }} />
         {/* What this site is: its name in search results, and its other accounts */}
         <script
           type="application/ld+json"
@@ -151,6 +155,7 @@ export default function RootLayout({
         <AprilFoolsProvider>
         <TooltipProvider>
           <ScrollProgress />
+          <EarlyTaps />
           <p className="hidden">Impact-Site-Verification: 9c661e6e-9cd9-451b-acbf-247741498db4</p>
           <a
             href="#main-content"
