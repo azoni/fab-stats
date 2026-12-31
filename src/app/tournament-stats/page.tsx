@@ -2,6 +2,7 @@
 import { useState, useMemo } from "react";
 import Link from "next/link";
 import { useMatches } from "@/hooks/useMatches";
+import { MatchesTrouble } from "@/components/ui/MatchesTrouble";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTeamOnce } from "@/hooks/useTeam";
 import dynamic from "next/dynamic";
@@ -61,7 +62,7 @@ const EVENT_TYPE_OPTIONS = [
 ];
 
 export default function TournamentStatsPage() {
-  const { matches, isLoaded } = useMatches();
+  const { matches, isLoaded, error: matchesError, refreshMatches } = useMatches();
   const { user, profile } = useAuth();
   const { team: myTeam } = useTeamOnce(profile?.teamId || null);
   const [filterEventType, setFilterEventType] = useState("rated");
@@ -132,6 +133,8 @@ export default function TournamentStatsPage() {
       </div>
     );
   }
+
+  if (matchesError && matches.length === 0) return <MatchesTrouble onRetry={refreshMatches} />;
 
   if (!user) {
     return (

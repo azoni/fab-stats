@@ -32,7 +32,7 @@ import { updateProfile } from "@/lib/firestore-storage";
 import { LoggedOutHome } from "@/components/home/LoggedOutHome";
 import { GettingStartedCard } from "@/components/home/GettingStartedCard";
 import { DailyGamesStrip } from "@/components/home/DailyGamesStrip";
-import { ErrorState } from "@/components/ui/ErrorState";
+import { MatchesTrouble } from "@/components/ui/MatchesTrouble";
 import { HomeTabs } from "@/components/home/HomeTabs";
 import { PackTeaser } from "@/components/wrapped/PackTeaser";
 import { getWrappedSeason } from "@/lib/wrapped";
@@ -251,16 +251,7 @@ export function Dashboard() {
       {/* Load FAILURE must not masquerade as the first-run experience — a
           user with 2,000 matches on a flaky connection was shown "get
           started" onboarding. */}
-      {!hasMatches && user && matchesError && (
-        <ErrorState
-          title="Couldn't load your matches"
-          detail="Your match history is safe — this is a connection problem, not a data problem."
-          // No pre-clear: the error card stays up during the in-flight retry
-          // (clearing first flashed the first-run onboarding at users with
-          // history) and refreshMatches clears it on success.
-          onRetry={() => refreshMatches().catch(() => {})}
-        />
-      )}
+      {!hasMatches && user && matchesError && <MatchesTrouble onRetry={refreshMatches} />}
 
       {/* No matches + signed in: first-run checklist above the showcase */}
       {!hasMatches && user && !matchesError && <GettingStartedCard profile={profile} />}

@@ -6,7 +6,7 @@ type Sent = Record<string, unknown>;
 type Row = { document?: { name: string; fields?: Record<string, Sent> }; error?: unknown };
 
 /** After this long without an answer, Firestore's client takes over. */
-const PATIENCE = 12_000;
+const PATIENCE = 8_000;
 /** A long list on a slow line may take its time, but not forever. */
 const DOWNLOAD = 45_000;
 

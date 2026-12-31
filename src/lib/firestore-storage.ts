@@ -153,25 +153,28 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
  *  answer: a failed read must not pass for "no profile", which sends the player to set one up. */
 export async function waitForProfile(userId: string, onTrouble?: () => void): Promise<UserProfile | null> {
   const unsent = hasUnsentChanges();
-  if (!unsent) {
-    try {
-      return (await readDocument(`users/${userId}/profile/main`)) as unknown as UserProfile;
-    } catch {
-      // No profile yet, or no connection: the look below makes sure
+  let there = false;
+
+  const askClient = async () => {
+    for (let wait = 1000; ; wait = Math.min(wait * 2, 10_000)) {
+      try {
+        const profile = await getProfile(userId);
+        if (unsent) clearMarksWhen(waitForPendingWrites(db)).catch(() => {});
+        return profile;
+      } catch (err) {
+        if (there || auth.currentUser?.uid !== userId) return null; // signed out or switched while waiting
+        console.error("Couldn't read the profile, trying again:", err);
+        onTrouble?.();
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
     }
-  }
-  for (let wait = 1000; ; wait = Math.min(wait * 2, 10_000)) {
-    try {
-      const profile = await getProfile(userId);
-      if (unsent) clearMarksWhen(waitForPendingWrites(db)).catch(() => {});
-      return profile;
-    } catch (err) {
-      if (auth.currentUser?.uid !== userId) return null; // signed out or switched while waiting
-      console.error("Couldn't read the profile, trying again:", err);
-      onTrouble?.();
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
-  }
+  };
+  if (unsent) return askClient();
+
+  // The plain way has the answer before Firestore's client is up, but doesn't try again
+  const profile = await Promise.any([readDocument(`users/${userId}/profile/main`), askClient()]);
+  there = true;
+  return profile as UserProfile | null;
 }
 
 export function subscribeToProfile(
@@ -239,8 +242,8 @@ export async function getProfileByUsername(
 }
 
 /** A player's full match records. Only for the player themselves and admins; the
- *  rules refuse everyone else, who gets the public part from lib/player-matches. */
-/** A player's matches, the newest entries first. */
+ *  rules refuse everyone else, who gets the public part from lib/player-matches.
+ *  From the database or not at all: what this device has kept can be weeks old. */
 export async function getMatchesByUserId(userId: string): Promise<MatchRecord[]> {
   if (!hasUnsentChanges()) {
     try {
@@ -249,7 +252,7 @@ export async function getMatchesByUserId(userId: string): Promise<MatchRecord[]>
       console.warn("Asking for the matches the long way:", err);
     }
   }
-  const snap = await getDocs(query(matchesCollection(userId), orderBy("createdAt", "desc")));
+  const snap = await getDocsFromServer(query(matchesCollection(userId), orderBy("createdAt", "desc")));
   return snap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
 }
 
