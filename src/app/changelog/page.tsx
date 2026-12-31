@@ -36,7 +36,7 @@ const changelog: Entry[] = [
     date: "Late December 2026",
     id: "late-december-2026",
     changes: [
-      { type: "new", text: "New matches can come in by themselves. With version 2.6 of the browser extension, FaB Stats looks at your GEM history when you open it, adds what's new, and shows you your results. Turn it on once on the home page. It uses your own sign-in at GEM, and your password stays there." },
+      { type: "new", text: "New matches can come in by themselves. With version 2.6 of the browser extension, FaB Stats looks at your GEM history when you open it, adds what's new, and shows you your results. Turn it on once on the home page. It uses your own sign-in at GEM, and your password stays there. When GEM has signed you out, FaB Stats says so, and what you missed comes in after you sign in there again." },
       { type: "new", text: "With that version, the import page gets your matches from GEM with one click, without a detour over the GEM website." },
       { type: "fixed", text: "A button you press while a page is still loading isn't lost any more. On phones, the first second or two after opening a page used to swallow it." },
       { type: "fixed", text: "When you add an opponent's hero to an event, the list of heroes opens right away. You had to clear \"Unknown\" first." },
