@@ -714,7 +714,7 @@ function TournamentSummaryCard({ analytics, onShare }: { analytics: TournamentAn
             <p className="text-xs text-fab-muted">{analytics.r1Wins}W-{analytics.r1Losses}L in tournament openers</p>
           </div>
         </Link>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-[repeat(6,auto)]">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(3,auto)] xl:grid-cols-[repeat(6,auto)]">
           {keyMetrics.map((metric) => (
             <div key={metric.label} className="rounded-lg border border-fab-border/70 bg-fab-bg/45 px-3 py-2">
               <p className={`text-lg font-black tabular-nums ${metric.tone}`}>{metric.value}</p>
