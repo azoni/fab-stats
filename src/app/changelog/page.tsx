@@ -51,6 +51,7 @@ const changelog: Entry[] = [
       { type: "improved", text: "Searching your matches finds words in any order, across players, GEM IDs, heroes, events, and venues." },
       { type: "improved", text: "On phones, your lists start near the top of the screen: the filters of Events, Matches, and Opponents fold behind one button, and all tabs fit into one row. Import stands at the top of every page." },
       { type: "improved", text: "Your numbers are there in less than half the time when you come back, most of all on phones. If your matches can't be loaded, every page says so instead of showing none." },
+      { type: "improved", text: "Player pages name the player and their main numbers at once, and the rest follows sooner. On phones they start with the numbers instead of the filters, and they no longer slide sideways." },
       { type: "improved", text: "Trends shows your draws and splits the chart over time into wins, draws, and losses. On phones, its filters no longer hide behind the header." },
       { type: "improved", text: "Tournament Stats works without an account: guests see the numbers of the matches they imported." },
       { type: "fixed", text: "You can type a date in the Matchup Matrix filters. The field used to empty itself after the first digit of the year." },

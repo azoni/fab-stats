@@ -203,7 +203,8 @@ export function ShowcaseSection({
       {cards.length > 0 && (
         <div className="grid grid-cols-2 gap-2.5">
           {cards.map((card, i) => {
-            const size = getCardSize(card.type, card);
+            // A card on its own doesn't leave the other half of the row empty
+            const size = cards.length === 1 ? 2 : getCardSize(card.type, card);
             const isEditableCard = EDITABLE_TYPES.has(card.type);
             const isBeingEdited = editingIndex === i;
 

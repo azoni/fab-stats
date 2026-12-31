@@ -200,7 +200,7 @@ export function TrophyCase({
         </div>
         <div className="space-y-2">
           {groups.map((g) => (
-            <div key={g.type}>
+            <div key={g.type} className="relative">
               <div className="flex items-center gap-1.5 mb-1">
                 <span className="text-[9px] font-semibold uppercase tracking-wider" style={{ color: GROUP_COLOR[g.type] }}>
                   {GROUP_LABEL[g.type]}
@@ -217,10 +217,12 @@ export function TrophyCase({
                   return (
                     <div
                       key={`${f.eventName}-${f.eventDate}-${i}`}
-                      className="relative group flex flex-col items-center cursor-pointer"
+                      className="group flex flex-col items-center cursor-pointer md:relative"
                       onClick={() => { if (isOwner) setPickerEventType(f.eventType); }}
                     >
-                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-2 py-1 rounded bg-fab-bg border border-fab-border shadow-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 whitespace-nowrap z-20">
+                      {/* On phones it belongs to the whole group: over a trophy at the edge, a long
+                          name would make the page wider than the screen, even while it's unseen */}
+                      <div className="absolute bottom-full mb-1 px-2 py-1 rounded bg-fab-bg border border-fab-border shadow-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 z-20 max-md:inset-x-0 max-md:mx-auto max-md:w-fit md:left-1/2 md:-translate-x-1/2 md:whitespace-nowrap">
                         <p className="text-[10px] font-semibold text-fab-text">{f.eventName}</p>
                         <p className="text-[9px] text-fab-dim">{PLACEMENT_TEXT[f.type]} place{date ? ` — ${date}` : ""}</p>
                       </div>

@@ -1,14 +1,17 @@
 "use client";
 import { useState, useEffect, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { getProfileByUsername, getMatchesByUserId, updateProfile, searchUsernames, getProfile, registerGemId, deleteGemId } from "@/lib/firestore-storage";
+import { findUserId, getMatchesByUserId, updateProfile, searchUsernames, getProfile, registerGemId, deleteGemId } from "@/lib/firestore-storage";
+import { playerInPage } from "@/lib/player-in-page";
+import { ProfileLoading } from "@/components/profile/ProfileLoading";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { getPlayerMatches } from "@/lib/player-matches";
 import { BadgeStrip } from "@/components/profile/BadgeStrip";
 import { EquippedAvatar, NameWithPlate } from "@/components/cosmetics/EquippedAvatar";
 import { VisitorsRow } from "@/components/profile/VisitorsRow";
-import { AvatarShareModal } from "@/components/profile/ProfileAvatarShareCard";
-import { ProfileCustomizeDrawer } from "@/components/profile/ProfileCustomizeDrawer";
 import { recordProfileVisit } from "@/lib/cosmetics/visitors";
 import { COSMETICS_ENABLED } from "@/lib/cosmetics/flags";
 import { useOwnedGrants } from "@/lib/cosmetics/grants";
@@ -16,15 +19,12 @@ import { HeroShieldBadge } from "@/components/profile/HeroShieldBadge";
 import { TeamBadge } from "@/components/profile/TeamBadge";
 import { useTeamOnce } from "@/hooks/useTeam";
 import { EmblemDisplay } from "@/components/profile/EmblemDisplay";
-import { EmblemPicker } from "@/components/profile/EmblemPicker";
-import { BadgeStripPicker } from "@/components/profile/BadgeStripPicker";
 import { updateLeaderboardEntry, findUserIdByStaleUsername } from "@/lib/leaderboard";
 import { computeOverallStats, computeHeroStats, computeEventStats, computeOpponentStats, computeBestFinish, computePlayoffFinishes, computeMinorEventFinishes, getEventType, inOrderPlayed } from "@/lib/stats";
 import { matchesTierFilter, TIER_LABELS } from "@/lib/events";
 import { DashboardFilters } from "@/components/home/DashboardFilters";
 import { evaluateAchievements, getAchievementProgress } from "@/lib/achievements";
 import { getUserBadgeIds } from "@/lib/badge-service";
-import { AdminBadgePanel } from "@/components/gamification/AdminBadgePanel";
 import { getBadgesForIds } from "@/lib/badges";
 import { computeHeroMastery } from "@/lib/mastery";
 import { AchievementShowcase } from "@/components/gamification/AchievementShowcase";
@@ -47,9 +47,6 @@ import { useFriends } from "@/hooks/useFriends";
 import { getFriendCount, getFriendship } from "@/lib/friends";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebase";
-import { BestFinishShareModal } from "@/components/profile/BestFinishCard";
-import { ProfileShareModal } from "@/components/profile/ProfileCard";
-import { BackgroundChooser } from "@/components/profile/BackgroundChooser";
 import { ShowcaseSection } from "@/components/profile/ShowcaseSection";
 import { KudosSection } from "@/components/profile/KudosSection";
 import { CardBorderWrapper } from "@/components/profile/CardBorderWrapper";
@@ -86,7 +83,31 @@ import { useCreators } from "@/hooks/useCreators";
 import { hasUserSubmittedFeedback } from "@/lib/feedback";
 import type { Creator } from "@/types";
 
+// What a visitor doesn't open, or can't, isn't loaded with the page
+const AvatarShareModal = dynamic(() => import("@/components/profile/ProfileAvatarShareCard").then((m) => m.AvatarShareModal));
+const ProfileCustomizeDrawer = dynamic(() => import("@/components/profile/ProfileCustomizeDrawer").then((m) => m.ProfileCustomizeDrawer));
+const EmblemPicker = dynamic(() => import("@/components/profile/EmblemPicker").then((m) => m.EmblemPicker));
+const BadgeStripPicker = dynamic(() => import("@/components/profile/BadgeStripPicker").then((m) => m.BadgeStripPicker));
+const AdminBadgePanel = dynamic(() => import("@/components/gamification/AdminBadgePanel").then((m) => m.AdminBadgePanel));
+const BestFinishShareModal = dynamic(() => import("@/components/profile/BestFinishCard").then((m) => m.BestFinishShareModal));
+const ProfileShareModal = dynamic(() => import("@/components/profile/ProfileCard").then((m) => m.ProfileShareModal));
+const BackgroundChooser = dynamic(() => import("@/components/profile/BackgroundChooser").then((m) => m.BackgroundChooser));
+
 const VALID_HERO_NAMES = new Set(knownHeroes.map((h) => h.name));
+
+interface SeenMatches {
+  matches: MatchRecord[];
+  /** Opponents in there who show their name (for other players' profiles) */
+  named?: Set<string>;
+}
+
+/** All matches for the player themselves and admins, who alone can read the records. Everyone else
+ *  gets the public part. */
+async function loadMatchesOf(uid: string, all: boolean): Promise<SeenMatches> {
+  if (all) return { matches: await getMatchesByUserId(uid) };
+  const { matches, named } = await getPlayerMatches([{ uid }]);
+  return { matches: matches.get(uid) ?? [], named };
+}
 
 type PageState =
   | { status: "loading" }
@@ -97,6 +118,8 @@ type PageState =
       status: "loaded";
       profile: UserProfile;
       matches: MatchRecord[];
+      /** They couldn't be loaded. It doesn't mean that there are none. */
+      matchesMissing?: boolean;
       isOwner: boolean;
       /** Opponents in `matches` who show their name (set for other players' profiles) */
       namedOpponents?: Set<string>;
@@ -107,6 +130,7 @@ export default function PlayerProfile() {
   const router = useRouter();
   const username = decodeURIComponent(pathname.split("/").pop() || "");
   const [state, setState] = useState<PageState>({ status: "loading" });
+  const [attempt, setAttempt] = useState(1);
   const { isAdmin, user: currentUser, isGuest, profile: myProfile, refreshProfile } = useAuth();
   // Only the rank badge + opted-in opponent names are read from the community
   // list, so the compact snapshot (a few reads) replaces the ~2,500-doc scan.
@@ -215,20 +239,9 @@ export default function PlayerProfile() {
     });
   }, [loadedMatches, filterFormat, filterTier, filterEventType, filterHero]);
 
-  // Update tab title and OG meta tags from generic pre-rendered values to actual username
-  useEffect(() => {
-    if (!username || username === "_") return;
-    document.title = `${username}'s FaB Stats | FaB Stats`;
-    const desc = `View ${username}'s Flesh and Blood match history, win rates, and tournament results on FaB Stats.`;
-    const ogTitle = document.querySelector('meta[property="og:title"]');
-    const ogDesc = document.querySelector('meta[property="og:description"]');
-    const twTitle = document.querySelector('meta[name="twitter:title"]');
-    const twDesc = document.querySelector('meta[name="twitter:description"]');
-    if (ogTitle) ogTitle.setAttribute("content", `${username}'s FaB Stats | FaB Stats`);
-    if (ogDesc) ogDesc.setAttribute("content", desc);
-    if (twTitle) twTitle.setAttribute("content", `${username}'s FaB Stats | FaB Stats`);
-    if (twDesc) twDesc.setAttribute("content", desc);
-  }, [username]);
+  // The same as og-rewrite.ts writes into the page
+  const name = state.status === "loaded" ? state.profile.displayName : playerInPage(username)?.displayName;
+  usePageTitle(username === "_" ? undefined : name ? `${name} | FaB Stats` : `${username}'s FaB Stats`);
 
   useEffect(() => {
     if (!username) return;
@@ -245,7 +258,12 @@ export default function PlayerProfile() {
       setState({ status: "loading" });
 
       try {
-        let profile = await getProfileByUsername(username);
+        const admin = viewerEmail ? checkIsAdmin(viewerEmail) : false;
+        const uid = playerInPage(username)?.uid ?? (await findUserId(username));
+        // Asked for together with the profile, and only used if that says the viewer may see them
+        const early = uid ? loadMatchesOf(uid, uid === viewerUid) : undefined;
+        early?.catch(() => {});
+        let profile = uid ? await getProfile(uid) : null;
 
         // Fallback: if not found, try to resolve stale/changed username
         if (!profile) {
@@ -274,7 +292,7 @@ export default function PlayerProfile() {
         }
 
         const isOwner = !!viewerUid && viewerUid === profile.uid;
-        const viewerIsAdmin = viewerEmail ? await checkIsAdmin(viewerEmail) : false;
+        const viewerIsAdmin = await admin;
 
         // Visibility check: public → anyone, friends → friends only, private → owner only
         const visibility = profile.profileVisibility ?? (profile.isPublic ? "public" : "private");
@@ -300,24 +318,18 @@ export default function PlayerProfile() {
           return;
         }
 
-        // Load matches separately — show profile even if matches fail. Only the
-        // owner and admins can read the records; everyone else gets the public part.
-        let matches: MatchRecord[] = [];
-        let named: Set<string> | undefined;
+        // Show the profile even if the matches fail
+        let seen: SeenMatches | undefined;
         try {
-          if (isOwner || viewerIsAdmin) {
-            matches = await getMatchesByUserId(profile.uid);
-          } else {
-            const shared = await getPlayerMatches([{ uid: profile.uid }]);
-            matches = shared.matches.get(profile.uid) ?? [];
-            named = shared.named;
-          }
+          const all = isOwner || viewerIsAdmin;
+          seen = await (early && profile.uid === uid && all === isOwner ? early : loadMatchesOf(profile.uid, all));
         } catch (matchErr) {
           console.error("Failed to load matches for profile:", matchErr);
         }
+        const matches = seen?.matches ?? [];
 
         if (!cancelled) {
-          setState({ status: "loaded", profile, matches, isOwner, namedOpponents: named });
+          setState({ status: "loaded", profile, matches, matchesMissing: !seen, isOwner, namedOpponents: seen?.named });
 
           // Sync leaderboard entry when the owner views their profile
           if (isOwner && matches.length > 0) {
@@ -342,7 +354,7 @@ export default function PlayerProfile() {
       cancelled = true;
       unsubscribe();
     };
-  }, [username]);
+  }, [username, attempt, router]);
 
   const profileUid = state.status === "loaded" ? state.profile.uid : "";
   // Legacy ids (backgrounds/trophy-designs) unlocked by owning a purchased SKU —
@@ -550,46 +562,7 @@ export default function PlayerProfile() {
     return { ...underlineStyle[best], placement: bestPlacement };
   }, [minorFinishes, profileObj?.underlineEventType, profileObj?.underlinePlacement, isAdmin]);
 
-  if (state.status === "loading") {
-    return (
-      <div className="space-y-5">
-        {/* Profile card skeleton */}
-        <div className="bg-fab-surface/80 border border-fab-border rounded-xl p-5">
-          <div className="flex items-start gap-4">
-            {/* Avatar */}
-            <div className="w-16 h-16 rounded-full bg-fab-border/50 animate-pulse shrink-0" />
-            <div className="flex-1 space-y-2">
-              {/* Name */}
-              <div className="h-6 w-40 bg-fab-border/50 rounded animate-pulse" />
-              {/* Username */}
-              <div className="h-4 w-24 bg-fab-border/30 rounded animate-pulse" />
-              {/* Badge strip */}
-              <div className="flex gap-2 mt-2">
-                {[...Array(3)].map((_, i) => (
-                  <div key={i} className="w-8 h-8 rounded-full bg-fab-border/30 animate-pulse" />
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-        {/* Stat cards skeleton */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="bg-fab-surface/60 border border-fab-border rounded-lg p-4 space-y-2">
-              <div className="h-3 w-16 bg-fab-border/30 rounded animate-pulse" />
-              <div className="h-7 w-12 bg-fab-border/50 rounded animate-pulse" />
-            </div>
-          ))}
-        </div>
-        {/* Match history skeleton */}
-        <div className="space-y-2">
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="bg-fab-surface/40 border border-fab-border rounded-lg p-4 h-16 animate-pulse" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  if (state.status === "loading") return <ProfileLoading />;
 
   if (state.status === "not_found") {
     return (
@@ -670,9 +643,17 @@ export default function PlayerProfile() {
           </div>
         )}
         <ProfileHeader profile={profile} isAdmin={isAdmin} isOwner={isOwner} isFavorited={!isOwner && !!currentUser && !isGuest && isFavorited(profile.uid)} onToggleFavorite={!isOwner && !!currentUser && !isGuest ? () => toggleFavorite(profile) : undefined} friendStatus={!isOwner && !!currentUser && !isGuest ? (isFriend(profile.uid) ? "friends" : hasSentRequest(profile.uid) ? "sent" : hasReceivedRequest(profile.uid) ? "received" : "none") : undefined} onFriendAction={!isOwner && !!currentUser && !isGuest ? () => { const fs = getFriendshipForUser(profile.uid); if (isFriend(profile.uid)) return; if (hasReceivedRequest(profile.uid) && fs) { acceptRequest(fs.id); } else if (!hasSentRequest(profile.uid)) { sendRequest(profile); } } : undefined} friendCount={isAdmin ? friendCount : undefined} heroCompletion={heroCompletion} />
-        <div className="text-center py-16">
-          <p className="text-fab-muted">This player hasn&apos;t logged any matches yet.</p>
-        </div>
+        {state.matchesMissing ? (
+          <ErrorState
+            title={isOwner ? "Couldn't load your matches" : "Couldn't load this player's matches"}
+            detail="The matches are safe. This is a connection problem."
+            onRetry={() => setAttempt((n) => n + 1)}
+          />
+        ) : (
+          <div className="text-center py-16">
+            <p className="text-fab-muted">This player hasn&apos;t logged any matches yet.</p>
+          </div>
+        )}
       </div>
     );
   }
@@ -934,8 +915,9 @@ export default function PlayerProfile() {
         )}
       </div>
 
-      {/* Two-column grid: Showcases side by side on desktop, stacked on mobile */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      {/* Two-column grid: Showcases side by side on desktop, stacked on mobile. Without cards of
+          their own, a player's main numbers take the whole row. */}
+      <div className={`grid grid-cols-1 gap-5 ${isOwner || profile.showcase?.length || profile.showcaseSecondary?.length ? "lg:grid-cols-2" : ""}`}>
         {/* Pinned */}
         <div>
           <ShowcaseSection

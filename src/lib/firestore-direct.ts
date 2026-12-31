@@ -36,18 +36,18 @@ export function plainFields(fields: Record<string, Sent> = {}): Record<string, u
   return Object.fromEntries(Object.entries(fields).map(([name, sent]) => [name, plainValue(sent)]));
 }
 
-/** One question to the database as the signed-in player. Anything but a proper answer is an error. */
+/** One question to the database, as the signed-in player or as a guest. Anything but a proper answer
+ *  is an error. */
 async function ask<T>(path: string, question?: object): Promise<T> {
-  const user = auth.currentUser;
-  if (!user) throw new Error("Nobody is signed in");
-  const token = await user.getIdToken();
+  const token = await auth.currentUser?.getIdToken();
   const given = new AbortController();
   let limit = setTimeout(() => given.abort(), PATIENCE);
   try {
     const answer = await fetch(
       `https://firestore.googleapis.com/v1/projects/${app.options.projectId}/databases/(default)/documents/${path}`,
       {
-        headers: { Authorization: `Bearer ${token}` },
+        // A guest's question has to be as plain as this, or it's not the one og-rewrite.ts has asked already
+        ...(token && { headers: { Authorization: `Bearer ${token}` } }),
         signal: given.signal,
         ...(question && { method: "POST", body: JSON.stringify(question) }),
       },

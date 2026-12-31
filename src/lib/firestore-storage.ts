@@ -143,10 +143,22 @@ export async function batchUpdateMatchesFirestore(
 
 // ── Profile functions ──
 
-export async function getProfile(userId: string): Promise<UserProfile | null> {
+async function getProfileFromClient(userId: string): Promise<UserProfile | null> {
   const snap = await getDoc(doc(db, "users", userId, "profile", "main"));
   if (!snap.exists()) return null;
   return snap.data() as UserProfile;
+}
+
+/** Null if there is none. Fails if whoever is asking may not see it. */
+export async function getProfile(userId: string): Promise<UserProfile | null> {
+  if (!hasUnsentChanges()) {
+    try {
+      return (await readDocument(`users/${userId}/profile/main`)) as unknown as UserProfile;
+    } catch {
+      // The client tells which it is: none, not allowed, or no connection
+    }
+  }
+  return getProfileFromClient(userId);
 }
 
 /** The signed-in player's profile, or null if there is none yet. Tries until there is an
@@ -158,7 +170,7 @@ export async function waitForProfile(userId: string, onTrouble?: () => void): Pr
   const askClient = async () => {
     for (let wait = 1000; ; wait = Math.min(wait * 2, 10_000)) {
       try {
-        const profile = await getProfile(userId);
+        const profile = await getProfileFromClient(userId);
         if (unsent) clearMarksWhen(waitForPendingWrites(db)).catch(() => {});
         return profile;
       } catch (err) {
@@ -231,14 +243,18 @@ export async function createProfile(
   });
 }
 
-export async function getProfileByUsername(
-  username: string
-): Promise<UserProfile | null> {
-  const usernameSnap = await getDoc(doc(db, "usernames", username.toLowerCase()));
-  if (!usernameSnap.exists()) return null;
+/** Whose username this is, or null if it's nobody's. */
+export async function findUserId(username: string): Promise<string | null> {
+  const name = username.toLowerCase();
+  const entry = await readDocument(`usernames/${encodeURIComponent(name)}`).catch(async () =>
+    (await getDoc(doc(db, "usernames", name))).data(),
+  );
+  return (entry?.userId as string | undefined) ?? null;
+}
 
-  const { userId } = usernameSnap.data() as { userId: string };
-  return getProfile(userId);
+export async function getProfileByUsername(username: string): Promise<UserProfile | null> {
+  const userId = await findUserId(username);
+  return userId ? getProfile(userId) : null;
 }
 
 /** A player's full match records. Only for the player themselves and admins; the

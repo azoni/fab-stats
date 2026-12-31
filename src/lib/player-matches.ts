@@ -15,16 +15,26 @@ import type { VersusResponse } from "./versus";
  */
 const ENDPOINT = "/api/player-matches";
 
-async function post<T>(body: unknown): Promise<T> {
+declare global {
+  interface Window {
+    /** A guest's question for the player whose page this is. It went out with the page (og-rewrite.ts). */
+    earlyMatches?: { body: string; answer: Promise<Response> };
+  }
+}
+
+async function post<T>(question: unknown): Promise<T> {
+  const body = JSON.stringify(question);
   const token = await auth.currentUser?.getIdToken();
   const send = () =>
     fetch(ENDPOINT, {
       method: "POST",
       headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify(body),
+      body,
     });
+  const early = !token && window.earlyMatches?.body === body ? window.earlyMatches.answer : undefined;
+  delete window.earlyMatches; // an answer can be read once
   // One more try after a dropped connection or a server hiccup
-  let res = await send().catch(() => null);
+  let res = await (early ?? send()).catch(() => null);
   if (!res || res.status >= 500) {
     await new Promise((r) => setTimeout(r, 600));
     res = await send();

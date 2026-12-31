@@ -1,251 +1,172 @@
-interface PlayerData {
-  displayName: string;
+/**
+ * A player's page, /player/<username>. If guests may see the player, it's written into the page who that
+ * is and their main numbers: into the head for the preview in chats and posts, and into the page itself,
+ * where they are there long before its code. A visitor's first two questions to the server go out from
+ * here as well. Whom the server doesn't name, the page finds by itself.
+ */
+import { findPage, forScript, setMeta, setTitle, setWords } from "./lib/page.ts";
+
+declare const Deno: { env: { get(name: string): string | undefined } };
+
+/** From the entry in the leaderboard */
+interface Player {
+  uid: string;
   username: string;
+  displayName: string;
+  photoUrl: string;
   totalMatches: number;
   totalWins: number;
   totalLosses: number;
   winRate: number;
+  eventsPlayed: number;
+  longestWinStreak: number;
   /** Empty until the player says which heroes they play */
   topHero: string;
-  currentWinStreak: number;
   totalTop8s: number;
-  isPublic: boolean;
 }
 
-async function fetchPlayer(username: string): Promise<PlayerData | null> {
-  const projectId = Deno.env.get("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
-  const apiKey = Deno.env.get("NEXT_PUBLIC_FIREBASE_API_KEY");
-  if (!projectId || !apiKey) return null;
+const WORDS = ["username", "displayName", "photoUrl", "topHero"] as const;
+const NUMBERS = [
+  "totalMatches",
+  "totalWins",
+  "totalLosses",
+  "winRate",
+  "eventsPlayed",
+  "longestWinStreak",
+  "totalTop8s",
+] as const;
 
+const DATABASE = `https://firestore.googleapis.com/v1/projects/${Deno.env.get("NEXT_PUBLIC_FIREBASE_PROJECT_ID")}/databases/(default)/documents`;
+
+async function findPlayer(username: string): Promise<Player | null> {
+  const is = (fieldPath: string, value: object) => ({ fieldFilter: { field: { fieldPath }, op: "EQUAL", value } });
   try {
-    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents:runQuery?key=${apiKey}`;
-    const res = await fetch(url, {
+    const answer = await fetch(`${DATABASE}:runQuery?key=${Deno.env.get("NEXT_PUBLIC_FIREBASE_API_KEY")}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: "leaderboard" }],
+          select: { fields: [...WORDS, ...NUMBERS].map((fieldPath) => ({ fieldPath })) },
           // The filters after the username are the ones the rules ask of a visitor.
           where: {
             compositeFilter: {
               op: "AND",
               filters: [
-                { fieldFilter: { field: { fieldPath: "username" }, op: "EQUAL", value: { stringValue: username.toLowerCase() } } },
-                { fieldFilter: { field: { fieldPath: "isPublic" }, op: "EQUAL", value: { booleanValue: true } } },
-                { fieldFilter: { field: { fieldPath: "hideFromGuests" }, op: "EQUAL", value: { booleanValue: false } } },
+                is("username", { stringValue: username.toLowerCase() }),
+                is("isPublic", { booleanValue: true }),
+                is("hideFromGuests", { booleanValue: false }),
               ],
             },
           },
           limit: 1,
         },
       }),
+      signal: AbortSignal.timeout(4000),
     });
-
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data[0]?.document?.fields) return null;
-
-    const f = data[0].document.fields;
-    const isPublic = f.isPublic?.booleanValue;
-    if (!isPublic) return null;
-
-    return {
-      displayName: f.displayName?.stringValue || username,
-      username: f.username?.stringValue || username,
-      totalMatches: Number(f.totalMatches?.integerValue || 0),
-      totalWins: Number(f.totalWins?.integerValue || 0),
-      totalLosses: Number(f.totalLosses?.integerValue || 0),
-      winRate: Number(f.winRate?.doubleValue ?? f.winRate?.integerValue ?? 0),
-      topHero: (f.topHero?.stringValue ?? "").replace(/^Unknown$/, ""),
-      currentWinStreak: Number(f.currentWinStreak?.integerValue || 0),
-      totalTop8s: Number(f.totalTop8s?.integerValue || 0),
-      isPublic: true,
-    };
+    const entry = answer.ok ? (await answer.json())[0]?.document : undefined;
+    if (!entry) return null;
+    const field = (name: string) => entry.fields[name] ?? {};
+    const player = { uid: entry.name.slice(entry.name.lastIndexOf("/") + 1) } as Player;
+    for (const name of WORDS) player[name] = field(name).stringValue ?? "";
+    for (const name of NUMBERS) player[name] = Number(field(name).integerValue ?? field(name).doubleValue ?? 0);
+    player.displayName ||= player.username;
+    if (player.topHero === "Unknown") player.topHero = "";
+    return player;
   } catch {
     return null;
   }
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Players choose their picture themselves, and this goes into a style: only what can't end it early */
+function pictureOf({ photoUrl }: Player): string {
+  if (/^data:image\/[a-z]+;base64,[\w+/=]+$/.test(photoUrl)) return photoUrl.length < 60_000 ? photoUrl : "";
+  try {
+    const { protocol, href } = new URL(photoUrl);
+    return protocol === "https:" ? href.replace(/\\/g, "%5C") : "";
+  } catch {
+    return "";
+  }
 }
 
-/**
- * Build schema.org Person JSON-LD for a player. Inlined here (rather than
- * imported from src/lib/kg/json-ld.ts) because edge functions run on Deno,
- * not Node — they can't import the Next.js-aliased src/ tree directly. The
- * canonical generator is at src/lib/kg/json-ld.ts; keep this in sync.
- */
-function playerJsonLdScript(username: string, player: PlayerData): string {
-  const personUri = `https://www.fabstats.net/player/${encodeURIComponent(username)}`;
-  const obj: Record<string, unknown> = {
-    "@context": "https://schema.org",
-    "@type": "Person",
-    "@id": personUri,
-    name: player.displayName || player.username,
-    alternateName: player.username,
-    identifier: player.username,
-    url: personUri,
-    description:
-      `${player.winRate.toFixed(1)}% win rate across ${player.totalMatches} matches in Flesh and Blood TCG.` +
-      (player.topHero ? ` Most-played hero: ${player.topHero}.` : "") +
-      (player.totalTop8s > 0 ? ` ${player.totalTop8s} Top 8 finish${player.totalTop8s !== 1 ? "es" : ""}.` : ""),
-  };
-  // Defensive: prevent "</script>" sequences breaking out of the script tag.
-  return JSON.stringify(obj).replace(/<\//g, "<\\/");
-}
+/** The same schema.org Person as in src/lib/kg/json-ld.ts, which can't be imported here */
+const person = (player: Player, address: string) => ({
+  "@context": "https://schema.org",
+  "@type": "Person",
+  "@id": address,
+  name: player.displayName,
+  alternateName: player.username,
+  identifier: player.username,
+  url: address,
+  description:
+    `${player.winRate.toFixed(1)}% win rate across ${player.totalMatches} matches in Flesh and Blood TCG.` +
+    (player.topHero ? ` Most-played hero: ${player.topHero}.` : "") +
+    (player.totalTop8s > 0 ? ` ${player.totalTop8s} Top 8 finish${player.totalTop8s !== 1 ? "es" : ""}.` : ""),
+});
 
-export default async function handler(
-  request: Request,
-  context: { next: () => Promise<Response> }
-) {
+/** Asks for the player's profile and matches before the page's code is there to do it. Only on devices
+ *  where nobody was signed in: for the player themselves the answers are others. The code finds them
+ *  with the same questions (src/lib/player-matches.ts, src/lib/firestore-direct.ts). */
+const askEarly = ({ uid }: Player) =>
+  `try{if(!localStorage.getItem("fab_last_visit_date")){var b=${forScript(JSON.stringify({ players: [{ uid }] }))},l=document.createElement("link");window.earlyMatches={body:b,answer:fetch("/api/player-matches",{method:"POST",headers:{"content-type":"application/json"},body:b})};window.earlyMatches.answer.catch(function(){});l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.href=${forScript(`${DATABASE}/users/${uid}/profile/main`)};document.head.appendChild(l)}}catch(e){}`;
+
+/** Which addresses are meant stands in netlify.toml. If something goes wrong here, the page comes as it is. */
+export const config = { onError: "bypass" };
+
+export default async function handler(request: Request, context: { next: () => Promise<Response> }) {
   const url = new URL(request.url);
-  const parts = url.pathname.split("/");
-  const username = decodeURIComponent(parts[2] || "");
+  const username = decodeURIComponent(url.pathname.split("/")[2] ?? "");
+  if (!username || username === "_") return context.next();
 
-  if (!username || username === "_") {
-    return context.next();
-  }
+  const [page, player] = await Promise.all([
+    findPage(() => context.next(), new URL("/player/_", url)),
+    findPlayer(username),
+  ]);
+  if (!page.headers.get("content-type")?.includes("text/html")) return new Response(page.html, page);
 
-  let response: Response;
-  try {
-    response = await context.next();
-  } catch {
-    return new Response("Internal Server Error", { status: 500 });
-  }
+  const address = `https://www.fabstats.net/player/${encodeURIComponent(username)}`;
+  const picture = `https://www.fabstats.net/og/player/${encodeURIComponent(username)}.png`;
+  const title = player ? `${player.displayName} | FaB Stats` : `${username}'s FaB Stats`;
+  const description = player
+    ? `${player.winRate.toFixed(1)}% win rate across ${player.totalMatches} matches · ${player.totalWins}W-${player.totalLosses}L${player.topHero ? ` · Playing ${player.topHero}` : ""}${player.totalTop8s > 0 ? ` · ${player.totalTop8s} Top 8 finish${player.totalTop8s !== 1 ? "es" : ""}` : ""} · Track your stats at fabstats.net`
+    : `View ${username}'s Flesh and Blood tournament stats, win rate, and match history on FaB Stats.`;
 
-  const contentType = response.headers.get("content-type") || "";
-
-  if (!contentType.includes("text/html")) {
-    return response;
-  }
-
-  let html: string;
-  try {
-    html = await response.text();
-  } catch {
-    return response;
-  }
-
-  try {
-  // Try to fetch real player data
-  const player = await fetchPlayer(username);
-
-  // .replace(/\$/g, "$$$$") escapes `$` so a "$Money"-style display name isn't read as a
-  // replacement backreference when spliced into the meta/title below.
-  const title = (player
-    ? escapeHtml(`${player.displayName} | FaB Stats`)
-    : `${escapeHtml(username)}'s FaB Stats | FaB Stats`).replace(/\$/g, "$$$$");
-
-  const desc = (player
-    ? escapeHtml(
-        `${player.winRate.toFixed(1)}% win rate across ${player.totalMatches} matches · ${player.totalWins}W-${player.totalLosses}L${player.topHero ? ` · Playing ${player.topHero}` : ""}${player.totalTop8s > 0 ? ` · ${player.totalTop8s} Top 8 finish${player.totalTop8s !== 1 ? "es" : ""}` : ""} · Track your stats at fabstats.net`
-      )
-    : `View ${escapeHtml(username)}'s Flesh and Blood tournament stats, win rate, and match history on FaB Stats.`).replace(/\$/g, "$$$$");
-
-  const ogImageUrl = `https://www.fabstats.net/og/player/${encodeURIComponent(username)}.png`;
-
-  // Replace OG meta tags
-  html = html.replace(
-    /(<meta\s+property="og:title"\s+content=")([^"]*?)(")/,
-    `$1${title}$3`
-  );
-  html = html.replace(
-    /(<meta\s+property="og:description"\s+content=")([^"]*?)(")/,
-    `$1${desc}$3`
-  );
-  html = html.replace(
-    /(<meta\s+name="twitter:title"\s+content=")([^"]*?)(")/,
-    `$1${title}$3`
-  );
-  html = html.replace(
-    /(<meta\s+name="twitter:description"\s+content=")([^"]*?)(")/,
-    `$1${desc}$3`
-  );
-  // Replace <title> tag
-  html = html.replace(
-    /(<title>)([^<]*?)(<\/title>)/,
-    `$1${title}$3`
-  );
-
-  // Replace or inject OG image
-  if (html.includes('og:image')) {
-    html = html.replace(
-      /(<meta\s+property="og:image"\s+content=")([^"]*?)(")/,
-      `$1${ogImageUrl}$3`
-    );
-  } else {
-    html = html.replace(
-      '</head>',
-      `<meta property="og:image" content="${ogImageUrl}"/>\n<meta property="og:image:width" content="1200"/>\n<meta property="og:image:height" content="630"/>\n</head>`
-    );
-  }
-
-  // Replace or inject twitter image
-  if (html.includes('twitter:image')) {
-    html = html.replace(
-      /(<meta\s+name="twitter:image"\s+content=")([^"]*?)(")/,
-      `$1${ogImageUrl}$3`
-    );
-  } else {
-    html = html.replace(
-      '</head>',
-      `<meta name="twitter:image" content="${ogImageUrl}"/>\n</head>`
-    );
-  }
-
-  // Add OG image dimensions if not present
-  if (!html.includes('og:image:width')) {
-    html = html.replace(
-      /(<meta\s+property="og:image"\s+content="[^"]*?"[^>]*>)/,
-      `$1\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">`
-    );
-  }
-
-  // Ensure twitter:card is summary_large_image
-  html = html.replace(
-    /(<meta\s+name="twitter:card"\s+content=")([^"]*?)(")/,
-    `$1summary_large_image$3`
-  );
-
-  // Set canonical URL
-  const canonicalUrl = `https://www.fabstats.net/player/${encodeURIComponent(username)}`;
-  if (html.includes('og:url')) {
-    html = html.replace(
-      /(<meta\s+property="og:url"\s+content=")([^"]*?)(")/,
-      `$1${canonicalUrl}$3`
-    );
-  } else {
-    html = html.replace(
-      '</head>',
-      `<meta property="og:url" content="${canonicalUrl}"/>\n</head>`
-    );
-  }
-
-  // Inject Person JSON-LD if we have real player data. Skipped for unknown
-  // usernames so we don't ship broken structured data.
-  if (player) {
-    const jsonLd = playerJsonLdScript(username, player);
-    html = html.replace(
-      '</head>',
-      `<script type="application/ld+json">${jsonLd}</script>\n</head>`
-    );
-  }
-
-  const headers = new Headers(response.headers);
-  headers.delete("content-length");
-  headers.delete("content-encoding");
-
-  return new Response(html, {
-    status: response.status,
-    headers,
-  });
-} catch (e) {
-    console.error("og-rewrite edge function error:", e);
-    return context.next();
-  }
+  let html = setTitle(page.html, title);
+  for (const [attribute, key, value] of [
+    ["name", "description", description],
+    ["property", "og:title", title],
+    ["property", "og:description", description],
+    ["property", "og:url", address],
+    ["property", "og:image", picture],
+    ["property", "og:image:width", "1200"],
+    ["property", "og:image:height", "630"],
+    ["name", "twitter:card", "summary_large_image"],
+    ["name", "twitter:title", title],
+    ["name", "twitter:description", description],
+    ["name", "twitter:image", picture],
+  ] as const)
+    html = setMeta(html, attribute, key, value);
+  return new Response(player ? withPlayer(html, player, address) : html, page);
 }
 
-export const config = {
-  path: "/player/*",
-};
+/** For the page itself: the words go into `ProfileLoading.tsx` */
+function withPlayer(html: string, player: Player, address: string): string {
+  const picture = pictureOf(player);
+  html = setWords(html, "initial", picture ? "" : player.displayName.charAt(0).toUpperCase());
+  html = setWords(html, "name", player.displayName);
+  html = setWords(html, "username", `@${player.username}`);
+  if (player.totalMatches > 0) {
+    html = setWords(html, "winRate", `${player.winRate.toFixed(1)}%`);
+    html = setWords(html, "totalMatches", String(player.totalMatches));
+    html = setWords(html, "eventsPlayed", String(player.eventsPlayed));
+    html = setWords(html, "longestWinStreak", String(player.longestWinStreak));
+  }
+  const { uid, username, displayName } = player;
+  const forPage = [
+    `<script>${askEarly(player)}</script>`,
+    `<script type="application/json" id="player-in-page">${forScript({ uid, username, displayName })}</script>`,
+    `<script type="application/ld+json">${forScript(person(player, address))}</script>`,
+    picture && `<style>:root{--player-picture:url("${picture}")}</style>`,
+  ].join("");
+  return html.replace("</head>", () => `${forPage}</head>`);
+}

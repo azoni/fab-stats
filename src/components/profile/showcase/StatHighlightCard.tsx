@@ -64,22 +64,25 @@ export function StatHighlightCard(props: StatHighlightCardProps) {
     );
   }
 
+  const rows = statList.map((s) => getStatValue(s, data, filter));
+  return <StatRows title="Stats" rows={rows.map(({ label, value }) => [label, value])} />;
+}
+
+/** Numbers under a title, beside each other as far as there's room */
+export function StatRows({ title, rows }: { title: string; rows: [label: string, value: React.ReactNode][] }) {
   return (
-    <div className="spotlight-card spotlight-winrate bg-fab-surface border border-fab-border rounded-lg px-3 py-2 relative overflow-hidden h-full min-h-[88px]">
+    <div className="spotlight-card spotlight-winrate @container bg-fab-surface border border-fab-border rounded-lg px-3 py-2 relative overflow-hidden h-full">
       <img src="/assets/cards/bg-stats.webp" alt="" className="absolute inset-0 w-full h-full object-cover opacity-[0.15] pointer-events-none" />
       <div className="relative">
-      <p className="text-[10px] text-cyan-400/70 uppercase tracking-wider font-medium mb-1.5">Stats</p>
-      <div className="space-y-1.5">
-        {statList.map((s) => {
-          const { value, label } = getStatValue(s, data, filter);
-          return (
-            <div key={s} className="flex items-baseline justify-between gap-2">
+        <p className="text-[10px] text-cyan-400/70 uppercase tracking-wider font-medium mb-1.5">{title}</p>
+        <div className="grid gap-x-6 gap-y-1.5 @[16rem]:grid-cols-2 @3xl:grid-cols-4 @3xl:gap-x-10">
+          {rows.map(([label, value]) => (
+            <div key={label} className="flex min-w-0 items-baseline justify-between gap-2">
               <p className="text-xs text-fab-muted font-medium truncate">{label}</p>
               <p className="text-base font-black text-fab-text leading-tight shrink-0">{value}</p>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
       </div>
     </div>
   );

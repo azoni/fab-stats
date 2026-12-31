@@ -94,6 +94,7 @@ No import waits for a hero. `eventsWithoutHero()` (`src/lib/stats.ts`) finds the
 
 - Serverless function: `netlify/functions/og-image.mts`
 - Edge functions: `netlify/edge-functions/og-rewrite*.ts` put the picture and the names into the heads of player, store, league, team, group and tier list pages
+- On player pages and shared foils they also write into the page itself, so that a visitor sees who it is long before the code is loaded: the words of elements with `data-awaits` (`ProfileLoading.tsx`, `FriendFoil.tsx`), and data for the code (`playerInPage()`). Such an element needs `suppressHydrationWarning` and a text of its own, or React throws the words away. `usePageTitle()` keeps the title of the tab, which Next would set back to the one of the build
 - Pages that are finished at build time (Meta, format and hero pages) name their picture themselves, with `sharePicture()` from `src/lib/share-picture.ts`
 - Fonts: WOFF files in `netlify/functions/fonts/` (satori doesn't support WOFF2)
 - Domain: All URLs must use `www.fabstats.net` (bare domain 301-redirects)

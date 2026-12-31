@@ -589,6 +589,11 @@ body::after {
   box-shadow: inset 0 1px 0 rgba(240, 211, 166, 0.14), 0 7px 22px rgba(0, 0, 0, 0.24);
 }
 
+/* Words that the server writes into the page (netlify/edge-functions). Without them, a grey bar. */
+.awaits-words {
+  @apply animate-pulse bg-fab-border/50 text-transparent;
+}
+
 /* ── Spotlight card accent borders ── */
 
 .spotlight-card {
