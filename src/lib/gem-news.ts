@@ -80,11 +80,14 @@ export interface Choice {
   /** Matches that aren't here, and with them the ones that are, because GEM may know something
    *  that they lack. Nothing if there's no news. */
   matches: MatchDraft[];
-  /** There are events that aren't here and don't come in by themselves */
-  waiting: boolean;
+  /** The days of the events that aren't here and don't come in by themselves, "" if it's unknown */
+  waiting: string[];
   /** How many of GEM's matches are here already */
   known: number;
 }
+
+/** GEM doesn't say on which day a running event began, and stores leave some open for weeks. */
+const OPEN_FOR_DAYS = 30;
 
 /**
  * What comes in by itself. An event waits for the player instead if it's older than what counts
@@ -105,10 +108,15 @@ export function whatToImport(
     all.filter((m) => !copies.has(m)),
   );
   const fromGem = new Set(copies.values());
-  const unexplained = new Set(stored.filter((m) => !fromGem.has(m)).map((m) => m.date));
-  const isClear = (day: string) => ![-1, 0, 1].some((days) => unexplained.has(getDateOffset(day, days)));
+  const unexplained = stored.filter((m) => !fromGem.has(m));
+  const isClear = ({ date, dateGuessed }: MatchDraft) => {
+    const [before, after] = [getDateOffset(date, -1), getDateOffset(date, 1)];
+    // A running event may be any of these days. What has a number of its own from GEM is another one.
+    const began = dateGuessed ? getDateOffset(date, -OPEN_FOR_DAYS) : before;
+    return !unexplained.some((m) => m.date <= after && m.date >= (m.gemEventId ? before : began));
+  };
 
-  let waiting = false;
+  const waiting: string[] = [];
   const wanted = events.flatMap(({ matches, isUnseen, noDay }) => {
     if (!isUnseen || matches.length === 0) return [];
     const [{ date, dateGuessed }] = matches;
@@ -120,8 +128,10 @@ export function whatToImport(
       return matches.filter((m) => copies.has(m) || (goesOn && !gone.has(m)));
     }
     if (matches.some((m) => gone.has(m))) return [];
-    if (isNew && isClear(date)) return matches;
-    waiting = true;
+    if (isNew && isClear(matches[0])) return matches;
+    // A running one is looked at again once it's over
+    if (noDay) waiting.push("");
+    else if (!dateGuessed) waiting.push(date);
     return [];
   });
   const { fresh, completions } = planImport(stored, wanted);

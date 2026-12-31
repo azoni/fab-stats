@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useSyncExternalStore } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { troubleIn } from "@/lib/gem-extension";
 import { getGemState, keepForGem, NOTHING, subscribeToGem } from "@/lib/gem-update-state";
 
 /** Who gets the updates: the signed-in player once their profile is there, or the guest. */
@@ -16,20 +17,26 @@ export function useGemUpdate() {
   const who = useGemPlayer();
   const state = useSyncExternalStore(subscribeToGem, getGemState, () => NOTHING);
 
-  const look = useCallback(
-    async (how?: { anew: boolean }) => {
+  const look = useCallback(async () => {
+    if (!who) return null;
+    try {
       const { lookAtGem } = await import("@/lib/gem-update");
-      return lookAtGem({ user, profile }, how);
-    },
-    [user, profile],
-  );
+      return await lookAtGem({ user, profile });
+    } catch (e) {
+      // Not even our own code came through
+      keepForGem(who, (memory) => ({ ...memory, triedAt: Date.now(), ...troubleIn(e) }));
+      return null;
+    }
+  }, [who, user, profile]);
 
+  /** `anew`: the player has no matches here and wants all of them, also what they once deleted. */
   const setOn = useCallback(
-    (on: boolean, how?: { anew: boolean }) => {
+    (on: boolean, { anew = false } = {}) => {
       if (!who) return;
       // Turned on again later, it starts from what is here then
-      keepForGem(who, (memory) => ({ ...memory, on, lastRead: undefined, waiting: undefined }));
-      if (on) void look(how);
+      const start = { on, anew: anew ? new Date().toISOString() : undefined };
+      keepForGem(who, (memory) => ({ ...memory, ...start, lastRead: undefined, waiting: undefined }));
+      if (on) void look();
     },
     [who, look],
   );

@@ -158,9 +158,10 @@ export async function softDeleteMatches(
   return moveToBin(userId, found.filter((d) => d.exists()), via);
 }
 
-/** The matches in the bin. The updates from GEM leave them out: the player took them off on purpose. */
-export async function getDeletedMatches(userId: string): Promise<MatchRecord[]> {
-  const snap = await getDocsFromServer(deletedMatchesCollection(userId));
+/** The matches in the bin, or those deleted after `since` (an ISO time). The updates from GEM leave
+ *  them out: the player took them off on purpose. */
+export async function getDeletedMatches(userId: string, since = ""): Promise<MatchRecord[]> {
+  const snap = await getDocsFromServer(query(deletedMatchesCollection(userId), where("deletedAt", ">", since)));
   return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
 }
 

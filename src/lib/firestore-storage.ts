@@ -69,6 +69,8 @@ export interface ImportOutcome {
   /** What the community matchups haven't counted yet. Those counters only add up,
    *  so they must never get the whole history. */
   toCount: MatchRecord[];
+  /** All of the player's matches, as they are now */
+  after: MatchRecord[];
 }
 
 /** The matches to import, or a function that chooses them once it knows what is stored. */
@@ -89,8 +91,9 @@ async function importNow(userId: string, matches: ToImport): Promise<ImportOutco
   const existing = await getDocsFromServer(matchesCollection(userId));
   const stored = existing.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
   const { fresh, completions } = planImport(stored, typeof matches === "function" ? matches(stored) : matches);
-  const toCount = completions.filter(completesHeroes).map((c) => ({ ...c.stored, ...c.details }));
-  const added: string[] = [];
+  const completedNow = new Map(completions.map((c) => [c.stored, { ...c.stored, ...c.details }]));
+  const toCount = completions.filter(completesHeroes).flatMap((c) => completedNow.get(c.stored) ?? []);
+  const added: MatchRecord[] = [];
 
   try {
     const batchSize = 500;
@@ -109,8 +112,7 @@ async function importNow(userId: string, matches: ToImport): Promise<ImportOutco
         const docRef = doc(matchesCollection(userId));
         const clean = toMatchDoc(match, now);
         batch.set(docRef, clean);
-        added.push(docRef.id);
-        toCount.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
+        added.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
       }
       await sent(batch.commit());
     }
@@ -124,7 +126,13 @@ async function importNow(userId: string, matches: ToImport): Promise<ImportOutco
     logToEcosystem("matches_imported", fresh.length);
   }
 
-  return { imported: fresh.length, added, completed, toCount };
+  return {
+    imported: fresh.length,
+    added: added.map((m) => m.id),
+    completed,
+    toCount: [...toCount, ...added],
+    after: [...stored.map((m) => completedNow.get(m) ?? m), ...added],
+  };
 }
 
 export async function batchUpdateMatchesFirestore(

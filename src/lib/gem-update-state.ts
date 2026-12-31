@@ -6,16 +6,15 @@
  * All of it is kept in this browser, one entry per account: the extension and the sign-in at
  * GEM belong to the browser, too.
  */
+import type { Trouble } from "@/lib/gem-extension";
 import type { Seen } from "@/lib/gem-news";
-import type { GemTrouble } from "@/lib/gem-extension";
-
-/** Why a look brought no answer. "other-player": somebody else is signed in at GEM here.
- *  "unreadable": GEM's pages aren't what we know. */
-export type Trouble = GemTrouble | "other-player" | "unreadable";
 
 export interface GemMemory {
   /** What the player chose. Not there before they were asked. */
   on?: boolean;
+  /** When they started over, having no matches here: then what they deleted before comes in, too.
+   *  Until a look has worked. */
+  anew?: string;
   /** The last time GEM answered */
   checkedAt?: number;
   /** The last time we asked */
@@ -29,8 +28,11 @@ export interface GemMemory {
   seen?: Seen;
   /** The oldest day that the last look got to. Not there before the first look. */
   lastRead?: string;
-  /** GEM has events that don't come in by themselves (gem-news.ts), and the player doesn't know yet */
-  waiting?: boolean;
+  /** GEM had no matches with results at the last look */
+  empty?: boolean;
+  /** GEM has events that don't come in by themselves (gem-news.ts), and the player hasn't seen
+   *  them yet. None of them is older than this day. */
+  waiting?: string;
   /** What came in by itself, until the player has put it away or it's old */
   news?: { ids: string[]; at: number; achievements: string[] };
 }
@@ -50,6 +52,8 @@ export const NOTHING: GemState = { extension: null, reading: null, signingIn: fa
 const keyOf = (who: string) => `fab-gem-update:${who}`;
 let who: string | null = null;
 let state: GemState = NOTHING;
+/** What the browser had no room for. It holds until the page is closed. */
+const unsaved = new Map<string, GemMemory>();
 const listeners = new Set<() => void>();
 
 function show(next: Partial<GemState>): void {
@@ -61,9 +65,11 @@ const MINUTE = 60_000;
 /** News that nobody puts away is no news any more after two days. */
 const NEWS_STAYS = 2 * 24 * 60 * MINUTE;
 
-function read(player: string): GemMemory {
+/** What is kept for this player right now. Another tab may have changed it. */
+export function memoryOf(player: string): GemMemory {
   try {
-    const { news, ...memory } = JSON.parse(localStorage.getItem(keyOf(player)) ?? "{}") as GemMemory;
+    const kept = unsaved.get(player) ?? (JSON.parse(localStorage.getItem(keyOf(player)) ?? "{}") as GemMemory);
+    const { news, ...memory } = kept;
     return news && Date.now() - news.at < NEWS_STAYS ? { ...memory, news } : memory;
   } catch {
     return {};
@@ -80,41 +86,52 @@ export function subscribeToGem(listener: () => void): () => void {
 /** Whose updates the pages show: an account's id, "guest", or null for nobody. */
 export function showGemFor(player: string | null): void {
   who = player;
-  show({ reading: null, signingIn: false, memory: player ? read(player) : {} });
+  show({ reading: null, signingIn: false, memory: player ? memoryOf(player) : {} });
 }
 
 export const showExtension = (extension: string | null) => show({ extension });
 export const showReading = (reading: GemState["reading"]) => show({ reading });
 export const showSigningIn = (signingIn: boolean) => show({ signingIn });
 
-/** Changes what is kept for this player, starting from what is there now: another tab may have changed it. */
 export function keepForGem(player: string, change: (memory: GemMemory) => GemMemory): void {
-  const memory = change(read(player));
+  const memory = change(memoryOf(player));
   try {
     localStorage.setItem(keyOf(player), JSON.stringify(memory));
+    unsaved.delete(player);
   } catch {
-    // Storage is full or switched off: then it holds until the page is closed
+    unsaved.set(player, memory);
   }
   if (player === who) show({ memory });
+}
+
+/** For a guest whose matches have moved to an account. The next guest here can be somebody else. */
+export function forgetForGem(player: string): void {
+  unsaved.delete(player);
+  try {
+    localStorage.removeItem(keyOf(player));
+  } catch {
+    // Switched off: then there's nothing in it
+  }
+  if (player === who) show({ memory: {} });
 }
 
 /** Another tab has changed it. Returns whether that brought matches this tab doesn't know yet. */
 export function hearFromOtherTab(event: StorageEvent): boolean {
   if (!who || event.key !== keyOf(who)) return false;
   const before = state.memory.news?.at;
-  const memory = read(who);
+  const memory = memoryOf(who);
   show({ memory });
   return !!memory.news && memory.news.at !== before;
 }
 
 /** Whether everything from GEM is here, because we looked within the last day. */
-export function isUpToDate({ memory: { on, trouble, checkedAt = 0 } }: GemState, now: number): boolean {
-  return !!on && !trouble && now - checkedAt < 24 * 60 * MINUTE;
+export function isUpToDate({ memory: { on, trouble, waiting, checkedAt = 0 } }: GemState, now: number): boolean {
+  return !!on && !trouble && !waiting && now - checkedAt < 24 * 60 * MINUTE;
 }
 
 /** Whether to look by itself again: every half hour, a little sooner if GEM didn't answer. */
 export function isDue({ memory: { on, triedAt, trouble }, signingIn }: GemState, now: number): boolean {
   if (!on) return false;
   if (!triedAt || triedAt > now || (signingIn && trouble === "signed-out")) return true;
-  return now - triedAt >= (trouble === "no-answer" ? 10 : 30) * MINUTE;
+  return now - triedAt >= (trouble === "no-answer" || trouble === "failed" ? 10 : 30) * MINUTE;
 }

@@ -6,11 +6,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allStored, isSeen, matchesOf, newsSince, remember, whatToImport } from "@/lib/gem-news";
 import { toPayload, type GemEvent } from "@/lib/gem-reader";
+import { getDateOffset } from "@/lib/games/date";
 import {
+  forgetForGem,
   getGemState,
   isDue,
   isUpToDate,
   keepForGem,
+  memoryOf,
   NOTHING,
   showGemFor,
   type GemMemory,
@@ -67,7 +70,7 @@ function look(
   return { rounds: fresh.map((m) => m.notes), completed: completions.length, waiting, known };
 }
 const all = (id: number) => [1, 2, 3].map((round) => `Friday Armory ${id} | Round ${round}`);
-const NOTHING_NEW = { rounds: [], completed: 0, waiting: false };
+const NOTHING_NEW = { rounds: [], completed: 0, waiting: [] as string[] };
 
 const dec4 = armory(4, { date: "2026-12-04" });
 const dec11 = armory(11);
@@ -75,7 +78,7 @@ const dec18 = armory(18, { date: "2026-12-18" });
 
 test("only what isn't here yet comes in", () => {
   assert.deepEqual(look([dec11], stored(dec11)), { ...NOTHING_NEW, known: 3 });
-  assert.deepEqual(look([dec18, dec11], stored(dec11)), { rounds: all(18), completed: 0, waiting: false, known: 3 });
+  assert.deepEqual(look([dec18, dec11], stored(dec11)), { ...NOTHING_NEW, rounds: all(18), known: 3 });
   assert.equal(from(dec18)[0].extensionVersion, "2.6.0 auto", "can be told from imports by hand");
 });
 
@@ -85,47 +88,72 @@ test("a player without matches gets the whole history", () => {
 
 test("an older event that isn't here waits for the player", () => {
   const first = look([dec18, dec11, dec4], stored(dec11));
-  assert.deepEqual(first.rounds, all(18));
-  assert.ok(first.waiting);
+  assert.deepEqual(first, { ...NOTHING_NEW, rounds: all(18), waiting: ["2026-12-04"], known: 3 });
   // Of an event that is here, a round that is missing was taken off
   const [, ...two] = stored(dec4);
   assert.deepEqual(look([dec11, dec4], [...stored(dec11), ...two]), { ...NOTHING_NEW, known: 5 });
 });
 
 test("what a store reports late comes in, as the last look got to an older day", () => {
-  const { rounds, waiting } = look([dec18, dec11, dec4], stored(dec18, dec4), { lastRead: "2026-12-04" });
-  assert.deepEqual(rounds, all(11));
-  assert.ok(!waiting);
+  const late = look([dec18, dec11, dec4], stored(dec18, dec4), { lastRead: "2026-12-04" });
+  assert.deepEqual(late, { ...NOTHING_NEW, rounds: all(11), known: 6 });
 });
 
 test("two events on one day, one of them here", () => {
   const evening = armory(12, { name: "Skirmish" });
-  const { rounds, waiting } = look([evening, dec11], stored(dec11));
-  assert.deepEqual(rounds, ["Skirmish | Round 1", "Skirmish | Round 2", "Skirmish | Round 3"]);
-  assert.ok(!waiting);
+  const rounds = ["Skirmish | Round 1", "Skirmish | Round 2", "Skirmish | Round 3"];
+  assert.deepEqual(look([evening, dec11], stored(dec11)), { ...NOTHING_NEW, rounds, known: 3 });
 });
 
 test("an event on a day that was logged by hand waits, as it would be here twice", () => {
   const here = [...stored(dec11), byHand("2026-12-18")];
   const sunday = armory(20, { date: "2026-12-20" });
-  const { rounds, waiting } = look([sunday, dec18, dec11], here);
-  assert.deepEqual(rounds, all(20));
-  assert.ok(waiting);
+  assert.deepEqual(look([sunday, dec18, dec11], here), {
+    ...NOTHING_NEW,
+    rounds: all(20),
+    waiting: ["2026-12-18"],
+    known: 3,
+  });
+});
+
+test("a running event has no day yet, so nothing logged by hand in the last weeks may be the same", () => {
+  const today = from(armory(3, { date: "" }))[0].date;
+  const running = armory(3, { date: "" });
+  const long = armory(1, { date: getDateOffset(today, -60) });
+  // Played and logged three days ago, and the store hasn't closed the event
+  const here = [...stored(long), byHand(getDateOffset(today, -3))];
+  assert.deepEqual(look([running, long], here), { ...NOTHING_NEW, known: 3 });
+  // Once it's over the player decides, as it's the same day
+  const over = armory(3, { date: getDateOffset(today, -3) });
+  assert.deepEqual(look([over, long], here), { ...NOTHING_NEW, waiting: [getDateOffset(today, -3)], known: 3 });
+
+  assert.deepEqual(look([running, long], [...stored(long), byHand(getDateOffset(today, -40))]).rounds, all(3));
+  // Another event with a number from GEM, further back than the look has read
+  const [other] = stored(armory(2, { date: getDateOffset(today, -12) }));
+  assert.deepEqual(look([running, long], [...stored(long), { ...other, id: "other" }]).rounds, all(3));
 });
 
 test("an old import without GEM's numbers, a day off, isn't added a second time", () => {
   const old = stored(dec18).map((m) => ({ ...m, id: `old-${m.id}`, date: "2026-12-17", gemEventId: undefined }));
-  assert.deepEqual(look([dec18, dec11], [...stored(dec11), ...old]), { ...NOTHING_NEW, waiting: true, known: 3 });
+  assert.deepEqual(look([dec18, dec11], [...stored(dec11), ...old]), {
+    ...NOTHING_NEW,
+    waiting: ["2026-12-18"],
+    known: 3,
+  });
 });
 
 test("an event that is over but has no day waits, as it would be saved under today's date", () => {
   const unclear = { ...dec18, date: "" };
-  assert.deepEqual(look([unclear, dec11], stored(dec11)), { ...NOTHING_NEW, waiting: true, known: 3 });
+  assert.deepEqual(look([unclear, dec11], stored(dec11)), { ...NOTHING_NEW, waiting: [""], known: 3 });
   assert.deepEqual(look([unclear], stored(dec18)), { ...NOTHING_NEW, known: 3 });
 });
 
 test("with only matches logged by hand here, the first import is looked over", () => {
-  assert.deepEqual(look([dec18, dec11], [byHand("2025-03-02")]), { ...NOTHING_NEW, waiting: true, known: 0 });
+  assert.deepEqual(look([dec18, dec11], [byHand("2025-03-02")]), {
+    ...NOTHING_NEW,
+    waiting: ["2026-12-18", "2026-12-11"],
+    known: 0,
+  });
   // From then on the last look tells what is news
   assert.deepEqual(look([dec18], [byHand("2025-03-02")], { lastRead: "2026-12-11" }).rounds, all(18));
 });
@@ -183,7 +211,7 @@ test("an event that was there at the last look brings nothing, and doesn't make 
     matches.map((m) => m.notes),
     ["Skirmish | Round 1", "Skirmish | Round 2", "Skirmish | Round 3"],
   );
-  assert.ok(!waiting);
+  assert.deepEqual(waiting, []);
 });
 
 test("the newest events are kept, running ones before all others", () => {
@@ -223,6 +251,7 @@ test("looks every half hour, sooner after no answer, and at once after signing i
   assert.ok(due({ on: true, triedAt: ago(30) }));
   assert.ok(!due({ on: true, triedAt: ago(9), trouble: "no-answer" }));
   assert.ok(due({ on: true, triedAt: ago(10), trouble: "no-answer" }));
+  assert.ok(due({ on: true, triedAt: ago(10), trouble: "failed" }));
   assert.ok(!due({ on: true, triedAt: ago(1), trouble: "signed-out" }));
   assert.ok(due({ on: true, triedAt: ago(1), trouble: "signed-out" }, true));
   assert.ok(due({ on: true, triedAt: now + 60_000 }), "the clock was set back");
@@ -235,19 +264,52 @@ test("up to date means: on, no trouble, and looked within a day", () => {
   assert.ok(is({ on: true, checkedAt: now - 23 * 3_600_000 }));
   assert.ok(!is({ on: true, checkedAt: now - 25 * 3_600_000 }));
   assert.ok(!is({ on: true, checkedAt: now, trouble: "signed-out" }));
+  assert.ok(!is({ on: true, checkedAt: now, waiting: "2026-12-04" }), "some events wait for the player");
   assert.ok(!is({ on: false, checkedAt: now }));
   assert.ok(!is({ on: true }));
 });
 
-test("news nobody puts away is gone after two days", () => {
+/** The browser's storage, with or without room */
+function storage({ full = false } = {}) {
   const store = new Map<string, string>();
+  const room = { full };
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
     value: {
       getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => store.set(key, value),
+      setItem: (key: string, value: string) => {
+        if (room.full) throw new Error("QuotaExceededError");
+        store.set(key, value);
+      },
+      removeItem: (key: string) => store.delete(key),
     },
   });
+  return room;
+}
+
+test("a browser without room for it still knows until the page is closed", () => {
+  const room = storage();
+  keepForGem("wren", () => ({ on: false }));
+  room.full = true;
+  keepForGem("wren", (memory) => ({ ...memory, on: true }));
+  keepForGem("wren", (memory) => ({ ...memory, checkedAt: 5 }));
+  assert.deepEqual(memoryOf("wren"), { on: true, checkedAt: 5 });
+  room.full = false;
+  keepForGem("wren", (memory) => ({ ...memory, checkedAt: 6 }));
+  assert.deepEqual(JSON.parse(localStorage.getItem("fab-gem-update:wren")!), { on: true, checkedAt: 6 });
+});
+
+test("a guest who moved to an account leaves nothing for the next one", () => {
+  storage();
+  showGemFor("guest");
+  keepForGem("guest", () => ({ on: true, gemId: PLAYER }));
+  forgetForGem("guest");
+  assert.deepEqual(memoryOf("guest"), {});
+  assert.deepEqual(getGemState().memory, {});
+});
+
+test("news nobody puts away is gone after two days", () => {
+  storage();
   const hours = (n: number) => Date.now() - n * 3_600_000;
   keepForGem("wren", () => ({ on: true, news: { ids: ["a"], at: hours(47), achievements: [] } }));
   showGemFor("wren");

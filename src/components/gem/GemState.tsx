@@ -5,7 +5,8 @@ import Link from "next/link";
 import { AlertTriangle, Check, RefreshCw } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGemUpdate } from "@/hooks/useGemUpdate";
-import { showSigningIn, type Trouble } from "@/lib/gem-update-state";
+import type { Trouble } from "@/lib/gem-extension";
+import { showSigningIn } from "@/lib/gem-update-state";
 
 const MINUTE = 60_000;
 
@@ -81,6 +82,8 @@ export function GemTrouble({ trouble, otherGemId }: { trouble: Trouble; otherGem
       return "GEM's pages look different from what we know, so nothing came in. We'll need a moment to catch up.";
     case "no-answer":
       return "GEM didn't answer. Please try again in a few minutes.";
+    case "failed":
+      return "That didn't work. Check your connection and load this page again.";
   }
 }
 
@@ -132,7 +135,7 @@ export function GemStateLine({ className = "" }: { className?: string }) {
         {memory.waiting && !reading && !trouble && (
           <p>
             GEM has more events that aren&apos;t here yet.{" "}
-            <Link href="/import" onClick={stopWaiting} className={link}>
+            <Link href="/import" className={link}>
               Look them over
             </Link>{" "}
             or{" "}

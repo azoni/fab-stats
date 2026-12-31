@@ -6,7 +6,7 @@ import { GemProgress, GemTrouble } from "./GemState";
 export function GemStart() {
   const { extension, reading, memory, setOn } = useGemUpdate();
   if (!extension) return null;
-  const nothingThere = !!memory.checkedAt && !memory.trouble;
+  const nothingThere = memory.empty && !memory.trouble;
   return (
     <section className="rounded-xl border border-fab-gold/40 bg-fab-surface p-4 sm:p-5">
       <h2 className="text-lg font-bold text-fab-text">Your GEM history is one click away</h2>
@@ -33,7 +33,7 @@ export function GemStart() {
             onClick={() => setOn(true, { anew: true })}
             className="mt-4 min-h-11 rounded-md bg-fab-gold px-6 text-sm font-bold text-fab-bg transition-colors hover:bg-fab-gold-light"
           >
-            {memory.checkedAt || memory.trouble ? "Try again" : "Get my matches"}
+            {nothingThere || memory.trouble ? "Try again" : "Get my matches"}
           </button>
         </>
       )}

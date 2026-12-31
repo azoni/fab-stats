@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 import { auth, prepareGoogleSignInIfNeeded } from "@/lib/firebase";
 import { getMatchesByUserId, getProfile, importMatchesFirestore, waitForProfile } from "@/lib/firestore-storage";
+import { forgetForGem } from "@/lib/gem-update-state";
 import { loadMatches } from "@/lib/match-store";
 import { checkIsAdmin } from "@/lib/admin-check";
 import { setActivityUsername } from "@/lib/activity-log";
@@ -120,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
           }
           clearAllData();
+          forgetForGem("guest");
           localStorage.removeItem(GUEST_KEY);
         } catch (err) {
           console.error("Guest → account data migration failed; keeping local data:", err);

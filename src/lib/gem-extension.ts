@@ -17,12 +17,25 @@ interface Answer {
 }
 type Ask = (question: Question) => Promise<Answer | undefined>;
 
-export type GemTrouble = "signed-out" | "no-answer";
+/** Why nothing came from GEM. "other-player": somebody else is signed in there. "unreadable":
+ *  its pages aren't what we know. "failed": it didn't get as far as GEM, or not back. */
+export type Trouble = "signed-out" | "no-answer" | "other-player" | "unreadable" | "failed";
 
 export class GemError extends Error {
-  constructor(readonly trouble: GemTrouble) {
+  constructor(
+    readonly trouble: Trouble,
+    /** With "other-player": the number of whoever is signed in */
+    readonly otherGemId?: string,
+  ) {
     super(`GEM: ${trouble}`);
   }
+}
+
+/** What the pages say about it */
+export function troubleIn(e: unknown): { trouble: Trouble; otherGemId?: string } {
+  if (e instanceof GemError) return { trouble: e.trouble, otherGemId: e.otherGemId };
+  console.error("Getting matches from GEM failed:", e);
+  return { trouble: "failed", otherGemId: undefined };
 }
 
 interface ChromeOnPages {
