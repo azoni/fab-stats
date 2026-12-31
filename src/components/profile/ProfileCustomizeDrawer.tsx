@@ -186,8 +186,9 @@ export function ProfileCustomizeDrawer({
     if (!open) return;
     const h = (e: KeyboardEvent) => {
       // Ignore Escape if a picker opened from the drawer is on top (it handles
-      // its own dismissal) — don't close the drawer + lose the links draft.
-      if (e.key === "Escape" && !overlayOpenRef.current) onClose();
+      // its own dismissal, and is gone by the time the key gets here) — don't
+      // close the drawer + lose the links draft.
+      if (e.key === "Escape" && !e.defaultPrevented && !overlayOpenRef.current) onClose();
     };
     window.addEventListener("keydown", h);
     const prev = document.activeElement as HTMLElement | null;

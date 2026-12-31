@@ -43,6 +43,7 @@ const changelog: Entry[] = [
       { type: "new", text: "The cards in a pack compare you with all players who imported their 2026, and every new import counts within minutes. So a card can still become rarer, or less rare." },
       { type: "fixed", text: "On iPhones and in Safari, the pictures of share cards have their background painting again. On small phones, the share button of your results no longer hides below the card." },
       { type: "fixed", text: "A profile, group, or tier list that you share with your phone's own share button opens for others as well. The link could lead them to the home page." },
+      { type: "fixed", text: "You can choose emblems and badges for your profile on phones again. Their window used to open behind the panel, where nobody could see it." },
       { type: "new", text: "Your first import is done in one step: everything is saved right away, and heroes that GEM doesn't know can wait. Pick a hero and tick all the events where you played it, right after the import or any time with \"Set heroes\" on the Events page." },
       { type: "improved", text: "The bookmarklet reads your whole GEM history with one tap, on phones too, and brings along events that are still running. It used to read one page at a time. If you have it already, there's nothing to set up again." },
       { type: "fixed", text: "You can drag the bookmarklet to your bookmarks bar again. The bookmark you got that way did nothing." },
