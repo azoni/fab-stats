@@ -41,6 +41,11 @@
   opacity: 1;
   transition: opacity 0.7s;
 }
+/* Who was here before gets other buttons, once it's clear whether they are signed in.
+   `data-known` comes from the script in layout.tsx. */
+:global(html[data-known]) .forNewcomers {
+  visibility: hidden;
+}
 @media (min-width: 48rem) {
   .foil {
     width: 50%;

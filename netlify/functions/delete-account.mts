@@ -12,6 +12,7 @@ import { getStorage } from "firebase-admin/storage";
 import { getAdminApp, getAdminDb } from "./firebase-admin.ts";
 import { verifyFirebaseToken } from "./verify-auth.ts";
 import { deleteAccountData } from "./lib/account-deletion.ts";
+import { removeLinks } from "./lib/wrapped-links.ts";
 
 const STORAGE_BUCKET = "fab-stats-fc757.firebasestorage.app";
 const FRESH_SECONDS = 10 * 60;
@@ -36,6 +37,8 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   try {
+    // First, because this also takes the foils out of the cache
+    await removeLinks(getAdminDb(), player.uid);
     await deleteAccountData(getAdminDb(), player, removeFiles);
     await getAuth(getAdminApp()).deleteUser(player.uid);
     return json({ deleted: true });

@@ -19,6 +19,8 @@ const HAS_OWN_GUARD = new Set([
 function isPublicPath(pathname: string): boolean {
   // Have their own check: visitors get their page at once (components/home/Home.tsx)
   if (pathname === "/" || pathname === "/wrapped") return true;
+  // Links to foils: most who open one are new here, and the foil is in the page already
+  if (pathname.startsWith("/wrapped/")) return true;
   if (pathname === "/login" || pathname === "/auth/action") return true;
   if (pathname.startsWith("/player/")) return true;
   if (pathname === "/search") return true;
