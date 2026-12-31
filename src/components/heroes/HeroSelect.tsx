@@ -11,11 +11,13 @@ interface HeroSelectProps {
   format?: string;
   /** Show a "Clear hero" option at the top of the dropdown */
   allowClear?: boolean;
+  /** For a field that appears because somebody pressed something to choose a hero */
+  startOpen?: boolean;
 }
 
-export function HeroSelect({ value, onChange, label, format, allowClear }: HeroSelectProps) {
+export function HeroSelect({ value, onChange, label, format, allowClear, startOpen = false }: HeroSelectProps) {
   const [query, setQuery] = useState("");
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(startOpen);
   const [highlighted, setHighlighted] = useState(0);
   const [openUpward, setOpenUpward] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);

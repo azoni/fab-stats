@@ -103,6 +103,9 @@ interface HeroSegment {
   toRound: string;
 }
 
+/** "Unknown" counts as no hero, so that the field to choose one starts empty. */
+const knownHero = (hero?: string) => (hero && hero !== "Unknown" ? hero : "");
+
 export function EventCard({ event, playerName, obfuscateOpponents = false, visibleOpponents, editable = false, venues, onUpdateMatches, onSetDecklist, onDeleteEvent, onDeleteMatch, missingGemId }: EventCardProps) {
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
@@ -633,11 +636,12 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                             {editingOppHeroId === match.id ? (
                               <div className="w-full">
                                 <HeroSelect
-                                  value={match.opponentHero || ""}
+                                  value={knownHero(match.opponentHero)}
                                   onChange={(hero) => saveOpponentHero(match, hero)}
                                   label="Opponent hero"
                                   format={match.format}
                                   allowClear
+                                  startOpen
                                 />
                               </div>
                             ) : savingOppHeroId === match.id ? (
@@ -679,11 +683,12 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
                       {editingOppHeroId === match.id ? (
                         <div className="w-40">
                           <HeroSelect
-                            value={match.opponentHero || ""}
+                            value={knownHero(match.opponentHero)}
                             onChange={(hero) => saveOpponentHero(match, hero)}
                             label="Opponent hero"
                             format={match.format}
                             allowClear
+                            startOpen
                           />
                         </div>
                       ) : (() => {
