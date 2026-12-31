@@ -45,3 +45,6 @@ next-env.d.ts
 
 # Locally-downloaded FAB asset cache (scraped via scripts/download-fab-assets*.ps1)
 /vendor/
+
+# Firefox's package of the extension: every build packs it anew
+/public/fab-stats-extension-firefox.zip

@@ -1,31 +1,32 @@
 # Publishing the FaB Stats extension to Firefox (AMO)
 
-The extension code is already Firefox-compatible (no `chrome.*`/`browser.*` APIs — only
-standard web APIs) and the manifest is AMO-ready. This is the one-time checklist to get it
+The manifest is AMO-ready. This is the one-time checklist to get it
 listed on [addons.mozilla.org](https://addons.mozilla.org) (AMO) so Firefox users get a
 permanent, one-click "Add to Firefox" install with automatic updates.
 
-The same `extension/` source ships to both Chrome and Firefox — Chrome ignores the
-`browser_specific_settings` block, so there is **one codebase, one build**.
+Chrome and Firefox get the same `extension/` source, but **a package each**. Firefox lets no
+website talk to an extension, so its package has one more script (`extension/firefox/bridge.js`,
+on www.fabstats.net) and a slightly different manifest: `extension/firefox/manifest.json` holds
+what differs, and `scripts/zip-extension.mjs` puts the two together.
 
 > Keep this guide at the repo root, **not** inside `extension/` — `scripts/zip-extension.mjs`
-> bundles every file in `extension/` into the uploaded package.
+> bundles every file in `extension/` into the uploaded packages.
 
 ---
 
 ## 1. Build the upload artifact
 
 ```bash
-npm run build:ext        # writes public/fab-stats-extension.zip
+npm run build:ext        # writes both packages into public/
 ```
 
-Upload `public/fab-stats-extension.zip` to AMO. (This is the same zip the site serves for the
-manual-install fallback.)
+Upload `public/fab-stats-extension-firefox.zip` to AMO. (This is the same zip the site serves for
+the manual-install fallback.) `public/fab-stats-extension.zip` is the one for the Chrome Web Store.
 
 Sanity-check it first — should print `errors 0`:
 
 ```bash
-npx web-ext lint --source-dir extension
+npx web-ext lint --source-dir public/fab-stats-extension-firefox.zip
 ```
 
 > Expect 3 `UNSAFE_VAR_ASSIGNMENT` warnings for `innerHTML` in `content.js`. These are
@@ -56,7 +57,7 @@ The manifest declares:
 "data_collection_permissions": { "required": ["websiteContent"] }
 ```
 
-…because the extension reads your GEM match history (website content) and transmits it to
+…because the extension reads your GEM match history (website content) and hands it to
 fabstats.net. On the AMO form, answer the data-collection questions to match: **Website
 content — required**. Mismatches between the form and the manifest get flagged in review.
 
@@ -64,12 +65,12 @@ content — required**. Mismatches between the form and the manifest get flagged
 
 Required because we declare data collection. Use the existing page:
 **https://www.fabstats.net/privacy** (source: `src/app/privacy/page.tsx`). Make sure it
-mentions that the browser extension reads your GEM match history and sends it to your FaB Stats
-account at your explicit action.
+mentions that the browser extension reads your GEM match history and hands it to your FaB Stats
+account: when you start an import, and while you have the updates from GEM turned on.
 
 ## 6. Source code
 
-Not required — `content.js` ships **unminified/unobfuscated**, so AMO's "provide source code"
+Not required — all scripts ship **unminified/unobfuscated**, so AMO's "provide source code"
 requirement does not apply. If that ever changes (a build step that minifies), AMO will require
 a source upload + build instructions.
 
@@ -91,10 +92,14 @@ AMO requires a unique version per upload. For each update:
 1. Bump the version in **both** `extension/manifest.json` and the `VERSION` constant in
    `extension/content.js` (keep them in sync; `VERSION` is recorded on every import).
 2. `npm run build:ext`
-3. Developer Hub → the listing → **Upload New Version** → upload the new zip.
+3. Developer Hub → the listing → **Upload New Version** → upload the new Firefox zip.
 
-Keeping the Chrome and Firefox versions identical is the simplest policy — publish the same
-bumped zip to both stores.
+Keeping the Chrome and Firefox versions identical is the simplest policy — publish both packages
+at the same time.
+
+Firefox gives an update no access to websites the version before didn't ask for (only a fresh
+install gets that). Whoever had the extension before 2.6 has to allow www.fabstats.net once; the
+import page and the settings say how (`FirefoxAccess.tsx`).
 
 ## Compatibility notes
 

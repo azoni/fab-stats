@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "FaB Stats - GEM Exporter",
-  "version": "2.5.0",
-  "description": "Export your Flesh and Blood match history from GEM to FaB Stats. Uses structured parsing for accurate data extraction.",
+  "version": "2.6.0",
+  "description": "Bring your Flesh and Blood match history from GEM to FaB Stats. New matches can come in by themselves, if you like.",
   "browser_specific_settings": {
     "gecko": {
       "id": "fabstats@fabstats.net",
@@ -20,10 +20,17 @@
     "48": "icon48.png",
     "128": "icon128.png"
   },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": ["https://gem.fabtcg.com/*"],
+  "externally_connectable": {
+    "matches": ["https://www.fabstats.net/*"]
+  },
   "content_scripts": [
     {
       "matches": ["https://gem.fabtcg.com/*"],
-      "js": ["content.js"],
+      "js": ["gem-reader.js", "content.js"],
       "run_at": "document_idle"
     }
   ]

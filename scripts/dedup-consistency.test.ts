@@ -65,7 +65,7 @@ const EXTENSION = extensionOf(
 );
 
 test("extension and site read dates alike", () => {
-  // Copy of parseDate in extension/content.js
+  // Copy of parseDate in extension/gem-reader.js
   const extensionDate = (text: string) => {
     const cleaned = text.replace(/,?\s*\d{1,2}:\d{2}\s*(AM|PM)?\s*$/i, "").trim().replace(/(\w{3})\.\s/, "$1 ");
     const d = new Date(cleaned + " UTC");

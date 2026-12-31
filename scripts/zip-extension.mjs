@@ -1,4 +1,6 @@
-// Zips extension directories into public/*.zip
+// Packs the browser extension into public/*.zip: one for Chrome (and Edge, Brave, Opera), one
+// for Firefox. They differ only in what extension/firefox holds: Firefox lets no website talk
+// to an extension, so a small script on fabstats.net does it there.
 // Works cross-platform (Node 18+ built-in zip support not available, so we use zlib manually)
 
 import { readdirSync, readFileSync, writeFileSync, statSync } from "fs";
@@ -41,15 +43,13 @@ function crc32(buf) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function zipDirectory(extDir, outPath) {
-  const files = getFiles(extDir);
+/** files: a map of the name in the zip to the content */
+function zip(files, outPath) {
   const parts = [];
   const centralDir = [];
   let offset = 0;
 
-  for (const filePath of files) {
-    const relPath = relative(extDir, filePath).replace(/\\/g, "/");
-    const raw = readFileSync(filePath);
+  for (const [relPath, raw] of files) {
     const compressed = deflateRawSync(raw);
     const crc = crc32(raw);
     const { time, date } = dosTime(new Date());
@@ -105,16 +105,29 @@ function zipDirectory(extDir, outPath) {
   eocd.writeUInt32LE(0x06054b50, 0);
   eocd.writeUInt16LE(0, 4); // disk number
   eocd.writeUInt16LE(0, 6); // central dir disk
-  eocd.writeUInt16LE(files.length, 8);
-  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt16LE(files.size, 8);
+  eocd.writeUInt16LE(files.size, 10);
   eocd.writeUInt32LE(centralDirBuf.length, 12);
   eocd.writeUInt32LE(centralDirOffset, 16);
   eocd.writeUInt16LE(0, 20); // comment length
 
   const zip = Buffer.concat([...parts, centralDirBuf, eocd]);
   writeFileSync(outPath, zip);
-  console.log(`Zipped ${files.length} files → ${outPath} (${zip.length} bytes)`);
+  console.log(`Zipped ${files.size} files → ${outPath} (${zip.length} bytes)`);
 }
 
-// Zip extension
-zipDirectory("extension", join("public", "fab-stats-extension.zip"));
+const read = (dir) =>
+  new Map(getFiles(dir).map((file) => [relative(dir, file).replace(/\\/g, "/"), readFileSync(file)]));
+
+const chrome = read("extension");
+for (const name of [...chrome.keys()]) if (name.startsWith("firefox/")) chrome.delete(name);
+
+// Firefox: the same files and manifest, with the entries of firefox/manifest.json in place of
+// Chrome's (null takes one out)
+const firefox = new Map([...chrome, ...read(join("extension", "firefox"))]);
+const manifest = { ...JSON.parse(chrome.get("manifest.json")), ...JSON.parse(firefox.get("manifest.json")) };
+for (const key of Object.keys(manifest)) if (manifest[key] === null) delete manifest[key];
+firefox.set("manifest.json", Buffer.from(JSON.stringify(manifest, null, 2) + "\n"));
+
+zip(chrome, join("public", "fab-stats-extension.zip"));
+zip(firefox, join("public", "fab-stats-extension-firefox.zip"));

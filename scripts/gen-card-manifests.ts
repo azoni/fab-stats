@@ -11,7 +11,7 @@
  * runtime and heroes.ts still applies LL_OVERRIDES / FORMAT_ADD_OVERRIDES, so
  * the manifests are the PRE-sort, PRE-override arrays.
  *
- * Also rewrites the hero names inside extension/content.js and
+ * Also rewrites the hero names inside extension/gem-reader.js and
  * public/bookmarklet.js, which run on GEM's pages and can't load the manifest.
  *
  *   npx tsx scripts/gen-card-manifests.ts          # regenerate (every package bump)
@@ -157,7 +157,7 @@ function withHeroNames(file: string): { current: string; next: string } {
   const names = heroNameLines().replaceAll("\n", eol);
   return { current, next: current.replace(markers, (_, begin: string, end: string) => `${begin}${names}${eol === "\n" ? "" : "\r"}${end}`) };
 }
-const IMPORTERS = ["extension/content.js", "public/bookmarklet.js"].map((file) => ({ file, ...withHeroNames(file) }));
+const IMPORTERS = ["extension/gem-reader.js", "public/bookmarklet.js"].map((file) => ({ file, ...withHeroNames(file) }));
 
 if (process.argv.includes("--check")) {
   let drift = false;

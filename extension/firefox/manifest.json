@@ -1,0 +1,18 @@
+{
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "externally_connectable": null,
+  "content_scripts": [
+    {
+      "matches": ["https://gem.fabtcg.com/*"],
+      "js": ["gem-reader.js", "content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.fabstats.net/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    }
+  ]
+}
