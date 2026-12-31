@@ -6,7 +6,11 @@ import { useMatches } from "@/hooks/useMatches";
 import { findExtension, troubleIn, type Trouble } from "@/lib/gem-extension";
 import type { PasteImportResult } from "@/lib/gem-paste-import";
 import { showSigningIn } from "@/lib/gem-update-state";
-import { GemProgress, GemTrouble } from "./GemState";
+import { GemProgress, GemTrouble, SignInAtGem } from "./GemState";
+
+const BUTTON = "inline-flex min-h-11 items-center rounded-md px-5 text-sm transition-colors";
+const GOLD = `${BUTTON} bg-fab-gold font-bold text-fab-bg hover:bg-fab-gold-light`;
+const PLAIN = `${BUTTON} border border-fab-border font-semibold text-fab-text hover:border-fab-gold/45 hover:text-fab-gold`;
 
 interface GemImportProps {
   /** Hands over what GEM had. `onlyNew`: the player asked for what's missing here, not for everything. */
@@ -99,30 +103,29 @@ function FromGem({ onRead }: GemImportProps) {
         <>
           {(problem || nothing) && (
             <p role="status" className="mt-3 text-sm text-fab-text">
-              {problem ? <GemTrouble {...problem} /> : "GEM has no matches with results for you yet."}
+              {problem ? <GemTrouble {...problem} hasButton /> : "GEM has no matches with results for you yet."}
             </p>
           )}
           <div className="mt-4 flex flex-wrap gap-2">
-            {hasMatches && (
-              <button
-                type="button"
-                onClick={() => void read(false)}
-                className="min-h-11 rounded-md bg-fab-gold px-5 text-sm font-bold text-fab-bg transition-colors hover:bg-fab-gold-light"
-              >
-                Get new matches
-              </button>
+            {problem?.trouble === "signed-out" ? (
+              <>
+                <SignInAtGem className={GOLD}>Sign in at GEM</SignInAtGem>
+                <button type="button" onClick={() => void read(problem.everything)} className={PLAIN}>
+                  Try again
+                </button>
+              </>
+            ) : (
+              <>
+                {hasMatches && (
+                  <button type="button" onClick={() => void read(false)} className={GOLD}>
+                    Get new matches
+                  </button>
+                )}
+                <button type="button" onClick={() => void read(true)} className={hasMatches ? PLAIN : GOLD}>
+                  {hasMatches ? "Read my whole history" : "Get my matches"}
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              onClick={() => void read(true)}
-              className={`min-h-11 rounded-md px-5 text-sm transition-colors ${
-                hasMatches
-                  ? "border border-fab-border font-semibold text-fab-text hover:border-fab-gold/45 hover:text-fab-gold"
-                  : "bg-fab-gold font-bold text-fab-bg hover:bg-fab-gold-light"
-              }`}
-            >
-              {hasMatches ? "Read my whole history" : "Get my matches"}
-            </button>
           </div>
         </>
       )}

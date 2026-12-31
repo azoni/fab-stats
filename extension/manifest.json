@@ -30,7 +30,7 @@
   "content_scripts": [
     {
       "matches": ["https://gem.fabtcg.com/*"],
-      "js": ["gem-reader.js", "content.js"],
+      "js": ["gem-reader.js", "signed-in.js", "content.js"],
       "run_at": "document_idle"
     }
   ]
