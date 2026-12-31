@@ -420,10 +420,11 @@ export default function TrendsPage() {
         return { hero, wins: w, losses: l, draws: d, total, winRate: total > 0 ? Math.round((w / total) * 100) : 0 };
       })
       .filter((m) => m.total >= 3);
-    const sorted = [...all].sort((a, b) => b.winRate - a.winRate || b.total - a.total);
+    // No hero in both lists: with few opponents, the same 40% stood among the best and the toughest
+    const best = all.filter((m) => m.winRate >= 50).sort((a, b) => b.winRate - a.winRate || b.total - a.total).slice(0, 5);
     return {
-      best: sorted.slice(0, 5),
-      worst: [...all].sort((a, b) => a.winRate - b.winRate || b.total - a.total).slice(0, 5),
+      best,
+      worst: all.filter((m) => !best.includes(m)).sort((a, b) => a.winRate - b.winRate || b.total - a.total).slice(0, 5),
     };
   }, [filteredMatches]);
 
@@ -566,7 +567,7 @@ export default function TrendsPage() {
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <HomeTabs />
 
       {/* Header */}
@@ -593,9 +594,9 @@ export default function TrendsPage() {
         )}
       </div>
 
-      {/* Filter Bar — sticky */}
-      <div className="sticky top-0 z-30 -mx-4 px-4 py-2 bg-fab-bg/95 backdrop-blur-sm border-b border-transparent [&:not(:first-child)]:border-fab-border/30">
-      <div className="flex gap-2 flex-wrap items-center">
+      {/* Filter Bar — sticky. On phones below the site's header, in two lines that scroll sideways. */}
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] md:top-0 z-30 -mx-4 px-4 py-2 bg-fab-bg/95 backdrop-blur-sm border-b border-transparent [&:not(:first-child)]:border-fab-border/30">
+      <div className="flex gap-2 items-center max-md:overflow-x-auto scrollbar-hide max-md:*:shrink-0 md:flex-wrap">
         <select
           value={filterFormat}
           onChange={(e) => setFilterFormat(e.target.value)}
@@ -644,13 +645,13 @@ export default function TrendsPage() {
           ))}
         </div>
         {isFiltered && (
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-fab-dim">
+          <div className="flex items-center gap-2 max-md:order-first">
+            <span className="text-xs text-fab-dim max-md:hidden">
               {filteredMatches.length} of {matches.length} matches
             </span>
             <button
               onClick={() => { setFilterFormat("all"); setFilterEventType("all"); setFilterHero("all"); setFilterTimeRange("all"); }}
-              className="text-xs text-fab-gold hover:underline"
+              className="text-xs text-fab-gold hover:underline max-md:min-h-9 max-md:px-1"
             >
               Clear
             </button>
@@ -659,7 +660,7 @@ export default function TrendsPage() {
       </div>
 
       {/* Section Quick Nav */}
-      <div className="flex gap-1.5 flex-wrap mt-2">
+      <div className="mt-2 flex gap-1.5 max-md:overflow-x-auto scrollbar-hide md:flex-wrap">
         {[
           ["stats", "Overview"],
           ["rolling", "Win Rate"],
@@ -673,7 +674,7 @@ export default function TrendsPage() {
           <button
             key={id}
             onClick={() => document.getElementById(`section-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-            className="px-2 py-0.5 rounded text-[10px] font-medium text-fab-dim hover:text-fab-text hover:bg-fab-surface transition-colors"
+            className="shrink-0 whitespace-nowrap px-2 py-0.5 max-md:py-1.5 rounded text-[10px] max-md:text-xs font-medium text-fab-dim hover:text-fab-text hover:bg-fab-surface transition-colors"
           >
             {label}
           </button>
@@ -694,7 +695,7 @@ export default function TrendsPage() {
       ) : (
       <>
       {/* Stat Cards — Row 1 */}
-      <div id="section-stats" className="grid grid-cols-2 sm:grid-cols-4 gap-3 scroll-mt-24">
+      <div id="section-stats" className="grid grid-cols-2 sm:grid-cols-4 gap-3 scroll-mt-40 md:scroll-mt-24">
         <StatCard label="Total Matches" value={filteredMatches.length.toString()} />
         <StatCard
           label="Overall Win Rate"
@@ -921,16 +922,16 @@ export default function TrendsPage() {
 
       {/* Best & Worst Opponent Matchups */}
       {(opponentMatchups.best.length > 0 || opponentMatchups.worst.length > 0) && (
-        <div id="section-matchups" className="grid grid-cols-1 lg:grid-cols-2 gap-6 scroll-mt-24">
+        <div id="section-matchups" className="grid grid-cols-1 lg:grid-cols-2 gap-6 scroll-mt-40 md:scroll-mt-24">
           {opponentMatchups.best.length > 0 && (
-            <CollapsibleSection id="bestMU" title="Best Matchups" subtitle="Opponent heroes you dominate (min 3 matches)" collapsed={collapsed} toggle={toggle}>
+            <CollapsibleSection id="bestMU" title="Best Matchups" subtitle="Your highest win rates against opponents' heroes (min 3 matches)" collapsed={collapsed} toggle={toggle}>
               <div className="space-y-2.5">
                 {opponentMatchups.best.map((m) => (
                   <div key={m.hero}>
                     <div className="flex items-center justify-between text-sm mb-1">
                       <span className="text-fab-text">{m.hero}</span>
                       <span className="text-fab-dim">
-                        {m.wins}W-{m.losses}L{" "}
+                        {m.wins}W-{m.losses}L{m.draws > 0 && `-${m.draws}D`}{" "}
                         <span className="text-fab-win font-medium">{m.winRate}%</span>
                       </span>
                     </div>
@@ -944,19 +945,19 @@ export default function TrendsPage() {
           )}
 
           {opponentMatchups.worst.length > 0 && (
-            <CollapsibleSection id="worstMU" title="Toughest Matchups" subtitle="Opponent heroes you struggle against (min 3 matches)" collapsed={collapsed} toggle={toggle}>
+            <CollapsibleSection id="worstMU" title="Toughest Matchups" subtitle="Your lowest win rates against opponents' heroes (min 3 matches)" collapsed={collapsed} toggle={toggle}>
               <div className="space-y-2.5">
                 {opponentMatchups.worst.map((m) => (
                   <div key={m.hero}>
                     <div className="flex items-center justify-between text-sm mb-1">
                       <span className="text-fab-text">{m.hero}</span>
                       <span className="text-fab-dim">
-                        {m.wins}W-{m.losses}L{" "}
-                        <span className="text-fab-loss font-medium">{m.winRate}%</span>
+                        {m.wins}W-{m.losses}L{m.draws > 0 && `-${m.draws}D`}{" "}
+                        <span className={`font-medium ${m.winRate >= 50 ? "text-fab-win" : "text-fab-loss"}`}>{m.winRate}%</span>
                       </span>
                     </div>
                     <div className="h-1.5 bg-fab-bg rounded-full overflow-hidden">
-                      <div className="h-full rounded-full bg-fab-loss" style={{ width: `${Math.min(m.winRate, 100)}%` }} />
+                      <div className={`h-full rounded-full ${m.winRate >= 50 ? "bg-fab-win" : "bg-fab-loss"}`} style={{ width: `${Math.min(m.winRate, 100)}%` }} />
                     </div>
                   </div>
                 ))}
@@ -1171,7 +1172,7 @@ export default function TrendsPage() {
                 <div className="flex items-center justify-between text-sm mb-1">
                   <span className="text-fab-text truncate mr-3">{v.venue}</span>
                   <span className="text-fab-dim shrink-0">
-                    {v.wins}W-{v.losses}L ({v.totalMatches}){" "}
+                    {v.wins}W-{v.losses}L{v.draws > 0 && `-${v.draws}D`} ({v.totalMatches}){" "}
                     <span className={`font-medium ${v.winRate >= 50 ? "text-fab-win" : "text-fab-loss"}`}>
                       {Math.round(v.winRate)}%
                     </span>
@@ -1363,7 +1364,7 @@ function CollapsibleSection({ id, title, subtitle, collapsed, toggle, children }
 }) {
   const isCollapsed = collapsed.has(id);
   return (
-    <div id={`section-${id}`} className="bg-fab-surface border border-fab-border rounded-lg overflow-hidden scroll-mt-24">
+    <div id={`section-${id}`} className="bg-fab-surface border border-fab-border rounded-lg overflow-hidden scroll-mt-40 md:scroll-mt-24">
       <button
         onClick={() => toggle(id)}
         className="w-full flex items-center justify-between px-4 py-3 group hover:bg-fab-surface-hover/50 transition-colors"

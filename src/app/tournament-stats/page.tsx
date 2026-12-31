@@ -133,7 +133,8 @@ export default function TournamentStatsPage() {
     );
   }
 
-  if (!user) {
+  // Guests with matches get their numbers, like on the other tabs
+  if (!user && matches.length === 0) {
     return (
       <div className="space-y-6 py-4">
         {/* Header */}
@@ -181,7 +182,7 @@ export default function TournamentStatsPage() {
   const hasEvents = filteredEvents.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <HomeTabs />
 
       {/* Header */}
