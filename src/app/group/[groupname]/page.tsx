@@ -6,9 +6,11 @@ export async function generateStaticParams() {
 }
 
 export const metadata: Metadata = {
-  // Whether search engines should list people's own pages is a separate decision;
-  // until then these keep pointing at the home page.
-  alternates: { canonical: "https://www.fabstats.net" },
+  // One file serves every address of this kind, so it can't name one as its own. With the home page's
+  // address here, the share button of a phone's browser sent people there.
+  alternates: null,
+  // Whether search engines should list people's own pages is a separate decision; until then they don't.
+  robots: { index: false, follow: true },
   title: "Group Profile",
   description:
     "View this group's combined stats and member roster on FaB Stats.",

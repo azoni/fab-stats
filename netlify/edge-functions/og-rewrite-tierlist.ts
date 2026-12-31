@@ -81,6 +81,10 @@ export default async function handler(request: Request, context: { next: () => P
     html = setMeta(html, "property", "og:image", imageUrl);
     html = setMeta(html, "name", "twitter:image", imageUrl);
     html = setMeta(html, "property", "og:url", canonicalUrl);
+    // Browsers share the address named here, and /tierlist alone opens the overview. Search engines
+    // list that one only, as with other pages of players.
+    html = html.replace(/<link rel="canonical"[^>]*>/, () => `<link rel="canonical" href="${canonicalUrl}"/>`);
+    html = setMeta(html, "name", "robots", "noindex, follow");
     html = setMeta(html, "name", "twitter:card", "summary_large_image");
     if (!html.includes("og:image:width")) {
       html = html.replace(
