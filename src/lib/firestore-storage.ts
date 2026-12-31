@@ -252,8 +252,17 @@ export async function getMatchesByUserId(userId: string): Promise<MatchRecord[]>
       console.warn("Asking for the matches the long way:", err);
     }
   }
-  const snap = await getDocsFromServer(query(matchesCollection(userId), orderBy("createdAt", "desc")));
-  return snap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
+  const list = query(matchesCollection(userId), orderBy("createdAt", "desc"));
+  for (let tries = 1; ; tries++) {
+    try {
+      const snap = await getDocsFromServer(list);
+      return snap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
+    } catch (err) {
+      // Just after the start, or when a phone wakes up, the connection may take a few seconds
+      if (tries === 5 || (err as { code?: string }).code !== "unavailable") throw err;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+  }
 }
 
 export async function searchUsernames(
