@@ -22,7 +22,7 @@ import {
   type ActionCodeSettings,
 } from "firebase/auth";
 import { toast } from "sonner";
-import { auth } from "@/lib/firebase";
+import { auth, prepareGoogleSignInIfNeeded } from "@/lib/firebase";
 import { getProfile, importMatchesFirestore, waitForProfile } from "@/lib/firestore-storage";
 import { checkIsAdmin } from "@/lib/admin-check";
 import { setActivityUsername } from "@/lib/activity-log";
@@ -149,6 +149,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return unsubscribe;
   }, []);
+
+  // Nobody is signed in: once the page has settled, get ready for the case that they want to
+  const signedOut = !loading && !user;
+  useEffect(() => {
+    if (!signedOut) return;
+    const later = setTimeout(prepareGoogleSignInIfNeeded, 3000);
+    return () => clearTimeout(later);
+  }, [signedOut]);
 
   const refreshProfile = useCallback(async () => {
     if (!user) return;

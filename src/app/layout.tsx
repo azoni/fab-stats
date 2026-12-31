@@ -114,12 +114,10 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* Every page's first data request goes to origins the browser only
-            discovers after the JS bundles run; warming them in parallel with
-            the download saves a DNS+TCP+TLS round trip each on cold visits. */}
-        <link rel="preconnect" href="https://firestore.googleapis.com" />
-        <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
-        <link rel="dns-prefetch" href="https://securetoken.googleapis.com" />
+        {/* The browser only finds out where the data comes from when the page's code runs. It
+            connects meanwhile, which saves three round trips. Data requests go without cookies and
+            have connections of their own: without crossOrigin, this one would never be used. */}
+        <link rel="preconnect" href="https://firestore.googleapis.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://dgmi4fxzalveh.cloudfront.net" />
         <link rel="dns-prefetch" href="https://tcgplayer-cdn.tcgplayer.com" />
         <link rel="dns-prefetch" href="https://lh3.googleusercontent.com" />
@@ -129,10 +127,11 @@ export default function RootLayout({
           }}
         />
         {/* Whether somebody played on this device before, signed in or as a guest: the
-            home page then starts with its loading view, not with the page for visitors. */}
+            home page then starts with its loading view, not with the page for visitors.
+            Whoever was signed in needs two more connections, to have the sign-in checked. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem('fab_last_visit_date')||localStorage.getItem('fab-stats-guest-mode')==='true')document.documentElement.setAttribute('data-known','')}catch(e){}`,
+            __html: `try{var d=document,p=localStorage.getItem('fab_last_visit_date');if(p||localStorage.getItem('fab-stats-guest-mode')==='true')d.documentElement.setAttribute('data-known','');if(p)['securetoken','identitytoolkit'].forEach(function(n){var l=d.createElement('link');l.rel='preconnect';l.crossOrigin='anonymous';l.href='https://'+n+'.googleapis.com';d.head.appendChild(l)})}catch(e){}`,
           }}
         />
         {/* What this site is: its name in search results, and its other accounts */}
