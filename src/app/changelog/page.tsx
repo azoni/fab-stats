@@ -48,6 +48,7 @@ const changelog: Entry[] = [
       { type: "new", text: "Every hero has a page with its win rate, formats, last 90 days, and matchups. You find them under Meta, Heroes. Classic Constructed and Silver Age have their own meta page as well." },
       { type: "new", text: "The Matches page can filter by opponent, event, and dates, next to hero, format, event type, and venue. The page address remembers your choice, so the Back button, a reload, or a bookmark brings the same list back." },
       { type: "improved", text: "Searching your matches finds words in any order, across players, GEM IDs, heroes, events, and venues." },
+      { type: "improved", text: "Coming back is quicker: the site knows sooner that you're signed in, most of all on phones." },
       { type: "fixed", text: "You can type a date in the Matchup Matrix filters. The field used to empty itself after the first digit of the year." },
       { type: "fixed", text: "Matches, Events, and Opponents fit on phones if a store has a very long name, and lists that open over a page are no longer see-through." },
       { type: "fixed", text: "Importing again fills in what older matches were missing: heroes, stores, and playoff rounds. Matches you corrected or renamed no longer come in twice, and the import page marks the events you already have." },
