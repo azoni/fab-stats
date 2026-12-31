@@ -9,8 +9,9 @@ export interface GemEvent {
   /** GEM's number of the event */
   gemEventId: string;
   name: string;
-  /** "" while the event is running */
+  /** "" while the event is running, or if it couldn't be read */
   date: string;
+  running?: boolean;
   /** "Unknown" if GEM doesn't say */
   hero: string;
   matches: { round: number; roundLabel: string; opponent: string; opponentGemId: string; result: string }[];

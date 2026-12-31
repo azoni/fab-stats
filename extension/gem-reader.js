@@ -374,7 +374,7 @@
     const matches = parseMatchTable(reportDoc.body);
     // Event card decklists first, then the report page
     const texts = [...eventCardTexts(eventEl), ...decklistTexts(reportDoc.body)];
-    return matches.length > 0 ? { ...event, ...findHero(texts), matches } : null;
+    return matches.length > 0 ? { ...event, ...findHero(texts), running: true, matches } : null;
   }
 
   async function parseEvents(doc, getPage) {

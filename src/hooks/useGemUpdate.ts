@@ -27,7 +27,8 @@ export function useGemUpdate() {
   const setOn = useCallback(
     (on: boolean, how?: { anew: boolean }) => {
       if (!who) return;
-      keepForGem(who, (memory) => ({ ...memory, on }));
+      // Turned on again later, it starts from what is here then
+      keepForGem(who, (memory) => ({ ...memory, on, lastRead: undefined, waiting: undefined }));
       if (on) void look(how);
     },
     [who, look],
@@ -37,5 +38,10 @@ export function useGemUpdate() {
     if (who) keepForGem(who, (memory) => ({ ...memory, news: undefined }));
   }, [who]);
 
-  return { ...state, look, setOn, putNewsAway };
+  /** The player knows about the events that wait for them. */
+  const stopWaiting = useCallback(() => {
+    if (who) keepForGem(who, (memory) => ({ ...memory, waiting: undefined }));
+  }, [who]);
+
+  return { ...state, look, setOn, putNewsAway, stopWaiting };
 }

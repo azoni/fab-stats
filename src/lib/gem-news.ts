@@ -1,6 +1,9 @@
 /**
  * What is new on GEM, compared with what the player has here. Without Firebase and without
  * the browser, so that it can be tested by itself; gem-update.ts does the rest.
+ *
+ * Nobody looks these matches over before they are saved. So by itself comes in only what is
+ * clearly new, and everything else waits for the player.
  */
 import type { MatchRecord } from "@/types";
 import type { GemEvent } from "@/lib/gem-reader";
@@ -29,7 +32,7 @@ const KEPT = 60;
 export function remember(events: GemEvent[], seen: Seen): Seen {
   const now = events.filter((e) => e.gemEventId).map((e) => [e.gemEventId, looksLike(e)] as const);
   // The ones that are still running are read last, and matter most
-  const running = events.filter((e) => !e.date).map((e) => e.gemEventId);
+  const running = events.filter((e) => e.running).map((e) => e.gemEventId);
   const order = [...running, ...now.map(([id]) => id), ...Object.keys(seen)];
   const all: Seen = { ...seen, ...Object.fromEntries(now) };
   return Object.fromEntries([...new Set(order)].slice(0, KEPT).map((id) => [id, all[id]]));
@@ -49,21 +52,73 @@ export function matchesOf(payload: object): MatchDraft[] {
 export const allStored = (matches: MatchDraft[], stored: readonly MatchRecord[]) =>
   findCopies(stored, matches).size === matches.length;
 
+export const isFromGem = (match: MatchRecord) => match.source !== "manual";
+
 /**
- * What to import: matches that aren't here, and with them the ones that are, because GEM may
- * know something that they lack. Without the matches the player deleted. Nothing if there's no news.
+ * The first day whose events are news. An older one that isn't here was left out, or reads
+ * differently here. `lastRead` is the oldest day that the last look got to; before the first
+ * look it's the newest day here that came from GEM.
+ */
+export function newsSince(stored: readonly MatchRecord[], lastRead?: string): string {
+  if (lastRead || stored.length === 0) return lastRead ?? "";
+  const days = stored.filter(isFromGem).map((m) => m.date);
+  // Nothing from GEM yet: then no day is late enough, and the player looks it all over once
+  return days.reduce((newest, day) => (day > newest ? day : newest), "") || "9999";
+}
+
+interface Offer {
+  /** An event on GEM, as the matches it would bring */
+  matches: MatchDraft[];
+  /** The last look didn't see it like this. The others only tell which stored matches are theirs. */
+  isUnseen: boolean;
+}
+
+export interface Choice {
+  /** Matches that aren't here, and with them the ones that are, because GEM may know something
+   *  that they lack. Nothing if there's no news. */
+  matches: MatchDraft[];
+  /** There are events that aren't here and don't come in by themselves */
+  waiting: boolean;
+  /** How many of GEM's matches are here already */
+  known: number;
+}
+
+/**
+ * What comes in by itself. An event waits for the player instead if it's older than what counts
+ * as news, or if that day has matches here that GEM doesn't account for: logged by hand, they
+ * may be the same ones. What the player deleted stays away.
  */
 export function whatToImport(
-  matches: MatchDraft[],
+  events: Offer[],
   stored: readonly MatchRecord[],
   deleted: readonly MatchRecord[],
-): MatchDraft[] {
-  const copies = findCopies(stored, matches);
+  since: string,
+): Choice {
+  const all = events.flatMap((e) => e.matches);
+  const copies = findCopies(stored, all);
   const gone = findCopies(
     deleted,
-    matches.filter((m) => !copies.has(m)),
+    all.filter((m) => !copies.has(m)),
   );
-  const wanted = matches.filter((m) => !gone.has(m));
+  const fromGem = new Set(copies.values());
+  const unclearDays = new Set(stored.filter((m) => !fromGem.has(m)).map((m) => m.date));
+
+  let waiting = false;
+  const wanted = events.flatMap(({ matches, isUnseen }) => {
+    if (!isUnseen || matches.length === 0) return [];
+    const [{ date, dateGuessed }] = matches;
+    const isNew = !!dateGuessed || date >= since;
+    const here = matches.flatMap((m) => copies.get(m) ?? []);
+    if (here.length > 0) {
+      // Rounds that are missing: played since, or taken off long ago
+      const goesOn = isNew || here.some((m) => m.dateGuessed);
+      return matches.filter((m) => copies.has(m) || (goesOn && !gone.has(m)));
+    }
+    if (matches.some((m) => gone.has(m))) return [];
+    if (isNew && !unclearDays.has(date)) return matches;
+    waiting = true;
+    return [];
+  });
   const { fresh, completions } = planImport(stored, wanted);
-  return fresh.length + completions.length > 0 ? wanted : [];
+  return { matches: fresh.length + completions.length > 0 ? wanted : [], waiting, known: copies.size };
 }

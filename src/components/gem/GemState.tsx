@@ -53,7 +53,16 @@ export function GemTrouble({ trouble, otherGemId }: { trouble: Trouble; otherGem
         </>
       );
     case "other-player":
-      return (
+      return !profile?.gemId && !memory.gemId ? (
+        <>
+          GEM is open for player {otherGemId}, and none of your matches here are from there. Nothing came in. If
+          that&apos;s you,{" "}
+          <Link href="/import" className={link}>
+            import them yourself once
+          </Link>
+          , and new ones come in from then on.
+        </>
+      ) : (
         <>
           GEM is open for player {otherGemId}, but you are {profile?.gemId || memory.gemId}. Nothing came in.
           {profile && (
@@ -94,7 +103,7 @@ export function GemProgress({ page, pages }: { page: number; pages: number }) {
 
 /** One line: how the last look went, and a button for the next one. */
 export function GemStateLine({ className = "" }: { className?: string }) {
-  const { reading, memory, look } = useGemUpdate();
+  const { reading, memory, look, stopWaiting } = useGemUpdate();
   const now = useNow();
   const trouble = reading ? undefined : memory.trouble;
   const Icon = reading ? RefreshCw : trouble ? AlertTriangle : Check;
@@ -104,21 +113,36 @@ export function GemStateLine({ className = "" }: { className?: string }) {
         aria-hidden="true"
         className={`mt-0.5 h-4 w-4 shrink-0 ${reading ? "animate-spin text-fab-gold motion-reduce:animate-none" : trouble ? "text-amber-400" : "text-fab-win"}`}
       />
-      <p role="status" className="min-w-0 flex-1">
-        {reading ? (
-          reading.page > 1 ? (
-            `Reading your GEM history, page ${reading.page} of ${reading.pages}`
+      <div className="min-w-0 flex-1">
+        <p role="status">
+          {reading ? (
+            reading.page > 1 ? (
+              `Reading your GEM history, page ${reading.page} of ${reading.pages}`
+            ) : (
+              "Looking for new matches on GEM"
+            )
+          ) : trouble ? (
+            <GemTrouble trouble={trouble} otherGemId={memory.otherGemId} />
+          ) : memory.checkedAt ? (
+            `Up to date with GEM, checked ${ago(memory.checkedAt, now)}`
           ) : (
-            "Looking for new matches on GEM"
-          )
-        ) : trouble ? (
-          <GemTrouble trouble={trouble} otherGemId={memory.otherGemId} />
-        ) : memory.checkedAt ? (
-          `Up to date with GEM, checked ${ago(memory.checkedAt, now)}`
-        ) : (
-          "New matches from GEM come in by themselves"
+            "New matches from GEM come in by themselves"
+          )}
+        </p>
+        {memory.waiting && !reading && !trouble && (
+          <p>
+            GEM has more events that aren&apos;t here yet.{" "}
+            <Link href="/import" onClick={stopWaiting} className={link}>
+              Look them over
+            </Link>{" "}
+            or{" "}
+            <button type="button" onClick={stopWaiting} className={link}>
+              leave them out
+            </button>
+            .
+          </p>
         )}
-      </p>
+      </div>
       {!reading && (
         <button
           type="button"

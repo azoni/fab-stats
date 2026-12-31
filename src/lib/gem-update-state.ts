@@ -27,6 +27,10 @@ export interface GemMemory {
   /** With "other-player": the number of whoever is signed in there */
   otherGemId?: string;
   seen?: Seen;
+  /** The oldest day that the last look got to. Not there before the first look. */
+  lastRead?: string;
+  /** GEM has events that don't come in by themselves (gem-news.ts), and the player doesn't know yet */
+  waiting?: boolean;
   /** What came in by itself, until the player has put it away or it's old */
   news?: { ids: string[]; at: number; achievements: string[] };
 }
@@ -101,6 +105,11 @@ export function hearFromOtherTab(event: StorageEvent): boolean {
   const memory = read(who);
   show({ memory });
   return !!memory.news && memory.news.at !== before;
+}
+
+/** Whether everything from GEM is here, because we looked within the last day. */
+export function isUpToDate({ memory: { on, trouble, checkedAt = 0 } }: GemState, now: number): boolean {
+  return !!on && !trouble && now - checkedAt < 24 * 60 * MINUTE;
 }
 
 /** Whether to look by itself again: every half hour, a little sooner if GEM didn't answer. */

@@ -71,22 +71,24 @@ export interface ImportOutcome {
   toCount: MatchRecord[];
 }
 
+/** The matches to import, or a function that chooses them once it knows what is stored. */
+type ToImport =
+  | Omit<MatchRecord, "id" | "createdAt">[]
+  | ((stored: MatchRecord[]) => Omit<MatchRecord, "id" | "createdAt">[]);
+
 /** One import at a time, also between the tabs of a browser: the second one has to see what
  *  the first one saved, or the same match is there twice. */
-export async function importMatchesFirestore(
-  userId: string,
-  matches: Omit<MatchRecord, "id" | "createdAt">[]
-): Promise<ImportOutcome> {
+export async function importMatchesFirestore(userId: string, matches: ToImport): Promise<ImportOutcome> {
   const run = () => importNow(userId, matches);
   return navigator.locks ? await navigator.locks.request(`fab-import:${userId}`, run) : run();
 }
 
-async function importNow(userId: string, matches: Omit<MatchRecord, "id" | "createdAt">[]): Promise<ImportOutcome> {
+async function importNow(userId: string, matches: ToImport): Promise<ImportOutcome> {
   // From the server or not at all: without a connection getDocs() answers with whatever this
   // device has kept, and every other match would be added a second time
   const existing = await getDocsFromServer(matchesCollection(userId));
   const stored = existing.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
-  const { fresh, completions } = planImport(stored, matches);
+  const { fresh, completions } = planImport(stored, typeof matches === "function" ? matches(stored) : matches);
   const toCount = completions.filter(completesHeroes).map((c) => ({ ...c.stored, ...c.details }));
   const added: string[] = [];
 

@@ -483,7 +483,7 @@ export default function DocsPage() {
               </p>
               <p>2. Sign in at gem.fabtcg.com in the same browser</p>
               <p>3. Reload FaB Stats. The <Link href="/import" className="text-fab-gold hover:underline">import page</Link> now gets your matches with one click, and matches you already have are skipped</p>
-              <p>4. On the home page, turn on that new matches come in by themselves. From then on, FaB Stats looks at GEM when you open it, and shows you what came in. You can turn it off in <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link></p>
+              <p>4. On the home page, turn on that new matches come in by themselves. From then on, FaB Stats looks at GEM when you open it, and shows you what came in. Older events that are missing, and events on a day you logged by hand, wait until you look them over. You can turn it off in <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link></p>
             </div>
             <p className="text-sm text-fab-muted mt-3">
               Steps 3 and 4 need version 2.6 or newer. The extension also puts two buttons on your GEM match history
