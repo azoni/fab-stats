@@ -9,14 +9,16 @@ import {
   allStored,
   isSeen,
   matchesOf,
+  movedAway,
   readBackTo,
   remember,
+  searchBackTo,
   whatToImport,
   type Offer,
   type Seen,
 } from "@/lib/gem-news";
 import { toPayload, type GemEvent } from "@/lib/gem-reader";
-import { getDateOffset } from "@/lib/games/date";
+import { getDateOffset, getTodayDateStr } from "@/lib/games/date";
 import {
   forgetForGem,
   getGemState,
@@ -25,6 +27,7 @@ import {
   keepForGem,
   memoryOf,
   NOTHING,
+  passToAccount,
   showGemFor,
   type GemMemory,
 } from "@/lib/gem-update-state";
@@ -150,6 +153,22 @@ test("an event on a day that was logged by hand waits, as it would be here twice
   });
 });
 
+test("an event can go on for weeks, so it also waits if something was logged by hand after its first day", () => {
+  const here = [...stored(dec11), byHand("2026-12-29")];
+  const since = { seen: seen(dec11), knownSince: "" };
+  assert.deepEqual(look([dec18, dec11], here, since), { ...NOTHING_NEW, waiting: ["18"], known: 3 });
+  // What was logged before is another match
+  const before = [...stored(dec11), byHand("2026-12-16")];
+  assert.deepEqual(look([dec18, dec11], before, since), { ...NOTHING_NEW, rounds: all(18), known: 3 });
+});
+
+test("another event of that day that GEM no longer shows may be the same one under a new number", () => {
+  const [other] = stored(armory(17, { date: "2026-12-18" }));
+  const here = (date: string) => [...stored(dec11), { ...other, id: "other", date }];
+  assert.deepEqual(look([dec18, dec11], here("2026-12-18")), { ...NOTHING_NEW, waiting: ["18"], known: 3 });
+  assert.deepEqual(look([dec18, dec11], here("2026-12-16")), { ...NOTHING_NEW, rounds: all(18), known: 3 });
+});
+
 test("a running event has no day yet, so nothing logged by hand in the last weeks may be the same", () => {
   const today = from(armory(3, { date: "" }))[0].date;
   const running = armory(3, { date: "" });
@@ -198,6 +217,19 @@ test("somebody else's history has nothing in common with what is here", () => {
   assert.equal(look([others], stored(dec11)).known, 0);
 });
 
+test("a bye or a final in common doesn't make it the player's own history", () => {
+  const with1 = (round: object) => armory(11, { matches: [{ ...dec11.matches[0], ...round }] });
+  const bye = with1({ opponent: "BYE", opponentGemId: "", result: "bye" });
+  const final = with1({ round: 0, roundLabel: "Finals" });
+  for (const [event, known] of [
+    [dec11, 3],
+    [bye, 0],
+    [final, 0],
+  ] as const) {
+    assert.deepEqual(look([event], stored(event)), { ...NOTHING_NEW, known });
+  }
+});
+
 test("an event that is still going on gets its next round, and its day once it's over", () => {
   const friday = stored(armory(3, { date: "", rounds: 2 }));
   assert.ok(friday.every((m) => m.dateGuessed));
@@ -208,6 +240,41 @@ test("an event that is still going on gets its next round, and its day once it's
   // Also when newer events have pushed it back in the meantime
   const pushedBack = look([dec18, armory(3, { date: "2026-12-01" })], [...friday, ...stored(dec18)]);
   assert.deepEqual(pushedBack.rounds, ["Friday Armory 3 | Round 3"]);
+});
+
+test("a round logged by hand isn't here twice once GEM has the rest of its event", () => {
+  const [one, two] = stored(armory(3, { date: "" }));
+  const byForm = byHand(one.date);
+  const before = { seen: seen(armory(3, { date: "", rounds: 2 })), knownSince: "" };
+  const waits = { ...NOTHING_NEW, waiting: ["3"], known: 2 };
+  assert.deepEqual(look([armory(3, { date: "" })], [one, two, byForm], before), waits);
+  assert.deepEqual(look([armory(3, { date: "" })], [one, two, byForm]), waits, "also at the first look");
+  assert.deepEqual(look([armory(3, { date: "" })], [one, two], before).rounds, ["Friday Armory 3 | Round 3"]);
+});
+
+test("an event that is only partly here at the first look waits, unless the rest was played since", () => {
+  const [one, two] = stored(dec18);
+  assert.deepEqual(look([dec18], [one, two]), { ...NOTHING_NEW, waiting: ["18"], known: 2 });
+  // Rounds 1 and 3 came in while it was running. Round 4 is new, round 2 was there and is missing.
+  const [first, , third] = stored(armory(3, { date: "" }));
+  assert.deepEqual(look([armory(3, { date: "", rounds: 4 })], [first, third]), {
+    ...NOTHING_NEW,
+    rounds: ["Friday Armory 3 | Round 4"],
+    waiting: ["3"],
+    known: 2,
+  });
+});
+
+test("an event that is no longer among the running ones is searched for further back", () => {
+  const running = armory(3, { date: "" });
+  const memory = seen(running, dec11);
+  assert.deepEqual(movedAway(memory, ["11"]), ["3"]);
+  assert.deepEqual(movedAway(memory, ["11", "3"]), []);
+  const cameIn = (daysAgo: number) =>
+    stored(running).map((m) => ({ ...m, date: getDateOffset(getTodayDateStr(), -daysAgo) }));
+  assert.equal(searchBackTo(["3"], cameIn(5)), getDateOffset(getTodayDateStr(), -35), "it may have begun long before");
+  assert.equal(searchBackTo(["3"], cameIn(70)), "9999", "GEM doesn't have it any more");
+  assert.equal(searchBackTo(["3"], stored(dec11)), "9999", "the player took it off");
 });
 
 test("a hero that GEM learns later comes in, too", () => {
@@ -251,6 +318,12 @@ test("an event that was seen and isn't here stays away, whatever GEM adds to it"
     assert.deepEqual(look([event, dec11], stored(dec11), before), { ...NOTHING_NEW, known: 3 });
     assert.deepEqual(look([event, dec11], [], before), { ...NOTHING_NEW, known: 0 }, "all of them were taken off");
   }
+});
+
+test("a player who took everything off is no newcomer: the rest waits", () => {
+  // Turned off and on again, so there's no `knownSince`
+  const again = look([dec18, dec11], [], { seen: seen(dec11) });
+  assert.deepEqual(again, { ...NOTHING_NEW, waiting: ["18"], known: 0 });
 });
 
 test("a round that was taken off stays away, the next ones come in", () => {
@@ -371,6 +444,22 @@ test("a guest who moved to an account leaves nothing for the next one", () => {
   forgetForGem("guest");
   assert.deepEqual(memoryOf("guest"), {});
   assert.deepEqual(getGemState().memory, {});
+});
+
+test("what a guest has decided goes with them to their account", () => {
+  storage();
+  const decided = { seen: { "1": "guest" }, waiting: { "2": "2026-12-04" } };
+  keepForGem("guest", () => ({ on: true, gemId: PLAYER, knownSince: "", checkedAt: 5, ...decided }));
+  passToAccount("wren");
+  assert.deepEqual(memoryOf("wren"), { on: true, ...decided });
+  // What the account has decided itself counts more
+  keepForGem("robin", () => ({ on: false, seen: { "1": "own", "3": "own" } }));
+  passToAccount("robin");
+  assert.deepEqual(memoryOf("robin"), { on: false, ...decided, seen: { "1": "own", "3": "own" } });
+
+  keepForGem("guest", () => ({ on: true }));
+  passToAccount("sam");
+  assert.deepEqual(memoryOf("sam"), {}, "no look yet, so nothing is decided");
 });
 
 test("news nobody puts away is gone after two days", () => {

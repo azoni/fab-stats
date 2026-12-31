@@ -78,6 +78,20 @@ export function GemTrouble({ trouble, otherGemId }: { trouble: Trouble; otherGem
           )}
         </>
       );
+    case "other-account":
+      return (
+        <>
+          GEM is open for player {otherGemId}, who has another account here. Nothing came in. If that&apos;s you,{" "}
+          <Link href="/import" className={link}>
+            import your matches yourself once
+          </Link>
+          , and new ones come in from then on. If not, sign in{" "}
+          <a href="https://gem.fabtcg.com/" target="_blank" rel="noopener" className={link}>
+            at GEM
+          </a>{" "}
+          with your own account.
+        </>
+      );
     case "unreadable":
       return "GEM's pages look different from what we know, so nothing came in. We'll need a moment to catch up.";
     case "no-answer":
@@ -136,7 +150,9 @@ export function GemStateLine({ className = "" }: { className?: string }) {
         </p>
         {waiting > 0 && (
           <p>
-            {waiting === 1 ? "1 event from GEM isn't here yet." : `${waiting} events from GEM aren't here yet.`}{" "}
+            {waiting === 1
+              ? "1 event from GEM isn't fully here yet."
+              : `${waiting} events from GEM aren't fully here yet.`}{" "}
             <Link href="/import" className={link}>
               Look {it} over
             </Link>{" "}

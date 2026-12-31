@@ -23,7 +23,7 @@ export interface GemMemory {
   trouble?: Trouble;
   /** The player's GEM number, as GEM said it the first time */
   gemId?: string;
-  /** With "other-player": the number of whoever is signed in there */
+  /** The number of whoever is signed in there, if that's the trouble */
   otherGemId?: string;
   seen?: Seen;
   /** From this day on, `seen` had everything on GEM at the last look. "" for the whole history.
@@ -105,7 +105,20 @@ export function keepForGem(player: string, change: (memory: GemMemory) => GemMem
   if (player === who) show({ memory });
 }
 
-/** For a guest whose matches have moved to an account. The next guest here can be somebody else. */
+/** A guest's matches have moved to their account. With them goes whether the updates are on, and
+ *  what the guest has decided about other events. */
+export function passToAccount(uid: string): void {
+  const { on, seen, waiting } = memoryOf("guest");
+  if (!seen) return;
+  keepForGem(uid, (memory) => ({
+    on,
+    ...memory,
+    seen: { ...seen, ...memory.seen },
+    waiting: waiting || memory.waiting ? { ...waiting, ...memory.waiting } : undefined,
+  }));
+}
+
+/** For a guest who has an account now. The next guest here can be somebody else. */
 export function forgetForGem(player: string): void {
   unsaved.delete(player);
   try {

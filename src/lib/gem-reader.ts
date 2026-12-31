@@ -27,8 +27,9 @@ export interface GemHistory {
 }
 
 interface ReadOptions {
-  /** Stops at a page with nothing but known events, as the rest is older */
-  isKnown?: (event: GemEvent) => boolean | Promise<boolean>;
+  /** Stops at a page with nothing but known events, as the rest is older. `all`: every event so
+   *  far, with the ones on the player page, where those are that are still running */
+  isKnown?: (event: GemEvent, all: GemEvent[]) => boolean | Promise<boolean>;
   /** False stops right away, without events: it's somebody else's history */
   isPlayer?: (gemId: string) => boolean;
   onProgress?: (page: number, pages: number, events: number) => void;

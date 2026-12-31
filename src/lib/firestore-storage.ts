@@ -18,6 +18,7 @@ import {
   deleteField,
   waitForPendingWrites,
   type Unsubscribe,
+  type WriteBatch,
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import { logActivity } from "./activity-log";
@@ -85,6 +86,20 @@ export async function importMatchesFirestore(userId: string, matches: ToImport):
   return navigator.locks ? await navigator.locks.request(`fab-import:${userId}`, run) : run();
 }
 
+/** Cuts what is to be written into pieces for one commit each. What belongs to one event stays
+ *  together: if saving stops halfway, no event is here with only some of its rounds. */
+export function inBatches<W extends { event: string }>(writes: readonly W[], size = 500): W[][] {
+  const batches: W[][] = [];
+  for (let start = 0, end = 0; start < writes.length; start = end) {
+    const full = Math.min(start + size, writes.length);
+    end = full;
+    while (end > start && end < writes.length && writes[end].event === writes[end - 1].event) end--;
+    if (end === start) end = full;
+    batches.push(writes.slice(start, end));
+  }
+  return batches;
+}
+
 async function importNow(userId: string, matches: ToImport): Promise<ImportOutcome> {
   // From the server or not at all: without a connection getDocs() answers with whatever this
   // device has kept, and every other match would be added a second time
@@ -94,26 +109,24 @@ async function importNow(userId: string, matches: ToImport): Promise<ImportOutco
   const completedNow = new Map(completions.map((c) => [c.stored, { ...c.stored, ...c.details }]));
   const toCount = completions.filter(completesHeroes).flatMap((c) => completedNow.get(c.stored) ?? []);
   const added: MatchRecord[] = [];
+  const now = new Date().toISOString();
+  const writes = [
+    ...completions.map(({ stored: m, details }) => ({
+      event: m.gemEventId || m.date,
+      into: (batch: WriteBatch) => batch.update(doc(matchesCollection(userId), m.id), { ...details }),
+    })),
+    ...fresh.map((match) => {
+      const docRef = doc(matchesCollection(userId));
+      const clean = toMatchDoc(match, now);
+      added.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
+      return { event: match.gemEventId || match.date, into: (batch: WriteBatch) => batch.set(docRef, clean) };
+    }),
+  ];
 
   try {
-    const batchSize = 500;
-    for (let i = 0; i < completions.length; i += batchSize) {
+    for (const piece of inBatches(writes)) {
       const batch = writeBatch(db);
-      for (const { stored: m, details } of completions.slice(i, i + batchSize)) {
-        batch.update(doc(matchesCollection(userId), m.id), { ...details });
-      }
-      await sent(batch.commit());
-    }
-
-    for (let i = 0; i < fresh.length; i += batchSize) {
-      const batch = writeBatch(db);
-      const now = new Date().toISOString();
-      for (const match of fresh.slice(i, i + batchSize)) {
-        const docRef = doc(matchesCollection(userId));
-        const clean = toMatchDoc(match, now);
-        batch.set(docRef, clean);
-        added.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
-      }
+      for (const { into } of piece) into(batch);
       await sent(batch.commit());
     }
   } finally {

@@ -21,7 +21,7 @@ export function useGemUpdate() {
     if (!who) return null;
     try {
       const { lookAtGem } = await import("@/lib/gem-update");
-      const count = await lookAtGem({ user, profile });
+      const count = await lookAtGem(user);
       // The first matches bring the player's GEM number to their profile
       if (count && profile && !profile.gemId) await refreshProfile().catch(() => {});
       return count;

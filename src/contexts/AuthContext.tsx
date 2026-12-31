@@ -24,7 +24,7 @@ import {
 import { toast } from "sonner";
 import { auth, prepareGoogleSignInIfNeeded } from "@/lib/firebase";
 import { getMatchesByUserId, getProfile, importMatchesFirestore, waitForProfile } from "@/lib/firestore-storage";
-import { forgetForGem } from "@/lib/gem-update-state";
+import { forgetForGem, passToAccount } from "@/lib/gem-update-state";
 import { loadMatches } from "@/lib/match-store";
 import { checkIsAdmin } from "@/lib/admin-check";
 import { setActivityUsername } from "@/lib/activity-log";
@@ -97,6 +97,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (u) => {
       setUser(u);
+      // Somebody can sign in while another one still is: nobody gets the other's profile
+      setProfile((p) => (p?.uid === u?.uid ? p : null));
       // From here on "no profile" means "not read yet", also while guest data is moved
       if (u) setProfileLoading(true);
 
@@ -119,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               const { updateCommunityHeroMatchups } = await import("@/lib/hero-matchups");
               updateCommunityHeroMatchups(u.uid, toCount).catch(() => {});
             }
+            passToAccount(u.uid);
           }
           clearAllData();
           forgetForGem("guest");

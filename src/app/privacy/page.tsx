@@ -193,6 +193,10 @@ export default function PrivacyPage() {
             <li>It does not track what you do in your browser</li>
             <li>You can turn the updates off in Settings at any time</li>
           </ul>
+          <p className="mt-2">
+            Our use of what the extension reads complies with the{" "}
+            <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use" target="_blank" rel="noopener noreferrer" className="text-fab-gold hover:underline">Chrome Web Store User Data Policy, including the Limited Use requirements</a>.
+          </p>
         </section>
 
         <section>

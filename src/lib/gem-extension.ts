@@ -17,14 +17,15 @@ interface Answer {
 }
 type Ask = (question: Question) => Promise<Answer | undefined>;
 
-/** Why nothing came from GEM. "other-player": somebody else is signed in there. "unreadable":
- *  its pages aren't what we know. "failed": it didn't get as far as GEM, or not back. */
-export type Trouble = "signed-out" | "no-answer" | "other-player" | "unreadable" | "failed";
+/** Why nothing came from GEM. "other-player": somebody else is signed in there. "other-account":
+ *  somebody with an account of their own here, or the same player under another one.
+ *  "unreadable": its pages aren't what we know. "failed": it didn't get as far as GEM, or not back. */
+export type Trouble = "signed-out" | "no-answer" | "other-player" | "other-account" | "unreadable" | "failed";
 
 export class GemError extends Error {
   constructor(
     readonly trouble: Trouble,
-    /** With "other-player": the number of whoever is signed in */
+    /** The number of whoever is signed in, if that's the trouble */
     readonly otherGemId?: string,
   ) {
     super(`GEM: ${trouble}`);

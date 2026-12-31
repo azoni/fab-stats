@@ -400,7 +400,8 @@
    * Options:
    *   maxPages, maxEvents  no more than so many
    *   sinceDate            nothing before this day ("YYYY-MM-DD")
-   *   isKnown(event)       stops at a page with nothing but known events: the rest is older
+   *   isKnown(event, all)  stops at a page with nothing but known events: the rest is older.
+   *                        `all`: every event so far, with the ones on the player page
    *   isPlayer(gemId)      false stops right away, without events: it's somebody else's history
    *   onProgress(page, pages, events)
    *
@@ -420,18 +421,27 @@
     const gemId = number ? number[1] : "";
     if (isPlayer && !isPlayer(gemId)) return { events: [], gemId, missedPages: player ? 0 : 1 };
     const pages = maxPages ? Math.min(countPages(doc1), maxPages) : countPages(doc1);
+    // The player page has the events that are still running, and recent ones
+    const current = player ? await parseEvents(player, getPage) : [];
 
     let events = [];
     let missedPages = 0;
     let done = false;
+    const unlisted = (found) => {
+      const listed = new Set(events.map((e) => e.gemEventId).filter(Boolean));
+      return found.filter((e) => !listed.has(e.gemEventId));
+    };
     const add = async (doc) => {
-      const found = await parseEvents(doc, getPage);
+      // An event that a store reports while we read moves the others down: then the last one of a
+      // page is the first one of the next page, too
+      const found = unlisted(await parseEvents(doc, getPage));
       events = events.concat(found);
+      const all = events.concat(current);
       done =
         done ||
         (!!maxEvents && events.length >= maxEvents) ||
         (!!sinceDate && found.some((e) => e.date && e.date < sinceDate)) ||
-        (!!isKnown && found.length > 0 && (await Promise.all(found.map(isKnown))).every(Boolean));
+        (!!isKnown && found.length > 0 && (await Promise.all(found.map((e) => isKnown(e, all)))).every(Boolean));
     };
 
     await add(doc1);
@@ -451,11 +461,7 @@
     }
     if (maxEvents) events = events.slice(0, maxEvents);
 
-    // The player page has the events that are still running, and recent ones
-    if (player) {
-      const listed = new Set(events.map((e) => e.gemEventId).filter(Boolean));
-      events = events.concat((await parseEvents(player, getPage)).filter((e) => !listed.has(e.gemEventId)));
-    }
+    events = events.concat(unlisted(current));
     // An event whose date couldn't be read stays: rather one too many, the import skips copies
     if (sinceDate) events = events.filter((e) => !e.date || e.date >= sinceDate);
 

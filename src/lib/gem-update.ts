@@ -9,17 +9,20 @@
 import type { User } from "firebase/auth";
 import type { MatchRecord, UserProfile } from "@/types";
 import { bringAlong, newAchievementsIn, resultsAt } from "@/lib/after-import";
-import { getMatchesByUserId, importMatchesFirestore } from "@/lib/firestore-storage";
+import { getMatchesByUserId, getProfile, importMatchesFirestore, lookupGemId } from "@/lib/firestore-storage";
 import { findExtension, GemError, getGemPage, troubleIn } from "@/lib/gem-extension";
 import {
   allStored,
   isFromGem,
   isSeen,
   matchesOf,
+  movedAway,
   newsSince,
   readBackTo,
   remember,
+  searchBackTo,
   whatToImport,
+  type Choice,
   type MatchDraft,
   type Offer,
 } from "@/lib/gem-news";
@@ -29,12 +32,6 @@ import { getGemState, keepForGem, memoryOf, showReading, showSigningIn } from "@
 import { getDeletedMatches } from "@/lib/match-recycle-bin";
 import { forgetMatches, getStoredMatches, loadMatches } from "@/lib/match-store";
 import { getAllMatches, importMatchesLocal } from "@/lib/storage";
-
-/** Without a user it's a guest, whose matches are in the browser. */
-export interface Player {
-  user: User | null;
-  profile: UserProfile | null;
-}
 
 const GUEST = "guest";
 /** Stands behind the extension's version on matches that came in by themselves. */
@@ -65,7 +62,12 @@ async function matchesHere(user: User | null): Promise<MatchRecord[]> {
 }
 
 /** Saves what is chosen from GEM's matches, once it's known what is stored. */
-async function save({ user, profile }: Player, choose: (stored: MatchRecord[]) => MatchDraft[], gemId: string) {
+async function save(
+  user: User | null,
+  profile: UserProfile | null,
+  choose: (stored: MatchRecord[]) => MatchDraft[],
+  gemId: string,
+) {
   let before: MatchRecord[] = [];
   const chosen = (stored: MatchRecord[]) => choose((before = stored));
   if (!user) {
@@ -101,11 +103,13 @@ async function save({ user, profile }: Player, choose: (stored: MatchRecord[]) =
   return { ids: saved.added, achievements: achievements.map((a) => a.name) };
 }
 
-async function look(player: Player, who: string): Promise<number> {
-  const { user, profile } = player;
-  const { anew, seen = {}, knownSince, ...before } = memoryOf(who);
+async function look(user: User | null, who: string): Promise<number> {
+  const { anew, ...before } = memoryOf(who);
+  const { seen = {} } = before;
+  // Not the profile that the page has, which can be days old
+  const [extension, profile] = await Promise.all([findExtension(), user && getProfile(user.uid)]);
+  if (user && !profile) throw new Error("This account has no profile");
   const own = profile?.gemId || before.gemId;
-  const extension = await findExtension();
   const offerOf = (event: GemEvent, gemId = ""): Offer => ({
     id: event.gemEventId,
     matches: matchesOf(toPayload([event], gemId, `${extension}${AUTO}`)),
@@ -115,12 +119,15 @@ async function look(player: Player, who: string): Promise<number> {
   let toTheEnd = false;
   const history = await readHistory(getGemPage, {
     isPlayer: (number) => !!number && number === (own || number),
-    isKnown: async (event) => {
+    isKnown: async (event, all) => {
       stopIfOff(who);
+      const shown = all.map((e) => e.gemEventId);
+      const moved = movedAway(seen, shown);
+      if (moved.length > 0 && event.date >= searchBackTo(moved, await matchesHere(user))) return false;
       const offer = offerOf(event);
       if (isSeen(offer, seen)) return true;
       const here = await matchesHere(user);
-      return (!!event.date && event.date < newsSince(here, knownSince)) || allStored(offer.matches, here);
+      return (!!event.date && event.date < newsSince(here, before)) || allStored(offer.matches, here);
     },
     onProgress: (page, pages) => {
       toTheEnd = page === pages;
@@ -134,42 +141,52 @@ async function look(player: Player, who: string): Promise<number> {
   const offers = events.map((e) => offerOf(e, gemId));
 
   let news = { ids: [] as string[], achievements: [] as string[] };
-  let waiting: Offer[] = [];
-  let unclear: Offer[] = [];
+  let choice: Choice = { matches: [], waiting: [], unclear: [], known: 0 };
   if (offers.length === 0 || !offers.every((o) => isSeen(o, seen))) {
     const here = await matchesHere(user);
-    const choose = (stored: MatchRecord[], deleted: MatchRecord[]) =>
-      whatToImport(offers, stored, deleted, { seen, knownSince });
-
-    let choice = choose(here, []);
-    // Without a number to compare, it's the player's history only if some of it is here
-    if (!own && here.length > 0 && choice.known === 0) throw new GemError("other-player", gemId);
     if (offers.length === 0 && here.some(isFromGem)) throw new GemError("unreadable");
-    if (choice.matches.length > 0 || choice.waiting.length > 0) {
-      const deleted = user ? await getDeletedMatches(user.uid, anew) : [];
-      choice = choose(here, deleted);
-      const chooseNow = (stored: MatchRecord[]) => {
-        stopIfOff(who);
-        return choose(stored, deleted).matches;
-      };
-      if (choice.matches.length > 0) news = await save(player, chooseNow, gemId);
+    // A newcomer on a shared computer, and GEM is still open for somebody who has an account here
+    if (user && !own && here.length === 0) {
+      const account = await lookupGemId(gemId);
+      if (account && account !== user.uid) throw new GemError("other-account", gemId);
     }
-    ({ waiting, unclear } = choice);
+
+    let deleted: MatchRecord[] = [];
+    /** Decides by how things are right now. This page's list may be an old one, and in another tab
+     *  the player may have left something out, or turned all of it off. */
+    const decide = (stored: MatchRecord[]) => {
+      const now = memoryOf(who);
+      if (!now.on) throw new TurnedOff();
+      choice = whatToImport(offers, stored, deleted, now);
+      // Without a number to compare, it's the player's history only if some of it is here
+      if (!own && stored.length > 0 && offers.length > 0 && choice.known === 0)
+        throw new GemError("other-player", gemId);
+      return choice.matches;
+    };
+    if (decide(here).length > 0 || choice.waiting.length > 0) {
+      deleted = user ? await getDeletedMatches(user.uid, anew) : [];
+      if (decide(here).length > 0) news = await save(user, profile, decide, gemId);
+    }
   }
 
+  const { waiting, unclear } = choice;
   const now = Date.now();
   const clear = offers.filter((o) => !unclear.includes(o));
-  // One whose day is unknown can be as old as the oldest here
-  const days = waiting.map((o) => [o.id, o.noDay ? events[0].date : o.matches[0].date]);
   showSigningIn(false);
   keepForGem(who, (memory) => {
     const seenNow = remember(clear, memory.seen ?? {});
+    // One whose day is unknown can be as old as the oldest here. Another may have been decided
+    // about on the import page a moment ago.
+    const days = waiting
+      .filter((o) => !isSeen(o, memory.seen ?? {}))
+      .map((o) => [o.id, o.noDay ? events[0].date : o.matches[0].date]);
     return {
       ...memory,
       anew: anew ? undefined : memory.anew,
       trouble: undefined,
       otherGemId: undefined,
-      gemId,
+      // Without events nothing says that it's the player's own
+      gemId: offers.length > 0 ? gemId : memory.gemId,
       checkedAt: now,
       triedAt: now,
       seen: seenNow,
@@ -194,35 +211,36 @@ async function look(player: Player, who: string): Promise<number> {
  * that wait for the player.
  */
 export async function readFromGem(
-  player: Player,
+  { user, profile }: { user: User | null; profile: UserProfile | null },
   { everything, onProgress }: { everything: boolean; onProgress: (page: number, pages: number) => void },
 ): Promise<PasteImportResult> {
   const extension = await findExtension();
-  const here = await matchesHere(player.user);
+  const here = await matchesHere(user);
   const [firstWaiting = "9999"] = Object.values(getGemState().memory.waiting ?? {}).sort();
   const isHere = (events: GemEvent[]) => allStored(matchesOf(toPayload(events, "", "")), here);
   const history = await readHistory(getGemPage, {
-    isPlayer: (number) => !!number && number === (player.profile?.gemId || number),
+    isPlayer: (number) => !!number && number === (profile?.gemId || number),
     isKnown: (event) => !everything && event.date < firstWaiting && isHere([event]),
     onProgress,
   });
-  checkAnswer(history, player.profile?.gemId);
+  checkAnswer(history, profile?.gemId);
   if (history.events.length === 0 && here.some(isFromGem)) throw new GemError("unreadable");
   // They came here in another way since
-  if (isHere(history.events)) keepForGem(player.user?.uid ?? GUEST, (memory) => ({ ...memory, waiting: undefined }));
+  if (isHere(history.events)) keepForGem(user?.uid ?? GUEST, (memory) => ({ ...memory, waiting: undefined }));
   return parseExtensionJson(JSON.stringify(toPayload(history.events, history.gemId, extension ?? "")));
 }
 
 /**
- * Looks at GEM once and saves what is new. Returns how many matches came in, or null if there was
- * no look: another tab is at it, or GEM didn't answer. What went wrong is in the state.
+ * Looks at GEM once and saves what is new, for an account or, without a user, for the guest.
+ * Returns how many matches came in, or null if there was no look: another tab is at it, or GEM
+ * didn't answer. What went wrong is in the state.
  */
-export async function lookAtGem(player: Player): Promise<number | null> {
-  const who = player.user?.uid ?? GUEST;
+export async function lookAtGem(user: User | null): Promise<number | null> {
+  const who = user?.uid ?? GUEST;
   const once = async () => {
     showReading({ page: 0, pages: 0 });
     try {
-      return await look(player, who);
+      return await look(user, who);
     } catch (e) {
       if (!(e instanceof TurnedOff)) {
         keepForGem(who, (memory) => ({ ...memory, triedAt: Date.now(), ...troubleIn(e) }));
