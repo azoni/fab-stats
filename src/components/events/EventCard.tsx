@@ -337,6 +337,7 @@ export function EventCard({ event, playerName, obfuscateOpponents = false, visib
               {event.venue && event.venue !== "Unknown" && (storeName(event.venue) ? (
                 <Link
                   href={`/stores/${slugifyStoreName(event.venue)}`}
+                  prefetch={false}
                   onClick={(e) => e.stopPropagation()}
                   className="inline-flex items-center gap-1 hover:text-fab-gold hover:underline transition-colors"
                   title={`View the ${event.venue} store page`}

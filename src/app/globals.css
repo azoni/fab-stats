@@ -2425,3 +2425,13 @@ html[data-known] .for-visitors,
 html:not([data-known]) .for-known {
   display: none;
 }
+
+/* The notice for guests comes a moment after the page. Its height, on phones with two lines. */
+html[data-guest] .guest-room {
+  min-height: 82px;
+}
+@media (min-width: 640px) {
+  html[data-guest] .guest-room {
+    min-height: 62px;
+  }
+}
