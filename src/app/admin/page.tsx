@@ -8,6 +8,7 @@ import { getAdminDashboardData, getDeletedAccountCount, backfillLeaderboard, bac
 import { getAllFeedback, updateFeedbackStatus } from "@/lib/feedback";
 import { getOrCreateConversation, sendMessage, sendMessageNotification } from "@/lib/messages";
 import { getAnalytics, getDailyPageViewTrend, getImportMethodStats, getPageViews, type PageViewTimeRange } from "@/lib/analytics";
+import { getLinkVisits } from "@/lib/link-visits";
 import { syncProfileBackgroundCatalogFromDefaults } from "@/lib/profile-background-catalog";
 import { getBanner, saveBanner, type BannerConfig } from "@/lib/banner";
 import { searchUsernames } from "@/lib/firestore-storage";
@@ -2133,12 +2134,51 @@ function formatTimeAgo(timestamp: number): string {
   return `${days}d ago`;
 }
 
+type DayTotal = { date: string; total: number };
+
+/** A bar for each day. Pointing at one shows its number. */
+function DayBars({ title, note, days, bar }: { title: string; note: string; days: DayTotal[]; bar: string }) {
+  const max = Math.max(...days.map((d) => d.total), 1);
+
+  function formatDay(dateStr: string) {
+    const d = new Date(dateStr + "T00:00:00");
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+
+  return (
+    <div className="bg-fab-surface border border-fab-border rounded-lg p-4">
+      <h3 className="text-xs text-fab-muted uppercase tracking-wider font-medium mb-3">
+        {title} <span className="text-fab-dim font-normal">({note})</span>
+      </h3>
+      <div className="flex items-end gap-[2px] h-24">
+        {days.map((d) => (
+          <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full group relative">
+            <div
+              className={`w-full rounded-t-sm min-h-[2px] transition-all ${bar}`}
+              style={{ height: `${d.total > 0 ? Math.max((d.total / max) * 100, 4) : 0}%` }}
+            />
+            <div className="absolute bottom-full mb-1 hidden group-hover:block bg-fab-bg border border-fab-border rounded px-1.5 py-0.5 text-[10px] text-fab-text whitespace-nowrap z-10">
+              {formatDay(d.date)}: {d.total.toLocaleString()}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-between mt-1 text-[9px] text-fab-dim">
+        <span>{formatDay(days[0].date)}</span>
+        <span>{formatDay(days[days.length - 1].date)}</span>
+      </div>
+    </div>
+  );
+}
+
 function GrowthCharts({ users }: { users: AdminUserStats[] }) {
-  const [pvTrend, setPvTrend] = useState<{ date: string; total: number }[] | null>(null);
+  const [pvTrend, setPvTrend] = useState<DayTotal[] | null>(null);
+  const [linkVisits, setLinkVisits] = useState<DayTotal[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     getDailyPageViewTrend(30).then((data) => { setPvTrend(data); setLoading(false); }).catch(() => setLoading(false));
+    getLinkVisits(30).then(setLinkVisits).catch(() => {});
   }, []);
 
   // Build daily new user counts from createdAt (local timezone)
@@ -2157,70 +2197,26 @@ function GrowthCharts({ users }: { users: AdminUserStats[] }) {
       const day = localDay(new Date(u.createdAt));
       if (counts.has(day)) counts.set(day, (counts.get(day) || 0) + 1);
     }
-    return [...counts.entries()].map(([date, count]) => ({ date, count }));
+    return [...counts.entries()].map(([date, total]) => ({ date, total }));
   }, [users]);
 
   if (loading) return <div className="text-xs text-fab-dim animate-pulse mb-6">Loading trends...</div>;
 
-  const maxPv = pvTrend ? Math.max(...pvTrend.map((d: { date: string; total: number }) => d.total), 1) : 1;
-  const maxUsers = Math.max(...usersByDay.map((d: { date: string; count: number }) => d.count), 1);
-
-  function formatDay(dateStr: string) {
-    const d = new Date(dateStr + "T00:00:00");
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  }
+  const sum = (days: DayTotal[]) => days.reduce((s, d) => s + d.total, 0);
+  const opened = sum(linkVisits);
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-      {/* Daily Page Views */}
-      {pvTrend && (
-        <div className="bg-fab-surface border border-fab-border rounded-lg p-4">
-          <h3 className="text-xs text-fab-muted uppercase tracking-wider font-medium mb-3">
-            Daily Page Views <span className="text-fab-dim font-normal">(30 days)</span>
-          </h3>
-          <div className="flex items-end gap-[2px] h-24">
-            {pvTrend.map((d) => (
-              <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full group relative">
-                <div
-                  className="w-full bg-fab-gold/40 rounded-t-sm min-h-[2px] transition-all hover:bg-fab-gold/70"
-                  style={{ height: `${Math.max((d.total / maxPv) * 100, 2)}%` }}
-                />
-                <div className="absolute bottom-full mb-1 hidden group-hover:block bg-fab-bg border border-fab-border rounded px-1.5 py-0.5 text-[10px] text-fab-text whitespace-nowrap z-10">
-                  {formatDay(d.date)}: {d.total.toLocaleString()}
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="flex justify-between mt-1 text-[9px] text-fab-dim">
-            <span>{formatDay(pvTrend[0].date)}</span>
-            <span>{formatDay(pvTrend[pvTrend.length - 1].date)}</span>
-          </div>
-        </div>
+    <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 ${opened > 0 ? "lg:grid-cols-3" : ""}`}>
+      {pvTrend && <DayBars title="Daily Page Views" note="30 days" days={pvTrend} bar="bg-fab-gold/40 hover:bg-fab-gold/70" />}
+      <DayBars title="New Users" note={`30 days · ${sum(usersByDay)} total`} days={usersByDay} bar="bg-fab-win/40 hover:bg-fab-win/70" />
+      {opened > 0 && (
+        <DayBars
+          title="Wrapped Links Opened"
+          note={`30 days · ${opened.toLocaleString()} total · ${linkVisits[linkVisits.length - 1].total.toLocaleString()} today`}
+          days={linkVisits}
+          bar="bg-fab-gold/40 hover:bg-fab-gold/70"
+        />
       )}
-
-      {/* Daily New Users */}
-      <div className="bg-fab-surface border border-fab-border rounded-lg p-4">
-        <h3 className="text-xs text-fab-muted uppercase tracking-wider font-medium mb-3">
-          New Users <span className="text-fab-dim font-normal">(30 days &middot; {usersByDay.reduce((s: number, d: { count: number }) => s + d.count, 0)} total)</span>
-        </h3>
-        <div className="flex items-end gap-[2px] h-24">
-          {usersByDay.map((d) => (
-            <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full group relative">
-              <div
-                className="w-full bg-fab-win/40 rounded-t-sm min-h-[2px] transition-all hover:bg-fab-win/70"
-                style={{ height: `${d.count > 0 ? Math.max((d.count / maxUsers) * 100, 4) : 0}%` }}
-              />
-              <div className="absolute bottom-full mb-1 hidden group-hover:block bg-fab-bg border border-fab-border rounded px-1.5 py-0.5 text-[10px] text-fab-text whitespace-nowrap z-10">
-                {formatDay(d.date)}: {d.count}
-              </div>
-            </div>
-          ))}
-        </div>
-        <div className="flex justify-between mt-1 text-[9px] text-fab-dim">
-          <span>{formatDay(usersByDay[0].date)}</span>
-          <span>{formatDay(usersByDay[usersByDay.length - 1].date)}</span>
-        </div>
-      </div>
     </div>
   );
 }

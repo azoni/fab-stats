@@ -1,23 +1,32 @@
 /** Links to players' Wrapped foils: what is kept, what is refused, and what a chat gets to see. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Firestore } from "firebase-admin/firestore";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import {
   askedFor,
   cleanFoil,
   foilDescription,
   isLinkId,
   jpegSize,
+  LINK_VISITS,
   toSharedFoil,
   toYearCard,
   usernameOf,
+  visitDay,
 } from "@/lib/wrapped-link";
 import { buildWrappedCards, type WrappedRanks } from "@/lib/wrapped-cards";
 import ranks from "@/lib/generated/wrapped-ranks.json";
 import { EXAMPLE_NAME, EXAMPLE_YEAR } from "@/lib/wrapped-example";
 import rewrite from "../netlify/edge-functions/og-rewrite-wrapped";
 import { HANDLED } from "../netlify/functions/lib/account-deletion";
-import { LINKS, readLink, readPicture, removeLinks, saveLink } from "../netlify/functions/lib/wrapped-links";
+import {
+  countVisit,
+  LINKS,
+  readLink,
+  readPicture,
+  removeLinks,
+  saveLink,
+} from "../netlify/functions/lib/wrapped-links";
 
 const card = (showWinRate: boolean) =>
   buildWrappedCards(EXAMPLE_YEAR, { year: "2026", playerName: EXAMPLE_NAME, showWinRate, ranks: null }).at(-1)!;
@@ -209,6 +218,67 @@ test("a chat reads the big result, the numbers and a question", () => {
   assert.equal(first, foil.flavor);
   assert.match(rest.join(". "), /: \d+ matches, \d+ events, \d+% won\. What's in your pack\?$/);
   assert.ok(!foilDescription({ ...foil, honor: undefined }).includes(foil.flavor));
+});
+
+// ── How often links are opened ──
+
+const PHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+
+/** What a visit writes, and where */
+async function written(browser: string | null, now?: string) {
+  const writes: { path: string; data: Doc; options: unknown }[] = [];
+  const doc = (path: string) => ({
+    set: async (data: Doc, options: unknown) => void writes.push({ path, data, options }),
+  });
+  const counted = await countVisit({ doc } as unknown as Firestore, browser, now ? new Date(now) : undefined);
+  assert.equal(writes.length, counted ? 1 : 0);
+  return writes[0];
+}
+
+test("a visit adds one to its day, and says nothing else", async () => {
+  const { path, data, options } = await written(PHONE, "2026-12-31T20:00:00Z");
+  assert.equal(path, LINK_VISITS);
+  assert.deepEqual(Object.keys(data), ["2026-12-31"]);
+  assert.ok((data["2026-12-31"] as FieldValue).isEqual(FieldValue.increment(1)));
+  assert.deepEqual(options, { merge: true }, "the other days stay");
+  assert.ok(await written(PHONE), "without a time it's now");
+});
+
+test("a day begins and ends at midnight in Seattle, in summer as well", () => {
+  for (const [time, day] of [
+    ["2027-01-01T07:59:59Z", "2026-12-31"],
+    ["2027-01-01T08:00:00Z", "2027-01-01"],
+    ["2027-07-01T06:59:59Z", "2027-06-30"],
+    ["2027-07-01T07:00:00Z", "2027-07-01"],
+  ])
+    assert.equal(visitDay(new Date(time)), day);
+});
+
+test("apps that only fetch a preview don't count", async () => {
+  for (const machine of [
+    null,
+    "",
+    "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+    "Twitterbot/1.0",
+    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0",
+    "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/143.0.0.0 Safari/537.36",
+  ])
+    assert.equal(await written(machine), undefined, String(machine));
+});
+
+test("what people open links with counts, also inside of other apps", async () => {
+  for (const browser of [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0",
+    `${PHONE} [FBAN/FBIOS;FBAV/530.0.0.0;FBDV/iPhone17,1]`,
+    `${PHONE} Instagram 410.0.0.0`,
+    "Mozilla/5.0 (Linux; Android 16; Pixel 10 Build/BP3A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36",
+  ])
+    assert.ok(await written(browser), browser);
 });
 
 // ── The page behind it ──

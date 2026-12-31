@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
@@ -8,7 +8,7 @@ import { toYearCard, usernameOf, type SharedLink } from "@/lib/wrapped-link";
 import css from "./case.module.css";
 import foilCss from "./friend-foil.module.css";
 import { packFonts } from "./pack/fonts";
-import { removeLinks } from "./pack/link";
+import { removeLinks, reportVisit } from "./pack/link";
 import plates from "./plates.module.css";
 import { useExample } from "./useExample";
 import { BUTTON, Steps } from "./WrappedInvite";
@@ -76,10 +76,18 @@ export function FriendFoil({
   link?: SharedLink;
   season: string | null;
 }) {
-  const { user, profile, isGuest } = useAuth();
+  const { user, profile, isGuest, loading } = useAuth();
   const here = !!user || isGuest;
+  const own = profile?.username.toLowerCase() === usernameOf(id);
   const example = useExample(season, here ? "/import" : "/login");
   const pack = `${season ? `${season} ` : ""}pack`;
+
+  // Only once it's clear who is here: the player's own look at it doesn't count
+  const visited = !!link && !loading && !own;
+  useEffect(() => {
+    if (visited) reportVisit();
+  }, [visited]);
+
   return (
     <section
       className={`${packFonts} ${css.case} [--glow:26rem_24rem_at_50%_11rem] md:[--glow:38rem_30rem_at_74%_50%]`}
@@ -89,7 +97,7 @@ export function FriendFoil({
           <h1 className={`${css.title} text-[1.9rem] sm:text-[2.9rem] ${link ? "" : "invisible"}`}>
             {link?.title ?? "A year in Flesh and Blood"}
           </h1>
-          {link && profile?.username.toLowerCase() === usernameOf(id) ? (
+          {link && own ? (
             <OwnLink />
           ) : (
             <>

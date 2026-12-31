@@ -25,3 +25,14 @@ export async function makeLink(foil: SharedFoil, picture: HTMLCanvasElement): Pr
 
 /** Takes all of the player's links down. */
 export const removeLinks = async () => (await authFetch(SERVER, { method: "DELETE" })).ok;
+
+let reported = false;
+
+/** Somebody opened a link. The server adds it to the number of the day, and it isn't told more than that.
+ *  Loading the page again, or coming back to it, isn't another visit. */
+export function reportVisit() {
+  const [load] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+  if (reported || (load && load.type !== "navigate")) return;
+  reported = true;
+  void fetch("/api/wrapped-visit", { method: "POST", keepalive: true }).catch(() => {});
+}

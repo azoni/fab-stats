@@ -1,7 +1,7 @@
 /** Where the links to players' Wrapped foils are kept, for wrapped-link.mts. One document is one
  *  link, with its picture. No rule names the collection, so only the server gets at it. */
 import { createHash, randomInt } from "node:crypto";
-import type { Firestore } from "firebase-admin/firestore";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import {
   cleanFoil,
   foilDescription,
@@ -9,6 +9,8 @@ import {
   isLinkId,
   jpegSize,
   LINK_PICTURE_SIZE,
+  LINK_VISITS,
+  visitDay,
   type SharedFoil,
   type SharedLink,
 } from "../../../src/lib/wrapped-link";
@@ -77,4 +79,14 @@ export async function removeLinks(db: Firestore, uid: string): Promise<number> {
   const { docs } = await db.collection(LINKS).where("uid", "==", uid).select().get();
   await Promise.all(docs.map((link) => link.ref.delete()));
   return docs.length;
+}
+
+/** Apps that look at a link for its preview, and search engines. Few of them get as far as asking. */
+const MACHINE = /bot|crawl|spider|preview|externalhit|headless/i;
+
+/** One more visit on this day. Neither who it was nor whose link it was is kept. */
+export async function countVisit(db: Firestore, browser: string | null, now = new Date()): Promise<boolean> {
+  if (!browser || MACHINE.test(browser)) return false;
+  await db.doc(LINK_VISITS).set({ [visitDay(now)]: FieldValue.increment(1) }, { merge: true });
+  return true;
 }

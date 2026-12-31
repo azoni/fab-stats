@@ -116,3 +116,12 @@ export function foilDescription({ type, columns, flavor, honor }: SharedFoil): s
   const numbers = columns.map(({ value, label }) => `${value} ${label.toLowerCase()}`).join(", ");
   return `${honor ? `${flavor}. ` : ""}${type}: ${numbers}. What's in your pack?`;
 }
+
+// ── How often links are opened ──
+
+/** One number per day, for all links together. The admin's page shows them. */
+export const LINK_VISITS = "analytics/wrappedLinkVisits";
+
+/** The day a visit counts for, like 2026-12-31. It's the admin's day, in Seattle: in UTC the next one
+ *  begins in their afternoon. Swedes happen to write a day like that. */
+export const visitDay = (when: Date) => when.toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
