@@ -23,6 +23,7 @@ import { AutoSyncRecompute } from "@/components/AutoSyncRecompute";
 import { WalletReconcile } from "@/components/WalletReconcile";
 import { AprilFoolsProvider, FoolsBanner } from "@/contexts/AprilFoolsContext";
 import { FoolsScrambler } from "@/components/april-fools/FoolsScrambler";
+import { REMEMBER_EARLY_TAPS } from "@/lib/early-taps";
 import { websiteJsonLd, renderJsonLdScript } from "@/lib/kg/json-ld";
 import { sharePicture } from "@/lib/share-picture";
 
@@ -136,14 +137,8 @@ export default function RootLayout({
             __html: `try{var d=document,h=d.documentElement,g=localStorage.getItem('fab-stats-guest-mode')==='true',p=localStorage.getItem('fab_last_visit_date');if(g||p)h.setAttribute('data-known','');if(g)h.setAttribute('data-guest','');if(p)['securetoken','identitytoolkit'].forEach(function(n){var l=d.createElement('link');l.rel='preconnect';l.crossOrigin='anonymous';l.href='https://'+n+'.googleapis.com';d.head.appendChild(l)})}catch(e){}`,
           }}
         />
-        {/* Remembers a button that is pressed before the page's code runs: EarlyTaps presses it
-            again then. By the time a click arrives at the window, React has dealt with it if it
-            could, and has left its mark on the button. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){var w=window;function tap(e){var b=e.target.closest&&e.target.closest('button');if(!b||b.disabled||Object.keys(b).some(function(k){return k.indexOf('__reactProps')===0}))return;if(early.button)early.button.removeAttribute('data-tapped');early.button=b;b.setAttribute('data-tapped','')}var early=w.fabEarly={stop:function(){w.removeEventListener('click',tap)}};w.addEventListener('click',tap)})()`,
-          }}
-        />
+        {/* Buttons pressed before the page's code runs, see EarlyTaps */}
+        <script dangerouslySetInnerHTML={{ __html: REMEMBER_EARLY_TAPS }} />
         {/* What this site is: its name in search results, and its other accounts */}
         <script
           type="application/ld+json"
