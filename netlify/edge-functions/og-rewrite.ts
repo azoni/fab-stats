@@ -106,7 +106,8 @@ const person = (player: Player, address: string) => ({
 
 /** Asks for the player's profile and matches before the page's code is there to do it. Only on devices
  *  where nobody was signed in: for the player themselves the answers are others. The code finds them
- *  with the same questions (src/lib/player-matches.ts, src/lib/firestore-direct.ts). */
+ *  with the same questions (src/lib/player-matches.ts, src/lib/firestore-direct.ts). It has to stand
+ *  before the styles, because a script behind them waits until they are loaded. */
 const askEarly = ({ uid }: Player) =>
   `try{if(!localStorage.getItem("fab_last_visit_date")){var b=${forScript(JSON.stringify({ players: [{ uid }] }))},l=document.createElement("link");window.earlyMatches={body:b,answer:fetch("/api/player-matches",{method:"POST",headers:{"content-type":"application/json"},body:b})};window.earlyMatches.answer.catch(function(){});l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.href=${forScript(`${DATABASE}/users/${uid}/profile/main`)};document.head.appendChild(l)}}catch(e){}`;
 
@@ -163,10 +164,11 @@ function withPlayer(html: string, player: Player, address: string): string {
   }
   const { uid, username, displayName } = player;
   const forPage = [
-    `<script>${askEarly(player)}</script>`,
     `<script type="application/json" id="player-in-page">${forScript({ uid, username, displayName })}</script>`,
     `<script type="application/ld+json">${forScript(person(player, address))}</script>`,
     picture && `<style>:root{--player-picture:url("${picture}")}</style>`,
   ].join("");
-  return html.replace("</head>", () => `${forPage}</head>`);
+  return html
+    .replace("</head>", () => `${forPage}</head>`)
+    .replace(/<head>(<meta charset[^>]*>)?/i, (start) => `${start}<script>${askEarly(player)}</script>`);
 }

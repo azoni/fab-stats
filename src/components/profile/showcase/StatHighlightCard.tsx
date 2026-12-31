@@ -53,7 +53,7 @@ export function StatHighlightCard(props: StatHighlightCardProps) {
     const { value, label, sub } = getStatValue(statList[0], data, filter);
     return (
       <div className="spotlight-card spotlight-winrate bg-fab-surface border border-fab-border rounded-lg px-3 py-2 relative overflow-hidden h-full min-h-[88px]">
-        <img src="/assets/cards/bg-stats.webp" alt="" className="absolute inset-0 w-full h-full object-cover opacity-[0.15] pointer-events-none" />
+        <StatsPicture />
         <div className="relative">
           <p className="text-[10px] text-cyan-400/70 uppercase tracking-wider font-medium mb-1">Stat</p>
           <p className="text-2xl font-black text-fab-text leading-tight">{value}</p>
@@ -68,11 +68,23 @@ export function StatHighlightCard(props: StatHighlightCardProps) {
   return <StatRows title="Stats" rows={rows.map(({ label, value }) => [label, value])} />;
 }
 
+/** The charts behind a card with numbers. Numbers are painted into the picture as well, at the upper left,
+ *  and shone through behind the real ones, so only the rest of it is to be seen. */
+export function StatsPicture() {
+  return (
+    <img
+      src="/assets/cards/bg-stats.webp"
+      alt=""
+      className="absolute inset-0 w-full h-full object-cover object-[92%_75%] origin-[92%_75%] scale-160 opacity-[0.15] pointer-events-none"
+    />
+  );
+}
+
 /** Numbers under a title, beside each other as far as there's room */
 export function StatRows({ title, rows }: { title: string; rows: [label: string, value: React.ReactNode][] }) {
   return (
     <div className="spotlight-card spotlight-winrate @container bg-fab-surface border border-fab-border rounded-lg px-3 py-2 relative overflow-hidden h-full">
-      <img src="/assets/cards/bg-stats.webp" alt="" className="absolute inset-0 w-full h-full object-cover opacity-[0.15] pointer-events-none" />
+      <StatsPicture />
       <div className="relative">
         <p className="text-[10px] text-cyan-400/70 uppercase tracking-wider font-medium mb-1.5">{title}</p>
         <div className="grid gap-x-6 gap-y-1.5 @[16rem]:grid-cols-2 @3xl:grid-cols-4 @3xl:gap-x-10">

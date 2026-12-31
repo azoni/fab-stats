@@ -14,7 +14,7 @@ import { readDocument } from "@/lib/firestore-direct";
 import { getPlayerMatches } from "@/lib/player-matches";
 import { playerInPage } from "@/lib/player-in-page";
 
-const built = `<html><head><title>Player Profile | FaB Stats</title><meta property="og:title" content="Player Profile | FaB Stats"/></head><body>${renderToStaticMarkup(createElement(ProfileLoading))}</body></html>`;
+const built = `<html><head><meta charSet="utf-8"/><link rel="stylesheet" href="/a.css"/><title>Player Profile | FaB Stats</title><meta property="og:title" content="Player Profile | FaB Stats"/></head><body>${renderToStaticMarkup(createElement(ProfileLoading))}</body></html>`;
 
 const text = (stringValue: string) => ({ stringValue });
 const count = (integerValue: number) => ({ integerValue: String(integerValue) });
@@ -92,7 +92,7 @@ test("whom guests may not see isn't named, and the bars stay", async () => {
 
 test("a guest's code takes the answers to the questions that went out with the page", async () => {
   const { html } = await open("/player/wren", [{ document: entry }]);
-  const [, early] = html.match(/<script>(try\{.*?)<\/script>/)!;
+  const [, early] = html.match(/<head><meta charSet="utf-8"\/><script>(try\{.*?)<\/script><link rel="stylesheet"/)!;
   const [, written] = html.match(/id="player-in-page">(.*?)<\/script>/)!;
 
   const links: { href?: string }[] = [];

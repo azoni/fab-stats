@@ -940,6 +940,7 @@ export default function PlayerProfile() {
         </div>
 
         {/* Main Showcase */}
+        {(isOwner || !!profile.showcase?.length) && (
         <div>
           <ShowcaseSection
             profile={profile}
@@ -959,6 +960,7 @@ export default function PlayerProfile() {
             label="Showcase"
           />
         </div>
+        )}
       </div>
 
       {/* Trophy Case + Armory Garden */}
@@ -1356,28 +1358,6 @@ function ProfileHeader({ profile, bestRank, isAdmin, isOwner, isFavorited, onTog
               </button>
             )
           )}
-          <button
-            onClick={async () => {
-              const url = `${window.location.origin}/player/${profile.username}`;
-              try {
-                await navigator.clipboard.writeText(url);
-                setLinkCopied(true);
-                setTimeout(() => setLinkCopied(false), 2000);
-              } catch {}
-            }}
-            className="p-1 rounded transition-colors hover:bg-fab-surface"
-            title="Copy profile link"
-          >
-            {linkCopied ? (
-              <svg className="w-4 h-4 text-fab-win" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            ) : (
-              <svg className="w-4 h-4 text-fab-dim hover:text-fab-gold" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 8.25H7.5a2.25 2.25 0 00-2.25 2.25v9a2.25 2.25 0 002.25 2.25h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25H15m0-3l-3-3m0 0l-3 3m3-3v11.25" />
-              </svg>
-            )}
-          </button>
           {isOwner && (
             <button
               onClick={() => {
@@ -1407,9 +1387,31 @@ function ProfileHeader({ profile, bestRank, isAdmin, isOwner, isFavorited, onTog
             </button>
           )}
         </div>
-        <p className="text-sm text-fab-dim mb-1">
+        <p className="flex items-center text-sm text-fab-dim mb-1">
           @{profile.username}
           {!profile.isPublic && <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-fab-dim/10 text-fab-dim">Private</span>}
+          <button
+            onClick={async () => {
+              const url = `${window.location.origin}/player/${profile.username}`;
+              try {
+                await navigator.clipboard.writeText(url);
+                setLinkCopied(true);
+                setTimeout(() => setLinkCopied(false), 2000);
+              } catch {}
+            }}
+            className="-my-2 p-2 rounded transition-colors hover:bg-fab-surface"
+            title="Copy profile link"
+          >
+            {linkCopied ? (
+              <svg className="w-4 h-4 text-fab-win" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4 text-fab-dim hover:text-fab-gold" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 8.25H7.5a2.25 2.25 0 00-2.25 2.25v9a2.25 2.25 0 002.25 2.25h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25H15m0-3l-3-3m0 0l-3 3m3-3v11.25" />
+              </svg>
+            )}
+          </button>
         </p>
         {profileTeam && (
           <Link href={`/teams/${profileTeam.nameLower}`} className="inline-flex items-center gap-1.5 text-xs text-fab-muted hover:text-fab-gold transition-colors mb-1">
