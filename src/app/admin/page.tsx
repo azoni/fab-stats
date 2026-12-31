@@ -2146,11 +2146,11 @@ function DayBars({ title, note, days, bar }: { title: string; note: string; days
   }
 
   return (
-    <div className="bg-fab-surface border border-fab-border rounded-lg p-4">
+    <div className="flex flex-col bg-fab-surface border border-fab-border rounded-lg p-4">
       <h3 className="text-xs text-fab-muted uppercase tracking-wider font-medium mb-3">
         {title} <span className="text-fab-dim font-normal">({note})</span>
       </h3>
-      <div className="flex items-end gap-[2px] h-24">
+      <div className="mt-auto flex items-end gap-[2px] h-24">
         {days.map((d) => (
           <div key={d.date} className="flex-1 flex flex-col items-center justify-end h-full group relative">
             <div
@@ -2211,8 +2211,8 @@ function GrowthCharts({ users }: { users: AdminUserStats[] }) {
       <DayBars title="New Users" note={`30 days · ${sum(usersByDay)} total`} days={usersByDay} bar="bg-fab-win/40 hover:bg-fab-win/70" />
       {opened > 0 && (
         <DayBars
-          title="Wrapped Links Opened"
-          note={`30 days · ${opened.toLocaleString()} total · ${linkVisits[linkVisits.length - 1].total.toLocaleString()} today`}
+          title="Wrapped Links"
+          note={`${opened.toLocaleString()} opened · ${linkVisits[linkVisits.length - 1].total.toLocaleString()} today`}
           days={linkVisits}
           bar="bg-fab-gold/40 hover:bg-fab-gold/70"
         />
