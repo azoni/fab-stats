@@ -73,7 +73,8 @@ async function search(): Promise<Extension | null> {
     : [chromeAsk(IN_STORE), window.location.hostname === "www.fabstats.net" ? null : chromeAsk(TRIAL)];
   const found = await Promise.all(
     ways.map(async (ask) => {
-      const answer = ask && (await within(2500, ask({ ask: "hello" })));
+      // Chrome says right away if there is no such extension, and ours may have to wake up first
+      const answer = ask && (await within(8000, ask({ ask: "hello" })));
       return ask && answer?.version ? { version: answer.version, ask } : null;
     }),
   );

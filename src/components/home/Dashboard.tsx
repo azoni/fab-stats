@@ -409,7 +409,7 @@ export function Dashboard() {
                   </Link>
                 </div>
                 <div onClick={(e) => e.stopPropagation()}>
-                  <GemLine />
+                  <GemLine className="mt-2.5" />
                 </div>
               </div>
               </div>

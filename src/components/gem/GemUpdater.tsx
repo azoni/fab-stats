@@ -42,7 +42,7 @@ export function GemUpdater() {
       // The home page shows them itself
       if (!count || window.location.pathname === "/") return;
       toast.success(`${count} new match${count === 1 ? "" : "es"} from GEM`, {
-        action: { label: "See them", onClick: () => router.push("/") },
+        action: { label: count === 1 ? "See it" : "See them", onClick: () => router.push("/") },
       });
     };
   }, [look, pathname, router]);

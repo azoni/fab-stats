@@ -27,7 +27,7 @@ export interface GemMemory {
   /** With "other-player": the number of whoever is signed in there */
   otherGemId?: string;
   seen?: Seen;
-  /** What came in by itself, until the player has put the notice away */
+  /** What came in by itself, until the player has put it away or it's old */
   news?: { ids: string[]; at: number; achievements: string[] };
 }
 
@@ -53,9 +53,14 @@ function show(next: Partial<GemState>): void {
   for (const tell of [...listeners]) tell();
 }
 
+const MINUTE = 60_000;
+/** News that nobody puts away is no news any more after two days. */
+const NEWS_STAYS = 2 * 24 * 60 * MINUTE;
+
 function read(player: string): GemMemory {
   try {
-    return JSON.parse(localStorage.getItem(keyOf(player)) ?? "{}") as GemMemory;
+    const { news, ...memory } = JSON.parse(localStorage.getItem(keyOf(player)) ?? "{}") as GemMemory;
+    return news && Date.now() - news.at < NEWS_STAYS ? { ...memory, news } : memory;
   } catch {
     return {};
   }
@@ -97,8 +102,6 @@ export function hearFromOtherTab(event: StorageEvent): boolean {
   show({ memory });
   return !!memory.news && memory.news.at !== before;
 }
-
-const MINUTE = 60_000;
 
 /** Whether to look by itself again: every half hour, a little sooner if GEM didn't answer. */
 export function isDue({ memory: { on, triedAt, trouble }, signingIn }: GemState, now: number): boolean {

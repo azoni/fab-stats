@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allStored, isSeen, matchesOf, remember, whatToImport } from "@/lib/gem-news";
 import { toPayload, type GemEvent } from "@/lib/gem-reader";
-import { isDue, NOTHING, type GemMemory } from "@/lib/gem-update-state";
+import { getGemState, isDue, keepForGem, NOTHING, showGemFor, type GemMemory } from "@/lib/gem-update-state";
 import { planImport } from "@/lib/match-dedup";
 import type { MatchRecord } from "@/types";
 
@@ -130,4 +130,22 @@ test("looks every half hour, sooner after no answer, and at once after signing i
   assert.ok(due({ on: true, triedAt: ago(1), trouble: "signed-out" }, true));
   assert.ok(due({ on: true, triedAt: now + 60_000 }), "the clock was set back");
   assert.ok(!due({ on: false, trouble: "signed-out" }, true));
+});
+
+test("news nobody puts away is gone after two days", () => {
+  const store = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    },
+  });
+  const hours = (n: number) => Date.now() - n * 3_600_000;
+  keepForGem("wren", () => ({ on: true, news: { ids: ["a"], at: hours(47), achievements: [] } }));
+  showGemFor("wren");
+  assert.deepEqual(getGemState().memory.news?.ids, ["a"]);
+  keepForGem("wren", (memory) => ({ ...memory, news: { ...memory.news!, at: hours(49) } }));
+  showGemFor("wren");
+  assert.deepEqual(getGemState().memory, { on: true });
 });

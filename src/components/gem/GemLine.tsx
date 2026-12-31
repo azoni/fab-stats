@@ -1,15 +1,15 @@
 "use client";
+import { useState } from "react";
 import { useGemUpdate } from "@/hooks/useGemUpdate";
 import { GemStateLine } from "./GemState";
 
-/** On the home page, under the buttons for GEM and for importing: how the updates stand, or
- *  the offer to turn them on. */
-export function GemLine() {
+/** How the updates from GEM stand, or the offer to turn them on. Nothing if the player declined. */
+export function GemLine({ className = "" }: { className?: string }) {
   const { extension, memory, setOn } = useGemUpdate();
   if (!extension || memory.on === false) return null;
-  if (memory.on) return <GemStateLine className="mt-2.5 px-1" />;
+  if (memory.on) return <GemStateLine className={`px-1 ${className}`} />;
   return (
-    <div className="mt-2.5 rounded-md border border-fab-gold/30 bg-fab-gold/[0.06] p-3">
+    <div className={`rounded-md border border-fab-gold/30 bg-fab-gold/[0.06] p-3 text-left ${className}`}>
       <p className="text-sm font-semibold text-fab-text">New matches can come in by themselves</p>
       <p className="mt-0.5 text-xs leading-5 text-fab-muted">
         When you open FaB Stats here, your extension looks at your history on GEM and adds what&apos;s new. It uses your
@@ -33,4 +33,11 @@ export function GemLine() {
       </div>
     </div>
   );
+}
+
+/** After an import by hand: the offer, unless the player has decided before. */
+export function GemOffer({ className }: { className?: string }) {
+  const { memory } = useGemUpdate();
+  const [undecided] = useState(memory.on === undefined);
+  return undecided ? <GemLine className={className} /> : null;
 }

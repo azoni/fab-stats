@@ -33,6 +33,7 @@ import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
 import { BookmarkletLink } from "@/components/import/BookmarkletLink";
 import { GemAutoSync } from "@/components/import/GemAutoSync";
 import { GemImport } from "@/components/gem/GemImport";
+import { GemOffer } from "@/components/gem/GemLine";
 import { FirefoxAccess } from "@/components/gem/FirefoxAccess";
 import { PageHero } from "@/components/ui/PageHero";
 import { UploadCloud } from "lucide-react";
@@ -1691,6 +1692,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
           >
             {!sandboxActive && importedIds.size > 0 && <HeroesToAdd matchIds={importedIds} onSet={showAddedHero} />}
           </PostEventRecap>
+          {!sandboxActive && <GemOffer className="mx-auto mt-6 max-w-lg" />}
         </>
       );
     }
@@ -1725,6 +1727,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
             Import More
           </button>
         </div>
+        {!sandboxActive && <GemOffer className="mx-auto mt-8 max-w-md" />}
       </div>
     );
   }
