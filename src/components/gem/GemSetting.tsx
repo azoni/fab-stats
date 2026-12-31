@@ -33,6 +33,7 @@ export function GemSetting() {
             <Link href="/import" className="font-semibold text-fab-gold hover:underline">
               Get it on the import page
             </Link>
+            . If you have an older one, your browser updates it by itself.
           </p>
           {firefox && (
             <p>
