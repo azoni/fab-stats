@@ -387,7 +387,7 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
             value={filterHero}
             onChange={(e) => setFilterHero(e.target.value)}
             aria-label="Your hero"
-            className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-full"
+            className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-[calc(50%-0.25rem)]"
           >
             <option value="all">All Heroes</option>
             {allHeroes.map((h) => (
@@ -402,7 +402,7 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
             value={filterVenue}
             onChange={(e) => setFilterVenue(e.target.value)}
             aria-label="Venue"
-            className="max-w-full bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-full"
+            className="max-w-full bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-[calc(50%-0.25rem)]"
           >
             <option value="all">All Venues</option>
             {allVenues.map((v) => (
@@ -416,7 +416,7 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
           value={minMatches}
           onChange={(e) => setMinMatches(Number(e.target.value))}
           aria-label="At least this many matches"
-          className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-full"
+          className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-[calc(50%-0.25rem)]"
         >
           <option value={1}>1+ matches</option>
           <option value={2}>2+ matches</option>

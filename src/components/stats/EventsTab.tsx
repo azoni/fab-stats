@@ -365,7 +365,7 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
             value={filterHero}
             onChange={(e) => setFilterHero(e.target.value)}
             aria-label="Your hero"
-            className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-full"
+            className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-[calc(50%-0.25rem)]"
           >
             <option value="all">All Heroes</option>
             {hasUnsetHeroes && <option value="none">No Hero Set</option>}
@@ -380,7 +380,7 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
             value={filterVenue}
             onChange={(e) => setFilterVenue(e.target.value)}
             aria-label="Venue"
-            className="max-w-full bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-full"
+            className="max-w-full bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-[calc(50%-0.25rem)]"
           >
             <option value="all">All Venues</option>
             {allVenues.map((v) => (

@@ -1087,15 +1087,16 @@ export default function TrendsPage() {
             <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} />
             <XAxis dataKey="label" tick={{ fill: COLORS.muted, fontSize: 11 }} />
             <YAxis tick={{ fill: COLORS.muted, fontSize: 11 }} />
-            <Tooltip contentStyle={tooltipStyle} />
-            <Bar dataKey="wins" fill={COLORS.win} name="Wins" stackId="a" />
-            <Bar
-              dataKey="matches"
-              fill={COLORS.loss}
-              name="Total"
-              stackId="b"
-              opacity={0.3}
+            <Tooltip
+              contentStyle={tooltipStyle}
+              labelFormatter={(label, bars) => {
+                const played = bars[0]?.payload.matches ?? 0;
+                return `${granularity === "weekly" ? "Week of " : ""}${label}: ${played} ${played === 1 ? "match" : "matches"}`;
+              }}
             />
+            <Bar dataKey="wins" fill={COLORS.win} name="Wins" stackId="a" />
+            <Bar dataKey="draws" fill={COLORS.draw} name="Draws" stackId="a" />
+            <Bar dataKey="losses" fill={COLORS.loss} name="Losses" stackId="a" />
             <Legend />
           </BarChart>
         </ResponsiveContainer>

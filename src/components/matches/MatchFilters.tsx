@@ -111,7 +111,7 @@ export function MatchFilters({ filters, options, counts, hideNames, onChange, on
         ref={boxRef}
         tabIndex={-1}
         aria-label="Filter matches"
-        className="space-y-3 outline-none sm:rounded-lg sm:border sm:border-fab-border sm:bg-fab-surface/30 sm:p-4"
+        className="space-y-3 outline-none max-sm:border-0! max-sm:bg-transparent! max-sm:bg-none! max-sm:shadow-none! sm:rounded-lg sm:border sm:border-fab-border sm:bg-fab-surface/30 sm:p-4"
       >
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
