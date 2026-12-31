@@ -38,6 +38,8 @@ interface Reader {
   readHistory: (getPage: (address: string) => Promise<Document>, options?: ReadOptions) => Promise<GemHistory>;
   /** What parseExtensionJson() reads, as an object */
   toPayload: (events: GemEvent[], gemId: string, extensionVersion: string) => { userGemId: string; matches: object[] };
+  /** "YYYY-MM-DD", or "" if GEM wrote the day in a way we don't know */
+  parseDate: (text: string) => string;
 }
 
-export const { readHistory, toPayload } = (globalThis as unknown as { FabStatsGem: Reader }).FabStatsGem;
+export const { readHistory, toPayload, parseDate } = (globalThis as unknown as { FabStatsGem: Reader }).FabStatsGem;

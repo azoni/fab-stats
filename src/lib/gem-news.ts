@@ -7,6 +7,7 @@
  */
 import type { MatchRecord } from "@/types";
 import type { GemEvent } from "@/lib/gem-reader";
+import { getDateOffset } from "@/lib/games/date";
 import { parseExtensionJson } from "@/lib/gem-paste-import";
 import { findCopies, planImport } from "@/lib/match-dedup";
 import { computeDay2Boundary, isDay2Match } from "@/lib/stats";
@@ -71,6 +72,8 @@ interface Offer {
   matches: MatchDraft[];
   /** The last look didn't see it like this. The others only tell which stored matches are theirs. */
   isUnseen: boolean;
+  /** It's over, but its day couldn't be read. So its matches have today's date. */
+  noDay?: boolean;
 }
 
 export interface Choice {
@@ -85,8 +88,9 @@ export interface Choice {
 
 /**
  * What comes in by itself. An event waits for the player instead if it's older than what counts
- * as news, or if that day has matches here that GEM doesn't account for: logged by hand, they
- * may be the same ones. What the player deleted stays away.
+ * as news, if its day couldn't be read, or if there are matches from around that day here that
+ * GEM doesn't account for: they may be the same ones, logged by hand or by an old import, which
+ * was a day off in the east. What the player deleted stays away.
  */
 export function whatToImport(
   events: Offer[],
@@ -101,13 +105,14 @@ export function whatToImport(
     all.filter((m) => !copies.has(m)),
   );
   const fromGem = new Set(copies.values());
-  const unclearDays = new Set(stored.filter((m) => !fromGem.has(m)).map((m) => m.date));
+  const unexplained = new Set(stored.filter((m) => !fromGem.has(m)).map((m) => m.date));
+  const isClear = (day: string) => ![-1, 0, 1].some((days) => unexplained.has(getDateOffset(day, days)));
 
   let waiting = false;
-  const wanted = events.flatMap(({ matches, isUnseen }) => {
+  const wanted = events.flatMap(({ matches, isUnseen, noDay }) => {
     if (!isUnseen || matches.length === 0) return [];
     const [{ date, dateGuessed }] = matches;
-    const isNew = !!dateGuessed || date >= since;
+    const isNew = !noDay && (!!dateGuessed || date >= since);
     const here = matches.flatMap((m) => copies.get(m) ?? []);
     if (here.length > 0) {
       // Rounds that are missing: played since, or taken off long ago
@@ -115,7 +120,7 @@ export function whatToImport(
       return matches.filter((m) => copies.has(m) || (goesOn && !gone.has(m)));
     }
     if (matches.some((m) => gone.has(m))) return [];
-    if (isNew && !unclearDays.has(date)) return matches;
+    if (isNew && isClear(date)) return matches;
     waiting = true;
     return [];
   });

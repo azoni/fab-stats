@@ -54,7 +54,7 @@ function checkAnswer({ events, gemId, missedPages }: GemHistory, own?: string): 
   if (missedPages > 0) throw new Refused("no-answer");
   if (!gemId) throw new Refused("unreadable");
   if (own && own !== gemId) throw new Refused("other-player", gemId);
-  // If GEM wrote its dates in a new way, all of it would come in as played today
+  // GEM writes its dates in a new way
   const over = events.filter((e) => !e.running);
   if (over.length > 0 && over.every((e) => !e.date)) throw new Refused("unreadable");
 }
@@ -121,9 +121,7 @@ async function look(player: Player, who: string, anew: boolean): Promise<number>
     },
   });
   checkAnswer(history, own);
-  const { gemId } = history;
-  // One that is over but has no day can't be placed
-  const events = history.events.filter((e) => e.date || e.running);
+  const { events, gemId } = history;
 
   let news = { ids: [] as string[], achievements: [] as string[] };
   let waiting = false;
@@ -133,7 +131,11 @@ async function look(player: Player, who: string, anew: boolean): Promise<number>
     const isOut = (e: GemEvent) => !!lastRead && !!e.date && e.date < lastRead && !(e.gemEventId in seen);
     // The oldest first: if saving stops halfway, the rest is still newer than what is here then
     const inOrder = [...events].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
-    const offers = inOrder.map((e) => ({ matches: drafts(e, gemId), isUnseen: !isSeen(e, seen) && !isOut(e) }));
+    const offers = inOrder.map((e) => ({
+      matches: drafts(e, gemId),
+      isUnseen: !isSeen(e, seen) && !isOut(e),
+      noDay: !e.date && !e.running,
+    }));
     const choose = (stored: MatchRecord[], deleted: MatchRecord[]) =>
       whatToImport(offers, stored, deleted, newsSince(stored, lastRead));
 

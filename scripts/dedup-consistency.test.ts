@@ -9,6 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseGemCsv } from "@/lib/gem-import";
 import { parseExtensionJson, parseDate, parseGemPaste } from "@/lib/gem-paste-import";
+import { parseDate as extensionDate } from "@/lib/gem-reader";
 import {
   completesHeroes, findCopies, importIntoList, isNoticeable, matchFingerprint, missingDetails, otherSide, planImport, sharedRoundKey,
 } from "@/lib/match-dedup";
@@ -65,16 +66,12 @@ const EXTENSION = extensionOf(
 );
 
 test("extension and site read dates alike", () => {
-  // Copy of parseDate in extension/gem-reader.js
-  const extensionDate = (text: string) => {
-    const cleaned = text.replace(/,?\s*\d{1,2}:\d{2}\s*(AM|PM)?\s*$/i, "").trim().replace(/(\w{3})\.\s/, "$1 ");
-    const d = new Date(cleaned + " UTC");
-    return isNaN(d.getTime()) ? "" : d.toISOString().split("T")[0];
-  };
-  for (const raw of ["Jul. 15, 2026", "July 15, 2026, 11:00 AM", "Aug. 2, 2026", "December 31, 2025"]) {
+  for (const raw of ["Jul. 15, 2026", "July 15, 2026, 11:00 AM", "Aug. 2, 2026", "December 31, 2025", "Sept. 3, 2026, 6:30 PM"]) {
     assert.match(extensionDate(raw), /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(extensionDate(raw), parseDate(raw), raw);
   }
+  assert.equal(extensionDate("Sun, May 3, 2026, noon"), "2026-05-03");
+  for (const raw of ["6/12/2026", "27.12.2026, 18:30", "27. Dezember 2026", "In Progress", ""]) assert.equal(extensionDate(raw), "", raw);
 });
 
 test("a CSV history and an extension sync are the same matches", () => {

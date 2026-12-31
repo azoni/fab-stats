@@ -78,17 +78,17 @@
 
   // ── Date Parsing ──────────────────────────────────────────────
 
+  const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  // "Dec. 27, 2026, 6:30 PM", "December 27, 2026"
+  const DAY = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/i;
+
+  /** "YYYY-MM-DD", or "" for anything that GEM doesn't write today. Date() would guess, and take
+   *  the 6th of December for the 12th of June if it came as 6/12/2026. */
   function parseDate(text) {
-    if (!text) return "";
-    // Remove time portion (e.g. ", 11:00 AM")
-    const cleaned = text.replace(/,?\s*\d{1,2}:\d{2}\s*(AM|PM)?\s*$/i, "").trim();
-    // Remove period after month abbreviation
-    const normalized = cleaned.replace(/(\w{3})\.\s/, "$1 ");
-    const d = new Date(normalized + " UTC");
-    if (!isNaN(d.getTime())) {
-      return d.toISOString().split("T")[0];
-    }
-    return "";
+    const [, month, day, year] = DAY.exec(text || "") || [];
+    if (!month) return "";
+    const number = MONTHS.indexOf(month.toLowerCase()) + 1;
+    return [year, String(number).padStart(2, "0"), day.padStart(2, "0")].join("-");
   }
 
   // ── Event Type Guessing from Meta Item ────────────────────────
@@ -148,15 +148,12 @@
       xpModifier: 0,
     };
 
-    const dateRegex = /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}/i;
-    const shortDateRegex = /(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.?\s+\d{1,2},?\s+\d{4}/i;
-
     const unmatched = [];
 
     for (const text of items) {
-      // Date: contains full month name + day + year
-      if (dateRegex.test(text) || shortDateRegex.test(text)) {
-        if (!meta.date) meta.date = parseDate(text);
+      const date = parseDate(text);
+      if (date) {
+        if (!meta.date) meta.date = date;
         continue;
       }
 
@@ -493,5 +490,5 @@
     return { fabStatsVersion: 2, userGemId: gemId || "", matches };
   }
 
-  globalThis.FabStatsGem = { readHistory, toPayload };
+  globalThis.FabStatsGem = { readHistory, toPayload, parseDate };
 })();

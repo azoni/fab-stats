@@ -61,7 +61,7 @@ function look(
   here: MatchRecord[],
   { deleted = [], lastRead }: { deleted?: MatchRecord[]; lastRead?: string } = {},
 ) {
-  const offers = events.map((event) => ({ matches: from(event), isUnseen: true }));
+  const offers = events.map((e) => ({ matches: from(e), isUnseen: true, noDay: !e.date && !e.running }));
   const { matches, waiting, known } = whatToImport(offers, here, deleted, newsSince(here, lastRead));
   const { fresh, completions } = planImport(here, matches);
   return { rounds: fresh.map((m) => m.notes), completed: completions.length, waiting, known };
@@ -111,6 +111,17 @@ test("an event on a day that was logged by hand waits, as it would be here twice
   const { rounds, waiting } = look([sunday, dec18, dec11], here);
   assert.deepEqual(rounds, all(20));
   assert.ok(waiting);
+});
+
+test("an old import without GEM's numbers, a day off, isn't added a second time", () => {
+  const old = stored(dec18).map((m) => ({ ...m, id: `old-${m.id}`, date: "2026-12-17", gemEventId: undefined }));
+  assert.deepEqual(look([dec18, dec11], [...stored(dec11), ...old]), { ...NOTHING_NEW, waiting: true, known: 3 });
+});
+
+test("an event that is over but has no day waits, as it would be saved under today's date", () => {
+  const unclear = { ...dec18, date: "" };
+  assert.deepEqual(look([unclear, dec11], stored(dec11)), { ...NOTHING_NEW, waiting: true, known: 3 });
+  assert.deepEqual(look([unclear], stored(dec18)), { ...NOTHING_NEW, known: 3 });
 });
 
 test("with only matches logged by hand here, the first import is looked over", () => {
