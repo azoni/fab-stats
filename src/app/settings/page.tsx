@@ -491,6 +491,7 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
+        <GemSetting />
         <YearInReview />
       </div>
     );
