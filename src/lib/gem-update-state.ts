@@ -147,7 +147,7 @@ export function isUpToDate({ memory: { on, trouble, waiting, checkedAt = 0 } }: 
 }
 
 /** Minutes until the next look by itself. Finding out whether the player is signed in at GEM by
- *  now costs GEM next to nothing, and until then the pages say that they aren't. */
+ *  now takes only one page, and until then the pages say that they aren't. */
 const PAUSE: Partial<Record<Trouble | "none", number>> = { "signed-out": 1, "no-answer": 10, failed: 10 };
 
 /** Whether to look by itself again: every half hour, sooner after some troubles. */
