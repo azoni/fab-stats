@@ -22,7 +22,7 @@ export function HeroAvatar({ heroName, heroClass, size = "sm" }: HeroAvatarProps
   const label = shortName(heroName);
 
   const sizeClass = size === "sm"
-    ? "text-[9px] px-1.5 py-0.5 max-w-[72px]"
+    ? "text-[9px] px-1.5 py-0.5 max-w-[108px]"
     : "text-[10px] px-2 py-0.5 max-w-[90px]";
 
   return (

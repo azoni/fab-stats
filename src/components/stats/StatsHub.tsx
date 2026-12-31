@@ -54,13 +54,15 @@ export function StatsHub({ defaultTab, showTabs = true }: StatsHubProps) {
 
   if (!isLoaded) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-6">
         {/* Tab bar skeleton */}
-        <div className="flex gap-1 bg-fab-surface/50 border border-fab-border rounded-lg p-1">
-          {TABS.map((tab) => (
-            <div key={tab.id} className={`flex-1 h-9 rounded-md ${tab.id === defaultTab ? "bg-fab-surface" : ""} animate-pulse`} />
-          ))}
-        </div>
+        {showTabs && (
+          <div className="flex gap-1 bg-fab-surface/50 border border-fab-border rounded-lg p-1">
+            {TABS.map((tab) => (
+              <div key={tab.id} className={`flex-1 h-9 rounded-md ${tab.id === defaultTab ? "bg-fab-surface" : ""} animate-pulse`} />
+            ))}
+          </div>
+        )}
         {/* Content skeleton */}
         <div className="h-8 w-48 bg-fab-surface rounded animate-pulse" />
         {[...Array(5)].map((_, i) => (

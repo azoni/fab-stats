@@ -11,11 +11,20 @@ import type { EventStats } from "@/types";
 import { localDate } from "@/lib/constants";
 import type { MatchRecord, MatchUpdates, UserProfile } from "@/types";
 import { QuickEventImportModal } from "@/components/events/QuickEventImportModal";
+import { FilterButton, FilterPills, PhoneSort } from "@/components/stats/ListFilters";
+import { SummaryStrip } from "@/components/stats/SummaryStrip";
 import type { User } from "firebase/auth";
 
 type View = "timeline" | "standings";
 type SortKey = "newest" | "oldest" | "best-record" | "highest-winrate";
 const PAGE_SIZE = 25;
+
+const EVENT_ORDERS = [
+  { id: "newest", label: "Newest" },
+  { id: "oldest", label: "Oldest" },
+  { id: "best-record", label: "Best Record" },
+  { id: "highest-winrate", label: "Best Win %" },
+] as const satisfies { id: SortKey; label: string }[];
 
 interface EventsTabProps {
   matches: MatchRecord[];
@@ -43,6 +52,7 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
   const [filterVenue, setFilterVenue] = useState("all");
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [settingHeroes, setSettingHeroes] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const handleSetDecklist = useCallback(
     async (event: EventStats, decklistUrl: string | null) => {
@@ -194,11 +204,25 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
   const startIdx = (safePage - 1) * PAGE_SIZE;
   const pageEvents = sorted.slice(startIdx, startIdx + PAGE_SIZE);
 
+  const activeFilters =
+    [filterFormat, filterEventType, filterHero, filterVenue].filter((value) => value !== "all").length +
+    Number(filterTop8) +
+    Number(filterDay2);
+
+  function clearFilters() {
+    setFilterFormat("all");
+    setFilterEventType("all");
+    setFilterHero("all");
+    setFilterVenue("all");
+    setFilterTop8(false);
+    setFilterDay2(false);
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Action bar */}
-      <div className="flex items-center justify-end gap-3 flex-wrap">
-        {privacyControl}
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+        <div className="max-sm:hidden">{privacyControl}</div>
         <div className="flex bg-fab-surface border border-fab-border rounded-lg overflow-hidden">
           <button
             onClick={() => setView("timeline")}
@@ -221,7 +245,7 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
           <button
             onClick={() => setSettingHeroes(!settingHeroes)}
             aria-expanded={settingHeroes}
-            className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+            className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors max-sm:order-last max-sm:w-full ${
               settingHeroes ? "border-fab-gold/40 bg-fab-gold/15 text-fab-gold" : "border-fab-border bg-fab-surface text-fab-text hover:bg-fab-surface-hover"
             }`}
           >
@@ -243,9 +267,22 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
         <MissingHeroes events={missingHeroes} onSet={(ids, hero) => updateMatches(ids, { heroPlayed: hero })} />
       )}
 
-      {/* Summary Stats */}
+      {/* Summary Stats: one line on phones, tiles on wider screens */}
       {filtered.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <SummaryStrip
+          className="sm:hidden"
+          winRate={summaryStats.overallWinRate}
+          wins={summaryStats.totalWins}
+          losses={summaryStats.totalLosses}
+          draws={summaryStats.totalDraws}
+          facts={[
+            `${filtered.length} event${filtered.length === 1 ? "" : "s"}`,
+            bestFinish ? `Best: ${bestFinish.label}` : `${summaryStats.totalMatches} matches`,
+          ]}
+        />
+      )}
+      {filtered.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 max-sm:hidden md:grid-cols-4">
           <div className="bg-fab-surface border border-fab-border rounded-lg p-3">
             <p className="text-[10px] text-fab-dim uppercase tracking-wider">Win Rate</p>
             <p className={`text-xl font-bold ${summaryStats.overallWinRate >= 50 ? "text-fab-win" : "text-fab-loss"}`}>
@@ -298,7 +335,7 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
 
       {/* Search + Filters + Sort */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
+        <div className="relative max-sm:min-w-0 max-sm:flex-1">
           <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-fab-dim pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
@@ -307,63 +344,28 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search events..."
-            className="bg-fab-surface border border-fab-border rounded-md pl-8 pr-3 py-1.5 text-fab-text text-sm placeholder:text-fab-dim focus:outline-none focus:border-fab-gold w-36 sm:w-44"
+            className="bg-fab-surface border border-fab-border rounded-md pl-8 pr-3 py-1.5 text-fab-text text-sm placeholder:text-fab-dim focus:outline-none focus:border-fab-gold max-sm:min-h-11 w-full sm:w-44"
           />
         </div>
+        <FilterButton
+          open={filtersOpen}
+          active={activeFilters}
+          controls="event-filters"
+          onClick={() => setFiltersOpen(!filtersOpen)}
+        />
 
-        {allFormats.length > 1 && (
-          <div className="flex gap-0.5 bg-fab-bg rounded-lg p-0.5 border border-fab-border">
-            <button
-              onClick={() => setFilterFormat("all")}
-              className={`px-3 py-2 sm:px-2 sm:py-0.5 rounded-md text-xs sm:text-[11px] font-medium transition-colors ${
-                filterFormat === "all" ? "bg-fab-surface text-fab-text shadow-sm" : "text-fab-dim hover:text-fab-muted"
-              }`}
-            >
-              All
-            </button>
-            {allFormats.map((f) => (
-              <button
-                key={f}
-                onClick={() => setFilterFormat(f)}
-                className={`px-3 py-2 sm:px-2 sm:py-0.5 rounded-md text-xs sm:text-[11px] font-medium transition-colors whitespace-nowrap ${
-                  filterFormat === f ? "bg-fab-surface text-fab-text shadow-sm" : "text-fab-dim hover:text-fab-muted"
-                }`}
-              >
-                {f === "Classic Constructed" ? "CC" : f}
-              </button>
-            ))}
-          </div>
-        )}
-
+        <div id="event-filters" className={`${filtersOpen ? "flex" : "hidden"} w-full flex-wrap items-center gap-2 sm:contents`}>
+        {allFormats.length > 1 && <FilterPills value={filterFormat} options={allFormats} onChange={setFilterFormat} />}
         {allEventTypes.length > 1 && (
-          <div className="flex gap-0.5 bg-fab-bg rounded-lg p-0.5 border border-fab-border overflow-x-auto scrollbar-hide">
-            <button
-              onClick={() => setFilterEventType("all")}
-              className={`px-3 py-2 sm:px-2 sm:py-0.5 rounded-md text-xs sm:text-[11px] font-medium transition-colors ${
-                filterEventType === "all" ? "bg-fab-surface text-fab-text shadow-sm" : "text-fab-dim hover:text-fab-muted"
-              }`}
-            >
-              All
-            </button>
-            {allEventTypes.map((t) => (
-              <button
-                key={t}
-                onClick={() => setFilterEventType(t)}
-                className={`px-3 py-2 sm:px-2 sm:py-0.5 rounded-md text-xs sm:text-[11px] font-medium transition-colors whitespace-nowrap ${
-                  filterEventType === t ? "bg-fab-surface text-fab-text shadow-sm" : "text-fab-dim hover:text-fab-muted"
-                }`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          <FilterPills value={filterEventType} options={allEventTypes} onChange={setFilterEventType} />
         )}
 
         {(allHeroes.length > 0 || hasUnsetHeroes) && (
           <select
             value={filterHero}
             onChange={(e) => setFilterHero(e.target.value)}
-            className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none"
+            aria-label="Your hero"
+            className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-full"
           >
             <option value="all">All Heroes</option>
             {hasUnsetHeroes && <option value="none">No Hero Set</option>}
@@ -377,7 +379,8 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
           <select
             value={filterVenue}
             onChange={(e) => setFilterVenue(e.target.value)}
-            className="max-w-full bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none"
+            aria-label="Venue"
+            className="max-w-full bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-full"
           >
             <option value="all">All Venues</option>
             {allVenues.map((v) => (
@@ -389,7 +392,7 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
         {playoffEventKeys.size > 0 && (
           <button
             onClick={() => setFilterTop8((v) => !v)}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors border ${
+            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors border max-sm:min-h-9 max-sm:px-3 max-sm:text-xs ${
               filterTop8
                 ? "bg-fab-gold/15 text-fab-gold border-fab-gold/30"
                 : "bg-fab-surface text-fab-dim border-fab-border hover:text-fab-muted"
@@ -402,7 +405,7 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
         {day2EventKeys.size > 0 && (
           <button
             onClick={() => setFilterDay2((v) => !v)}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors border ${
+            className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors border max-sm:min-h-9 max-sm:px-3 max-sm:text-xs ${
               filterDay2
                 ? "bg-indigo-500/15 text-indigo-300 border-indigo-500/40"
                 : "bg-fab-surface text-fab-dim border-fab-border hover:text-fab-muted"
@@ -412,13 +415,21 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
           </button>
         )}
 
-        <div className="flex gap-1 ml-auto">
-          {([
-            { id: "newest", label: "Newest" },
-            { id: "oldest", label: "Oldest" },
-            { id: "best-record", label: "Best Record" },
-            { id: "highest-winrate", label: "Best Win %" },
-          ] as const).map((tab) => (
+        <div className="sm:hidden">{privacyControl}</div>
+
+        {activeFilters > 0 && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="rounded-md px-2 py-1 text-xs font-medium text-fab-gold hover:bg-fab-gold/10 max-sm:min-h-9"
+          >
+            Clear filters
+          </button>
+        )}
+        </div>
+
+        <div className="ml-auto flex gap-1 max-sm:hidden">
+          {EVENT_ORDERS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setSortBy(tab.id)}
@@ -444,6 +455,15 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
                 : "Sign up and import your matches to see your tournament history here."
               : "No events match the current filters."}
           </p>
+          {eventStats.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { clearFilters(); setSearch(""); }}
+              className="min-h-11 rounded-md border border-fab-border bg-fab-surface px-4 text-sm font-semibold text-fab-text transition-colors hover:bg-fab-surface-hover"
+            >
+              Show all events
+            </button>
+          )}
           {eventStats.length === 0 && !user && (
             <Link
               href="/login"
@@ -469,22 +489,21 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
             </div>
           )}
         </div>
-      ) : view === "timeline" ? (
+      ) : (
         <>
-          <p className="text-xs text-fab-dim">
-            Showing {startIdx + 1}-{Math.min(startIdx + PAGE_SIZE, sorted.length)} of {sorted.length} event{sorted.length !== 1 ? "s" : ""}
-          </p>
+          <div className="flex items-center justify-between gap-3 max-sm:mb-2">
+            <p className="text-xs text-fab-dim">
+              Showing {startIdx + 1}-{Math.min(startIdx + PAGE_SIZE, sorted.length)} of {sorted.length} event{sorted.length !== 1 ? "s" : ""}
+            </p>
+            {sorted.length > 1 && <PhoneSort value={sortBy} options={EVENT_ORDERS} onChange={setSortBy} />}
+          </div>
+          {view === "timeline" ? (
           <div className="space-y-2">
             {pageEvents.map((event) => (
               <EventCard key={`${event.eventName}-${event.eventDate}`} event={event} playerName={profile?.displayName || profile?.username} editable={!!user} venues={allVenues} onUpdateMatches={updateMatches} onSetDecklist={handleSetDecklist} onDeleteEvent={handleDeleteEvent} onDeleteMatch={deleteMatch} missingGemId={!!user && !profile?.gemId} obfuscateOpponents={hideOpponentNames} />
             ))}
           </div>
-        </>
-      ) : (
-        <>
-          <p className="text-xs text-fab-dim">
-            Showing {startIdx + 1}-{Math.min(startIdx + PAGE_SIZE, sorted.length)} of {sorted.length} event{sorted.length !== 1 ? "s" : ""}
-          </p>
+          ) : (
           <div className="bg-fab-surface border border-fab-border rounded-lg overflow-hidden">
             <table className="w-full text-sm">
               <thead>
@@ -552,6 +571,7 @@ export function EventsTab({ matches, user, profile, updateMatches, deleteMatch, 
               </tbody>
             </table>
           </div>
+          )}
         </>
       )}
 

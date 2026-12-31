@@ -377,7 +377,7 @@ export function Dashboard() {
                       />
                     </div>
                     <span className="text-[10px] text-fab-dim group-hover/hc:text-fab-muted whitespace-nowrap tabular-nums transition-colors">
-                      {heroCompletion.withHero}/{heroCompletion.total} ({heroCompletion.pct}%)
+                      Hero set in {heroCompletion.withHero} of {heroCompletion.total}
                     </span>
                   </Link>
                   </Tooltip>
@@ -679,9 +679,9 @@ function TournamentSummaryCard({ analytics, onShare }: { analytics: TournamentAn
     { label: "Events", value: String(analytics.totalEvents), tone: "text-fab-text" },
     { label: "Win Rate", value: `${analytics.overallWinRate.toFixed(1)}%`, tone: analytics.overallWinRate >= 50 ? "text-fab-win" : "text-fab-loss" },
     { label: "Top 8 Rate", value: `${Math.round(analytics.top8Rate)}%`, tone: "text-fab-gold" },
-    { label: "Best Streak", value: analytics.longestCrossEventWinStreak ? String(analytics.longestCrossEventWinStreak) : "N/A", tone: "text-fab-text" },
-    { label: "Undef. Swiss", value: analytics.undefeatedSwissCount ? String(analytics.undefeatedSwissCount) : "N/A", tone: analytics.undefeatedSwissCount > 0 ? "text-fab-win" : "text-fab-dim" },
-    { label: "Wins", value: analytics.championCount ? String(analytics.championCount) : "N/A", tone: analytics.championCount > 0 ? "text-fab-gold" : "text-fab-dim" },
+    { label: "Best Streak", value: String(analytics.longestCrossEventWinStreak), tone: "text-fab-text" },
+    { label: "Undefeated Swiss", value: String(analytics.undefeatedSwissCount), tone: analytics.undefeatedSwissCount > 0 ? "text-fab-win" : "text-fab-dim" },
+    { label: "Events won", value: String(analytics.championCount), tone: analytics.championCount > 0 ? "text-fab-gold" : "text-fab-dim" },
   ];
 
   return (

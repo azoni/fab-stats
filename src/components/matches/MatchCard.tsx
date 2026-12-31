@@ -12,7 +12,7 @@ import { lookupGemId, sendHeroCorrectionNotification } from "@/lib/firestore-sto
 import { findLinkedMatch } from "@/lib/match-linking";
 import { toast } from "sonner";
 import { splitNotes } from "@/lib/match-notes";
-import { getMatchVenue } from "@/lib/stats";
+import { formatShortLabel, getMatchVenue } from "@/lib/stats";
 
 interface MatchCardProps {
   match: MatchRecord;
@@ -243,6 +243,7 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
                 ) : (
                   <Link
                     href={`/search?q=${encodeURIComponent(match.opponentName)}`}
+                    prefetch={false}
                     className="font-semibold text-fab-text text-sm hover:text-fab-gold transition-colors truncate"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -373,7 +374,10 @@ export function MatchCard({ match, matchOwnerUid, enableComments = false, obfusc
               </span>
             )}
             <span className="text-fab-dim">{dateStr}</span>
-            <span className="text-[10px] px-1.5 py-0.5 rounded border border-fab-border/50 text-fab-dim">{match.format}</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded border border-fab-border/50 text-fab-dim">
+              <span className="sm:hidden">{formatShortLabel(match.format)}</span>
+              <span className="max-sm:hidden">{match.format}</span>
+            </span>
           </div>
         </div>
 

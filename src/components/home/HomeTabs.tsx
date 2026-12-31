@@ -11,9 +11,10 @@ const HOME_TABS = [
   { href: "/events", label: "Events", Icon: CalendarDays, isActive: (path: string) => path === "/events" || path.startsWith("/events/") },
   { href: "/opponents", label: "Opponents", Icon: Users, isActive: (path: string) => path === "/opponents" || path.startsWith("/opponents/") },
   { href: "/trends", label: "Trends", Icon: LineChart, isActive: (path: string) => path === "/trends" || path.startsWith("/trends/") },
-  { href: "/tournament-stats", label: "Tournament Stats", Icon: Trophy, isActive: (path: string) => path === "/tournament-stats" || path.startsWith("/tournament-stats/") },
+  { href: "/tournament-stats", label: "Tournament Stats", short: "Tourneys", Icon: Trophy, isActive: (path: string) => path === "/tournament-stats" || path.startsWith("/tournament-stats/") },
 ];
 
+/** All six fit into one row at every width: with the icon above a short label on phones and tablets, beside it on computers. */
 export function HomeTabs() {
   const pathname = usePathname() || "/";
 
@@ -24,22 +25,23 @@ export function HomeTabs() {
       style={{ "--stagger": 0 } as CSSProperties}
     >
       <div className="overflow-x-auto scrollbar-hide">
-        <ul className="grid min-w-max grid-cols-6 gap-1 sm:min-w-0">
-          {HOME_TABS.map(({ href, label, Icon, isActive }) => {
+        <ul className="flex gap-0.5 lg:gap-1 xl:grid xl:grid-cols-6">
+          {HOME_TABS.map(({ href, label, short, Icon, isActive }) => {
             const active = isActive(pathname);
             return (
-              <li key={href}>
+              <li key={href} className="min-w-max flex-auto xl:min-w-0">
                 <Link
                   href={href}
                   aria-current={active ? "page" : undefined}
-                  className={`flex min-h-10 items-center justify-center gap-2 rounded-md border px-3 text-xs font-semibold transition-colors sm:text-sm ${
+                  className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-md border px-1 text-[10px] font-semibold transition-colors min-[370px]:text-[11px] sm:text-xs lg:min-h-10 lg:flex-row lg:gap-2 lg:px-2 lg:text-sm xl:px-3 ${
                     active
                       ? "border-fab-gold/55 bg-fab-gold/15 text-fab-gold shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                       : "border-transparent text-fab-muted hover:border-fab-border hover:bg-fab-surface-hover hover:text-fab-text"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="whitespace-nowrap">{label}</span>
+                  <span className={`whitespace-nowrap ${short ? "max-lg:hidden" : ""}`}>{label}</span>
+                  {short && <span className="whitespace-nowrap lg:hidden">{short}</span>}
                 </Link>
               </li>
             );
