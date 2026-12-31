@@ -371,7 +371,7 @@ function ImportFlowDiagram({ activeStep }: { activeStep: number }) {
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 max-md:hidden sm:grid-cols-4">
       {steps.map((step, index) => (
         <div
           key={step.label}
@@ -1799,8 +1799,9 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   const flowStep = hasResults ? 1 : 0;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-4 sm:space-y-6">
       <PageHero
+        titleOnlyOnPhones
         eyebrow={shareMode ? "Event Recap" : "GEM Import"}
         title={shareMode ? "Share your tournament result" : "Import your matches"}
         description={shareMode
@@ -1821,17 +1822,6 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
 
       {/* Admin-only import sandbox controls */}
       {renderSandboxBar()}
-
-      <h1 className="sr-only">{shareMode ? "Share your tournament result" : "Import Your Matches"}</h1>
-      <p className="sr-only">
-        {shareMode ? "Paste your latest event from " : "Pull in your match history from "}
-        <a href="https://gem.fabtcg.com/profile/history/" target="_blank" rel="noopener noreferrer" className="text-fab-gold hover:text-fab-gold-light underline">
-          GEM
-        </a>
-        {shareMode
-          ? " and we'll generate a shareable recap card with your stats."
-          : " — the official Flesh and Blood tournament site where your event results are recorded. Pick a method below to get started."}
-      </p>
 
       {!user && !isGuest && (
         <div className="bg-fab-gold/10 border border-fab-gold/30 rounded-lg p-4 mb-6">
@@ -1882,7 +1872,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold text-fab-text">Browser Extension</h3>
-                    <span className="px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold text-xs font-semibold">Recommended</span>
+                    <span className="px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold text-xs font-semibold max-md:hidden">Recommended</span>
                   </div>
                   <p className="text-sm text-fab-muted mt-0.5">On a computer: one click reads your whole history, with the heroes GEM knows. For Chrome, Firefox, Edge &amp; more.</p>
                 </div>
@@ -2027,7 +2017,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="font-semibold text-fab-text">Quick Sync Bookmarklet</h3>
-                    <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 text-xs font-semibold">Mobile Friendly</span>
+                    <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 text-xs font-semibold max-md:hidden">Mobile Friendly</span>
+                    <span className="px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold text-xs font-semibold md:hidden">Recommended</span>
                   </div>
                   <p className="text-sm text-fab-muted mt-0.5">One tap reads your whole history, with the heroes GEM knows. Works on phones and computers, with nothing to install.</p>
                 </div>
@@ -2049,6 +2040,13 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                     </svg>
                     Set Up Bookmarklet
                   </Link>
+                  <p className="text-sm text-fab-muted md:hidden">
+                    Already set up?{" "}
+                    <a href="https://gem.fabtcg.com/profile/history/" target="_blank" rel="noopener noreferrer" className="font-semibold text-fab-gold hover:underline">
+                      Open your GEM history
+                    </a>{" "}
+                    and tap the bookmark.
+                  </p>
                   <div className="bg-fab-bg rounded-lg p-4">
                     <h4 className="text-sm font-semibold text-fab-text mb-3">How it works:</h4>
                     <ol className="text-sm text-fab-muted space-y-2.5 list-decimal list-inside">

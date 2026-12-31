@@ -13,6 +13,8 @@ interface PageHeroProps {
   icon?: ReactNode;
   actions?: ReactNode;
   metrics?: PageHeroMetric[];
+  /** Leaves actions and metrics out on phones, where the page's first step has to be in sight */
+  titleOnlyOnPhones?: boolean;
   className?: string;
 }
 
@@ -23,8 +25,10 @@ export function PageHero({
   icon,
   actions,
   metrics,
+  titleOnlyOnPhones = false,
   className = "",
 }: PageHeroProps) {
+  const wideOnly = titleOnlyOnPhones ? "max-md:hidden" : "";
   const metricCols = (() => {
     if (!metrics?.length) return "";
     if (metrics.length === 1) return "grid-cols-1";
@@ -52,10 +56,10 @@ export function PageHero({
           <h1 className="text-lg font-black tracking-tight text-fab-text sm:text-2xl">{title}</h1>
           {description && <p className="mt-1.5 hidden max-w-3xl text-sm leading-6 text-fab-muted sm:block">{description}</p>}
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className={`flex shrink-0 flex-wrap items-center gap-2 ${wideOnly}`}>{actions}</div>}
       </div>
       {metrics && metrics.length > 0 && (
-        <div className={`mt-2.5 grid gap-1.5 sm:mt-3.5 sm:gap-2 ${metricCols}`}>
+        <div className={`mt-2.5 grid gap-1.5 sm:mt-3.5 sm:gap-2 ${metricCols} ${wideOnly}`}>
           {metrics.map((metric, index) => (
             <div key={index} className="fab-metric min-w-0 rounded-md border border-fab-border bg-fab-bg/70 px-2.5 py-2 sm:px-3 sm:py-2.5">
               <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-fab-dim">{metric.label}</p>
