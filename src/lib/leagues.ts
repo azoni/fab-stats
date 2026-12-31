@@ -23,6 +23,7 @@ import {
 import { db } from "./firebase";
 import { containsProfanity } from "./profanity-filter";
 import { getStoreAliases, buildAliasIndex, groupForSlug } from "./store-aliases";
+import { sent } from "./unsent";
 import type { League, LeagueMember, LeagueJoinRequest, LeagueInvite, LeagueScoringRules, LeagueSession, LeagueSeasonArchive, UserProfile } from "@/types";
 
 /** Archived past seasons for a league (leagues/{id}/seasons/{seasonId}). */
@@ -99,9 +100,7 @@ export async function setPrimaryLeague(uid: string, leagueId: string | null): Pr
     const memberDoc = await getDoc(doc(leagueMembersCollection(leagueId), uid));
     if (!memberDoc.exists()) throw new Error("You must be a member of the league to wear its badge.");
   }
-  await updateDoc(doc(db, "users", uid, "profile", "main"), {
-    primaryLeagueId: leagueId ?? deleteField(),
-  });
+  await sent(updateDoc(doc(db, "users", uid, "profile", "main"), { primaryLeagueId: leagueId ?? deleteField() }));
 }
 
 /** Fetch league docs by id (chunked into `in` queries of 10). Used for the
@@ -666,7 +665,7 @@ export async function leaveLeague(leagueId: string, uid: string): Promise<void> 
     const profRef = doc(db, "users", uid, "profile", "main");
     const profSnap = await getDoc(profRef);
     if (profSnap.exists() && profSnap.data().primaryLeagueId === leagueId) {
-      await updateDoc(profRef, { primaryLeagueId: deleteField() });
+      await sent(updateDoc(profRef, { primaryLeagueId: deleteField() }));
     }
   } catch { /* best-effort */ }
 }

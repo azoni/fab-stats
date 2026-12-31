@@ -25,7 +25,7 @@ import { logToEcosystem } from "./mcp-webhook";
 import { sanitizeVenueForWrite } from "./venue-normalize";
 import { completesHeroes, isNoticeable, planImport } from "./match-dedup";
 import { forgetMatches } from "./match-store";
-import { readCollection } from "./firestore-direct";
+import { readCollection, readDocument } from "./firestore-direct";
 import { clearMarksWhen, hasUnsentChanges, sent } from "./unsent";
 import type { MatchRecord, MatchUpdates, UserProfile } from "@/types";
 
@@ -152,9 +152,19 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
 /** The signed-in player's profile, or null if there is none yet. Tries until there is an
  *  answer: a failed read must not pass for "no profile", which sends the player to set one up. */
 export async function waitForProfile(userId: string, onTrouble?: () => void): Promise<UserProfile | null> {
+  const unsent = hasUnsentChanges();
+  if (!unsent) {
+    try {
+      return (await readDocument(`users/${userId}/profile/main`)) as unknown as UserProfile;
+    } catch {
+      // No profile yet, or no connection: the look below makes sure
+    }
+  }
   for (let wait = 1000; ; wait = Math.min(wait * 2, 10_000)) {
     try {
-      return await getProfile(userId);
+      const profile = await getProfile(userId);
+      if (unsent) clearMarksWhen(waitForPendingWrites(db)).catch(() => {});
+      return profile;
     } catch (err) {
       if (auth.currentUser?.uid !== userId) return null; // signed out or switched while waiting
       console.error("Couldn't read the profile, trying again:", err);
@@ -232,8 +242,7 @@ export async function getProfileByUsername(
  *  rules refuse everyone else, who gets the public part from lib/player-matches. */
 /** A player's matches, the newest entries first. */
 export async function getMatchesByUserId(userId: string): Promise<MatchRecord[]> {
-  const unsent = hasUnsentChanges();
-  if (!unsent) {
+  if (!hasUnsentChanges()) {
     try {
       return (await readCollection(`users/${userId}/matches`, "createdAt")) as unknown as MatchRecord[];
     } catch (err) {
@@ -241,7 +250,6 @@ export async function getMatchesByUserId(userId: string): Promise<MatchRecord[]>
     }
   }
   const snap = await getDocs(query(matchesCollection(userId), orderBy("createdAt", "desc")));
-  if (unsent) clearMarksWhen(waitForPendingWrites(db)).catch(() => {});
   return snap.docs.map((d) => ({ ...d.data(), id: d.id })) as MatchRecord[];
 }
 
@@ -349,7 +357,7 @@ export async function updateProfile(
     // Loaded here, because this file is part of every page and the feed isn't.
     if (profile) await (await import("./profile-copies")).updateProfileCopies({ ...profile, ...clean }, updates);
   }
-  await updateDoc(profileRef, clean);
+  await sent(updateDoc(profileRef, clean));
 
   logActivity("profile_update", Object.keys(updates).join(", "));
 }
@@ -359,7 +367,7 @@ export async function uploadProfilePhoto(
   dataUrl: string
 ): Promise<void> {
   const profileRef = doc(db, "users", userId, "profile", "main");
-  await setDoc(profileRef, { photoUrl: dataUrl }, { merge: true });
+  await sent(setDoc(profileRef, { photoUrl: dataUrl }, { merge: true }));
 }
 
 // ── GEM ID functions ──

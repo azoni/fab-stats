@@ -36,51 +36,59 @@ export function plainFields(fields: Record<string, Sent> = {}): Record<string, u
   return Object.fromEntries(Object.entries(fields).map(([name, sent]) => [name, plainValue(sent)]));
 }
 
-/**
- * All documents of a collection, those with the highest `orderBy` first, with one plain request.
- *
- * Firestore's client does a lot more: it goes through what it keeps on the device before it asks,
- * and stores the answer there again. For 600 matches a phone is busy with that for three seconds.
- * The price: changes that still wait on the device are missing here (see unsent.ts). And whatever
- * is out of the ordinary is an error, so that the caller asks the client after all.
- */
-export async function readCollection(
-  path: string,
-  orderBy: string,
-): Promise<(Record<string, unknown> & { id: string })[]> {
+/** One question to the database as the signed-in player. Anything but a proper answer is an error. */
+async function ask<T>(path: string, question?: object): Promise<T> {
   const user = auth.currentUser;
   if (!user) throw new Error("Nobody is signed in");
   const token = await user.getIdToken();
-  const [, parent, collectionId] = path.match(/^(.+)\/([^/]+)$/)!;
-
   const given = new AbortController();
   let limit = setTimeout(() => given.abort(), PATIENCE);
   try {
     const answer = await fetch(
-      `https://firestore.googleapis.com/v1/projects/${app.options.projectId}/databases/(default)/documents/${parent}:runQuery`,
+      `https://firestore.googleapis.com/v1/projects/${app.options.projectId}/databases/(default)/documents/${path}`,
       {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          structuredQuery: {
-            from: [{ collectionId }],
-            orderBy: [{ field: { fieldPath: orderBy }, direction: "DESCENDING" }],
-          },
-        }),
+        headers: { Authorization: `Bearer ${token}` },
         signal: given.signal,
+        ...(question && { method: "POST", body: JSON.stringify(question) }),
       },
     );
     if (!answer.ok) throw new Error(`The database answered ${answer.status}`);
     clearTimeout(limit);
     limit = setTimeout(() => given.abort(), DOWNLOAD);
-    const rows = (await answer.json()) as Row[];
-    if (rows.some((row) => row.error)) throw new Error("The list broke off");
-    return rows.flatMap(({ document }) =>
-      document
-        ? [{ ...plainFields(document.fields), id: document.name.slice(document.name.lastIndexOf("/") + 1) }]
-        : [],
-    );
+    return (await answer.json()) as T;
   } finally {
     clearTimeout(limit);
   }
+}
+
+/*
+ * The two below read what a page needs before it can show anything, with one plain request each.
+ *
+ * Firestore's client does a lot more: it has to start up, goes through what it keeps on the device
+ * before it asks, and stores the answer there again. For 600 matches a phone is busy with that for
+ * three seconds. The price: changes that still wait on the device are missing here (see unsent.ts).
+ * And whatever is out of the ordinary is an error, so that the caller asks the client after all.
+ */
+
+/** One document. That there is none is an error, too: nobody should conclude that from one look. */
+export async function readDocument(path: string): Promise<Record<string, unknown>> {
+  return plainFields((await ask<NonNullable<Row["document"]>>(path)).fields);
+}
+
+/** All documents of a collection, those with the highest `orderBy` first. */
+export async function readCollection(
+  path: string,
+  orderBy: string,
+): Promise<(Record<string, unknown> & { id: string })[]> {
+  const [, parent, collectionId] = path.match(/^(.+)\/([^/]+)$/)!;
+  const rows = await ask<Row[]>(`${parent}:runQuery`, {
+    structuredQuery: {
+      from: [{ collectionId }],
+      orderBy: [{ field: { fieldPath: orderBy }, direction: "DESCENDING" }],
+    },
+  });
+  if (rows.some((row) => row.error)) throw new Error("The list broke off");
+  return rows.flatMap(({ document }) =>
+    document ? [{ ...plainFields(document.fields), id: document.name.slice(document.name.lastIndexOf("/") + 1) }] : [],
+  );
 }

@@ -1,5 +1,6 @@
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "./firebase";
+import { readDocument } from "./firestore-direct";
 
 // Tiny admin lookups that the root layout (AuthContext) and a few small
 // components need. Kept apart from ./admin so importing them does not drag
@@ -21,9 +22,10 @@ export async function checkIsAdmin(email: string | null): Promise<boolean> {
     if (adminCache && Date.now() - adminCache.ts < ADMIN_CACHE_TTL) {
       return adminCache.emails.includes(normalizedEmail);
     }
-    const snap = await getDoc(doc(db, "admin", "config"));
-    if (!snap.exists()) return false;
-    const config = snap.data() as AdminConfig;
+    // Every page waits for this, so not through Firestore's client, which has to start up first
+    const config = (await readDocument("admin/config").catch(
+      async () => (await getDoc(doc(db, "admin", "config"))).data() ?? {},
+    )) as Partial<AdminConfig>;
     const normalizedEmails = (config.adminEmails || [])
       .map((entry) => (typeof entry === "string" ? entry.toLowerCase() : ""))
       .filter(Boolean);

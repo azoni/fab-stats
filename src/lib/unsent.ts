@@ -1,9 +1,9 @@
 /**
- * Changes of matches that the database hasn't confirmed yet.
+ * Changes of the player's own matches and profile that the database hasn't confirmed yet.
  *
  * Without a connection, Firestore's client keeps them on the device and sends them on the next
- * visit. Until then nobody else knows them: a list that comes straight from the database
- * (firestore-direct.ts) would lack them, and the player would log the match a second time.
+ * visit. Until then nobody else knows them: what comes straight from the database
+ * (firestore-direct.ts) would lack them, and the player would log a match a second time.
  */
 const MARK = "fab-unsent-";
 

@@ -20,6 +20,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { containsProfanity } from "./profanity-filter";
+import { sent } from "./unsent";
 import type { Team, TeamMember, TeamInvite, UserProfile } from "@/types";
 
 // ── Helpers ──
@@ -152,7 +153,7 @@ async function addToTeam(teamId: string, uid: string, also?: (batch: WriteBatch)
   }
   if (!isListed) batch.update(doc(db, "users", uid, "profile", "main"), joinTeamProfileUpdates(profile, teamId));
   also?.(batch);
-  await batch.commit();
+  await sent(batch.commit());
   return true;
 }
 
@@ -252,7 +253,7 @@ export async function createTeam(
     doc(db, "users", profile.uid, "profile", "main"),
     joinTeamProfileUpdates(await readProfile(profile.uid), teamId),
   );
-  await batch.commit();
+  await sent(batch.commit());
 
   return teamId;
 }
@@ -374,7 +375,7 @@ export async function disbandTeam(teamId: string, ownerUid: string): Promise<voi
   if (ownProfile) batch.update(doc(db, "users", ownerUid, "profile", "main"), ownProfile);
   batch.delete(doc(db, "teamnames", team.nameLower));
   batch.delete(doc(db, "teams", teamId));
-  await batch.commit();
+  await sent(batch.commit());
 }
 
 // ── Members ──
@@ -402,7 +403,7 @@ export async function leaveTeam(teamId: string, uid: string): Promise<void> {
     batch.update(doc(db, "teams", teamId), { memberCount: increment(-1), updatedAt: new Date().toISOString() });
   }
   batch.update(doc(db, "users", uid, "profile", "main"), leaveTeamProfileUpdates(profile, teamId));
-  await batch.commit();
+  await sent(batch.commit());
 }
 
 export async function kickMember(teamId: string, kickerUid: string, targetUid: string): Promise<void> {
@@ -511,10 +512,7 @@ export async function setPrimaryTeam(uid: string, teamId: string): Promise<void>
   if (!getProfileTeamIds(await readProfile(uid)).includes(teamId)) {
     throw new Error("You are not a member of that team.");
   }
-  await updateDoc(doc(db, "users", uid, "profile", "main"), {
-    primaryTeamId: teamId,
-    teamId,
-  });
+  await sent(updateDoc(doc(db, "users", uid, "profile", "main"), { primaryTeamId: teamId, teamId }));
 }
 
 // ── Invites ──
