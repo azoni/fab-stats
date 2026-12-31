@@ -6,6 +6,7 @@ import Link from "next/link";
 import { findUserId, getMatchesByUserId, updateProfile, searchUsernames, getProfile, registerGemId, deleteGemId } from "@/lib/firestore-storage";
 import { playerInPage } from "@/lib/player-in-page";
 import { ProfileLoading } from "@/components/profile/ProfileLoading";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { getPlayerMatches } from "@/lib/player-matches";
@@ -621,28 +622,30 @@ export default function PlayerProfile() {
 
   if (matches.length === 0) {
     return (
-      <div className="space-y-8">
-        {isOwner && (profile.profileVisibility === "private" || (!profile.profileVisibility && !profile.isPublic)) && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25">
-            <LockIcon className="w-4 h-4 text-amber-400 shrink-0" />
-            <span className="text-xs font-semibold text-amber-300">Your profile is private — only you can see it.</span>
-            <Link href="/settings" className="text-[10px] text-fab-gold hover:underline ml-auto shrink-0">Settings</Link>
-          </div>
-        )}
-        {isOwner && profile.profileVisibility === "friends" && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/25">
-            <LockIcon className="w-4 h-4 text-sky-400 shrink-0" />
-            <span className="text-xs font-semibold text-sky-300">Your profile is friends-only — only your friends can see it.</span>
-            <Link href="/settings" className="text-[10px] text-fab-gold hover:underline ml-auto shrink-0">Settings</Link>
-          </div>
-        )}
-        {isAdmin && !isOwner && !profile.isPublic && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-fab-dim/10 border border-fab-dim/20">
-            <LockIcon className="w-4 h-4 text-fab-dim shrink-0" />
-            <span className="text-xs font-semibold text-fab-dim">Private Profile — only visible to you (admin) and the owner</span>
-          </div>
-        )}
-        <ProfileHeader profile={profile} isAdmin={isAdmin} isOwner={isOwner} isFavorited={!isOwner && !!currentUser && !isGuest && isFavorited(profile.uid)} onToggleFavorite={!isOwner && !!currentUser && !isGuest ? () => toggleFavorite(profile) : undefined} friendStatus={!isOwner && !!currentUser && !isGuest ? (isFriend(profile.uid) ? "friends" : hasSentRequest(profile.uid) ? "sent" : hasReceivedRequest(profile.uid) ? "received" : "none") : undefined} onFriendAction={!isOwner && !!currentUser && !isGuest ? () => { const fs = getFriendshipForUser(profile.uid); if (isFriend(profile.uid)) return; if (hasReceivedRequest(profile.uid) && fs) { acceptRequest(fs.id); } else if (!hasSentRequest(profile.uid)) { sendRequest(profile); } } : undefined} friendCount={isAdmin ? friendCount : undefined} heroCompletion={heroCompletion} />
+      <div className="space-y-5">
+        <div className="space-y-4 rounded-xl border border-fab-border bg-fab-surface/80 p-5">
+          {isOwner && (profile.profileVisibility === "private" || (!profile.profileVisibility && !profile.isPublic)) && (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/25">
+              <LockIcon className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="text-xs font-semibold text-amber-300">Your profile is private — only you can see it.</span>
+              <Link href="/settings" className="text-[10px] text-fab-gold hover:underline ml-auto shrink-0">Settings</Link>
+            </div>
+          )}
+          {isOwner && profile.profileVisibility === "friends" && (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/25">
+              <LockIcon className="w-4 h-4 text-sky-400 shrink-0" />
+              <span className="text-xs font-semibold text-sky-300">Your profile is friends-only — only your friends can see it.</span>
+              <Link href="/settings" className="text-[10px] text-fab-gold hover:underline ml-auto shrink-0">Settings</Link>
+            </div>
+          )}
+          {isAdmin && !isOwner && !profile.isPublic && (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-fab-dim/10 border border-fab-dim/20">
+              <LockIcon className="w-4 h-4 text-fab-dim shrink-0" />
+              <span className="text-xs font-semibold text-fab-dim">Private Profile — only visible to you (admin) and the owner</span>
+            </div>
+          )}
+          <ProfileHeader profile={profile} isAdmin={isAdmin} isOwner={isOwner} isFavorited={!isOwner && !!currentUser && !isGuest && isFavorited(profile.uid)} onToggleFavorite={!isOwner && !!currentUser && !isGuest ? () => toggleFavorite(profile) : undefined} friendStatus={!isOwner && !!currentUser && !isGuest ? (isFriend(profile.uid) ? "friends" : hasSentRequest(profile.uid) ? "sent" : hasReceivedRequest(profile.uid) ? "received" : "none") : undefined} onFriendAction={!isOwner && !!currentUser && !isGuest ? () => { const fs = getFriendshipForUser(profile.uid); if (isFriend(profile.uid)) return; if (hasReceivedRequest(profile.uid) && fs) { acceptRequest(fs.id); } else if (!hasSentRequest(profile.uid)) { sendRequest(profile); } } : undefined} friendCount={isAdmin ? friendCount : undefined} heroCompletion={heroCompletion} />
+        </div>
         {state.matchesMissing ? (
           <ErrorState
             title={isOwner ? "Couldn't load your matches" : "Couldn't load this player's matches"}
@@ -650,9 +653,16 @@ export default function PlayerProfile() {
             onRetry={() => setAttempt((n) => n + 1)}
           />
         ) : (
-          <div className="text-center py-16">
-            <p className="text-fab-muted">This player hasn&apos;t logged any matches yet.</p>
-          </div>
+          <EmptyState
+            icon={<SwordsIcon className="w-5 h-5" />}
+            title="No matches yet"
+            description={
+              isOwner
+                ? "Import your history from GEM, and your numbers show up here."
+                : `${profile.displayName} hasn't logged any matches.`
+            }
+            action={isOwner ? { href: "/import", label: "Import matches" } : undefined}
+          />
         )}
       </div>
     );
