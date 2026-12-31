@@ -2,14 +2,14 @@
 
 import { useMemo, useRef } from "react";
 import { MatchCard } from "./MatchCard";
-import { MatchFilters } from "./MatchFilters";
+import { MATCH_ORDERS, MatchFilters } from "./MatchFilters";
 import { MatchResult, type MatchRecord, type MatchUpdates } from "@/types";
 import { localDate } from "@/lib/constants";
 import { filterMatchHistory, getMatchFilterOptions, hasMatchFilters } from "@/lib/match-history";
 import { useMatchHistoryFilters } from "@/hooks/useMatchHistoryFilters";
-import { WinRateRing } from "@/components/charts/WinRateRing";
-import { SegmentedBar } from "@/components/charts/SegmentedBar";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { PhoneSort } from "@/components/stats/ListFilters";
+import { SummaryStrip } from "@/components/stats/SummaryStrip";
 
 const PAGE_SIZE = 25;
 const PAGE_BUTTON =
@@ -53,7 +53,7 @@ export function MatchList({ matches, matchOwnerUid, enableComments, editable, on
     const losses = count(MatchResult.Loss);
     const draws = count(MatchResult.Draw);
     const played = wins + losses + draws;
-    return { wins, losses, draws, byes: count(MatchResult.Bye), played, winRate: played > 0 ? (wins / played) * 100 : 0 };
+    return { wins, losses, draws, byes: count(MatchResult.Bye), winRate: played > 0 ? (wins / played) * 100 : 0 };
   }, [filtered]);
 
   const narrowed = hasMatchFilters(filters);
@@ -85,51 +85,20 @@ export function MatchList({ matches, matchOwnerUid, enableComments, editable, on
         onClear={clearFilters}
       />
 
-      {/* Stats Summary Strip */}
-      {filtered.length > 0 && (
-        <div className="flex items-center gap-3 mb-3 px-3 py-3 bg-fab-surface/50 rounded-lg border border-fab-border/50">
-          <WinRateRing
-            value={stats.winRate}
-            size={44}
-            strokeWidth={4}
-            {...(stats.played === 0 && { label: "–", color: "var(--color-fab-muted)" })}
-          />
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 text-sm font-semibold mb-1.5">
-              <span className="text-fab-win">{stats.wins}W</span>
-              <span className="text-fab-dim">&middot;</span>
-              <span className="text-fab-loss">{stats.losses}L</span>
-              {stats.draws > 0 && (
-                <>
-                  <span className="text-fab-dim">&middot;</span>
-                  <span className="text-fab-draw">{stats.draws}D</span>
-                </>
-              )}
-              {stats.byes > 0 && (
-                <span className="text-xs font-normal text-fab-muted">
-                  + {stats.byes} bye{stats.byes !== 1 ? "s" : ""}
-                </span>
-              )}
-            </div>
-            <SegmentedBar
-              segments={[
-                { value: stats.wins, color: "var(--color-fab-win)" },
-                { value: stats.draws, color: "var(--color-fab-draw)" },
-                { value: stats.losses, color: "var(--color-fab-loss)" },
-              ]}
-              height="md"
-            />
-          </div>
-        </div>
-      )}
+      {filtered.length > 0 && <SummaryStrip {...stats} className="mb-3" />}
 
       {/* Match count */}
-      <p ref={resultsRef} role="status" tabIndex={-1} className="mb-2 scroll-mt-24 text-xs text-fab-dim outline-none">
-        {filtered.length > 0
-          ? `Showing ${startIdx + 1}-${Math.min(startIdx + PAGE_SIZE, filtered.length)} of ${filtered.length} match${filtered.length !== 1 ? "es" : ""}`
-          : "No matches"}
-        {narrowed && ` (${matches.length} in total)`}
-      </p>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <p ref={resultsRef} role="status" tabIndex={-1} className="scroll-mt-24 text-xs text-fab-dim outline-none">
+          {filtered.length > 0
+            ? `Showing ${startIdx + 1}-${Math.min(startIdx + PAGE_SIZE, filtered.length)} of ${filtered.length} match${filtered.length !== 1 ? "es" : ""}`
+            : "No matches"}
+          {narrowed && ` (${matches.length} in total)`}
+        </p>
+        {filtered.length > 1 && (
+          <PhoneSort value={filters.sort} options={MATCH_ORDERS} onChange={(sort) => setFilters({ sort })} />
+        )}
+      </div>
 
       {filtered.length === 0 ? (
         <EmptyState

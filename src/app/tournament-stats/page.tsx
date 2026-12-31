@@ -133,7 +133,8 @@ export default function TournamentStatsPage() {
     );
   }
 
-  if (!user) {
+  // Guests with matches get their numbers, like on the other tabs
+  if (!user && matches.length === 0) {
     return (
       <div className="space-y-6 py-4">
         {/* Header */}
@@ -181,7 +182,7 @@ export default function TournamentStatsPage() {
   const hasEvents = filteredEvents.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <HomeTabs />
 
       {/* Header */}
@@ -209,8 +210,8 @@ export default function TournamentStatsPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-2">
-        <select value={filterEventType} onChange={(e) => setFilterEventType(e.target.value)} className={selectClass}>
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <select value={filterEventType} onChange={(e) => setFilterEventType(e.target.value)} className={`${selectClass} max-sm:col-span-2`}>
           {EVENT_TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
         <select value={filterFormat} onChange={(e) => setFilterFormat(e.target.value)} className={selectClass}>

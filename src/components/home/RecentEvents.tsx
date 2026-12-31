@@ -108,7 +108,7 @@ export const RecentEvents = memo(function RecentEvents({ eventStats, playerName 
                       const hero = ev.matches.find(m => m.heroPlayed && m.heroPlayed !== "Unknown")?.heroPlayed;
                       return hero ? <><HeroImg name={hero} size="sm" /><span className="text-xs text-fab-muted truncate">{hero.split(",")[0]}</span></> : null;
                     })()}
-                    <span className="text-xs text-fab-dim">{formatDate(ev.eventDate)}</span>
+                    <span className="shrink-0 whitespace-nowrap text-xs text-fab-dim">{formatDate(ev.eventDate)}</span>
                   </div>
                 </div>
                 <div className="text-right shrink-0 flex items-center gap-2">

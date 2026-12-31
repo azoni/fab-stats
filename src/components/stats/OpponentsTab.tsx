@@ -10,7 +10,9 @@ import { ChevronUpIcon, ChevronDownIcon } from "@/components/icons/NavIcons";
 import { MatchResult, type MatchRecord, type MatchUpdates, type OpponentStats, type UserProfile } from "@/types";
 import { localDate } from "@/lib/constants";
 import { allHeroes as knownHeroes } from "@/lib/heroes";
-import { getEventType, getMatchVenue, getVenueOptions, isRatedMatch } from "@/lib/stats";
+import { formatShortLabel, getEventType, getMatchVenue, getVenueOptions, isRatedMatch } from "@/lib/stats";
+import { FilterButton, FilterPills, PhoneSort } from "@/components/stats/ListFilters";
+import { SummaryStrip } from "@/components/stats/SummaryStrip";
 import { RivalryCard, buildRivalryUrl, CARD_THEMES, type CardTheme } from "@/components/opponents/RivalryCard";
 import { CardPreview } from "@/components/share/CardPreview";
 import { buildOptimizedImageUrl, resolveBackgroundPositionForImage } from "@/lib/profile-backgrounds";
@@ -19,6 +21,15 @@ import { splitNotes } from "@/lib/match-notes";
 
 const VALID_HERO_NAMES = new Set(knownHeroes.map((h) => h.name));
 const PAGE_SIZE = 25;
+
+const OPPONENT_ORDERS = [
+  { id: "matches", label: "Most Played" },
+  { id: "winRate", label: "Win Rate" },
+  { id: "recent", label: "Recent" },
+  { id: "name", label: "Name" },
+] as const;
+
+const countMatches = (n: number) => `${n} match${n === 1 ? "" : "es"}`;
 
 const AVATAR_COLORS = [
   "bg-blue-500/20 text-blue-400",
@@ -47,7 +58,7 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
   const searchParams = useSearchParams();
 
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<"matches" | "winRate" | "name" | "recent">("matches");
+  const [sortBy, setSortBy] = useState<(typeof OPPONENT_ORDERS)[number]["id"]>("matches");
   const [filterFormat, setFilterFormat] = useState("all");
   const [filterEventType, setFilterEventType] = useState("all");
   const [filterHero, setFilterHero] = useState("all");
@@ -55,6 +66,7 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
   const [search, setSearch] = useState("");
   const [minMatches, setMinMatches] = useState(1);
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   // Pre-fill search from URL query param (e.g. /opponents?q=PlayerName)
   useEffect(() => {
@@ -196,10 +208,25 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
   const aggregateStats = (() => {
     const totalWins = opponentStats.reduce((s, o) => s + o.wins, 0);
     return {
+      wins: totalWins,
+      losses: opponentStats.reduce((s, o) => s + o.losses, 0),
+      draws: opponentStats.reduce((s, o) => s + o.draws, 0),
       winRate: totalMatchCount > 0 ? (totalWins / totalMatchCount) * 100 : 0,
       uniqueEvents: computeEventStats(filteredMatches).length,
     };
   })();
+
+  const activeFilters =
+    [filterFormat, filterEventType, filterHero, filterVenue].filter((value) => value !== "all").length +
+    Number(minMatches > 1);
+
+  function clearFilters() {
+    setFilterFormat("all");
+    setFilterEventType("all");
+    setFilterHero("all");
+    setFilterVenue("all");
+    setMinMatches(1);
+  }
 
   const newOpponents = (() => {
     const thirtyDaysAgo = new Date();
@@ -218,9 +245,20 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
   })();
 
   return (
-    <div className="space-y-6">
-      {/* Aggregate Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div className="flex flex-col gap-4 sm:gap-6">
+      {/* Aggregate Stats: one line on phones, tiles on wider screens */}
+      <SummaryStrip
+        className="sm:hidden"
+        winRate={aggregateStats.winRate}
+        wins={aggregateStats.wins}
+        losses={aggregateStats.losses}
+        draws={aggregateStats.draws}
+        facts={[
+          `${totalOpponents} opponent${totalOpponents === 1 ? "" : "s"}`,
+          `${aggregateStats.uniqueEvents} event${aggregateStats.uniqueEvents === 1 ? "" : "s"}`,
+        ]}
+      />
+      <div className="grid grid-cols-4 gap-3 max-sm:hidden">
         <div className="bg-fab-surface border border-fab-border rounded-lg p-3">
           <p className="text-[10px] text-fab-dim uppercase tracking-wider">Opponents</p>
           <p className="text-xl font-bold text-fab-text">{totalOpponents}</p>
@@ -241,46 +279,31 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
 
       {/* Rivalry Highlights */}
       {highlights && (
-        <div className="flex flex-wrap gap-2">
-          {highlights.nemesis && (
+        <div className="grid auto-cols-fr grid-flow-col gap-2 sm:flex sm:flex-wrap">
+          {([
+            { label: "Nemesis", opp: highlights.nemesis, color: "text-red-400", hover: "hover:border-red-400/30", rate: "text-fab-loss" },
+            { label: "Best", opp: highlights.bestMatchup, color: "text-emerald-400", hover: "hover:border-emerald-400/30", rate: "text-fab-win" },
+            { label: "Rival", opp: highlights.mostPlayed, color: "text-amber-400", hover: "hover:border-amber-400/30", rate: "text-fab-muted" },
+          ]).map(({ label, opp, color, hover, rate }) => opp && (
             <button
-              onClick={() => { setSearch(highlights.nemesis!.opponentName); setExpanded(highlights.nemesis!.opponentName); }}
-              className="flex items-center gap-2.5 bg-fab-surface border border-fab-border rounded-lg px-3 py-2 text-left hover:border-red-400/30 transition-colors"
+              key={label}
+              onClick={() => { setSearch(opp.opponentName); setExpanded(opp.opponentName); }}
+              className={`flex min-w-0 flex-col gap-x-2.5 gap-y-0.5 rounded-lg border border-fab-border bg-fab-surface px-3 py-2 text-left transition-colors sm:flex-row sm:items-center ${hover}`}
             >
-              <span className="text-[9px] uppercase tracking-wider font-bold text-red-400 shrink-0">Nemesis</span>
-              <span className="text-sm font-semibold text-fab-text truncate">{highlights.nemesis.opponentName}</span>
-              <span className="text-xs text-fab-dim shrink-0">{highlights.nemesis.wins}W-{highlights.nemesis.losses}L</span>
-              <span className="text-xs font-semibold text-fab-loss shrink-0">{highlights.nemesis.winRate.toFixed(0)}%</span>
+              <span className={`shrink-0 text-[9px] font-bold uppercase tracking-wider ${color}`}>{label}</span>
+              <span className="max-w-full truncate text-sm font-semibold text-fab-text">{opp.opponentName}</span>
+              <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs sm:gap-2.5">
+                <span className="text-fab-dim">{label === "Rival" ? countMatches(opp.totalMatches) : `${opp.wins}W-${opp.losses}L`}</span>
+                <span className={`font-semibold ${rate}`}>{opp.winRate.toFixed(0)}%</span>
+              </span>
             </button>
-          )}
-          {highlights.bestMatchup && (
-            <button
-              onClick={() => { setSearch(highlights.bestMatchup!.opponentName); setExpanded(highlights.bestMatchup!.opponentName); }}
-              className="flex items-center gap-2.5 bg-fab-surface border border-fab-border rounded-lg px-3 py-2 text-left hover:border-emerald-400/30 transition-colors"
-            >
-              <span className="text-[9px] uppercase tracking-wider font-bold text-emerald-400 shrink-0">Best</span>
-              <span className="text-sm font-semibold text-fab-text truncate">{highlights.bestMatchup.opponentName}</span>
-              <span className="text-xs text-fab-dim shrink-0">{highlights.bestMatchup.wins}W-{highlights.bestMatchup.losses}L</span>
-              <span className="text-xs font-semibold text-fab-win shrink-0">{highlights.bestMatchup.winRate.toFixed(0)}%</span>
-            </button>
-          )}
-          {highlights.mostPlayed && (
-            <button
-              onClick={() => { setSearch(highlights.mostPlayed!.opponentName); setExpanded(highlights.mostPlayed!.opponentName); }}
-              className="flex items-center gap-2.5 bg-fab-surface border border-fab-border rounded-lg px-3 py-2 text-left hover:border-amber-400/30 transition-colors"
-            >
-              <span className="text-[9px] uppercase tracking-wider font-bold text-amber-400 shrink-0">Rival</span>
-              <span className="text-sm font-semibold text-fab-text truncate">{highlights.mostPlayed.opponentName}</span>
-              <span className="text-xs text-fab-dim shrink-0">{highlights.mostPlayed.totalMatches} matches</span>
-              <span className="text-xs font-semibold text-fab-muted shrink-0">{highlights.mostPlayed.winRate.toFixed(0)}%</span>
-            </button>
-          )}
+          ))}
         </div>
       )}
 
       {/* New Opponents */}
       {newOpponents.length > 0 && (
-        <div>
+        <div className="max-sm:order-last">
           <div className="flex items-center gap-2 mb-3">
             <div className="w-6 h-6 rounded-md bg-cyan-500/10 flex items-center justify-center ring-1 ring-inset ring-cyan-500/20">
               <svg className="w-3.5 h-3.5 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -329,8 +352,9 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
         </div>
       )}
 
-      {/* Search — prominent, full-width bar on its own row */}
-      <div className="relative mb-3 w-full sm:max-w-md">
+      {/* Search — prominent, on its own row. Phones have the button for the filters beside it. */}
+      <div className="flex gap-2 sm:-mb-3">
+      <div className="relative min-w-0 flex-1 sm:max-w-md">
         <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fab-dim pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
         </svg>
@@ -342,57 +366,19 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
           className="w-full bg-fab-surface border border-fab-border rounded-lg pl-10 pr-3 py-2.5 text-fab-text text-sm placeholder:text-fab-dim focus:outline-none focus:border-fab-gold focus:ring-1 focus:ring-fab-gold/40 transition-colors"
         />
       </div>
+      <FilterButton
+        open={filtersOpen}
+        active={activeFilters}
+        controls="opponent-filters"
+        onClick={() => setFiltersOpen(!filtersOpen)}
+      />
+      </div>
 
       {/* Filters + Sort */}
-      <div className="flex flex-wrap items-center gap-2">
-        {/* Format pills */}
-        {allFormats.length > 1 && (
-          <div className="flex gap-0.5 bg-fab-bg rounded-lg p-0.5 border border-fab-border">
-            <button
-              onClick={() => setFilterFormat("all")}
-              className={`px-3 py-2 sm:px-2 sm:py-0.5 rounded-md text-xs sm:text-[11px] font-medium transition-colors ${
-                filterFormat === "all" ? "bg-fab-surface text-fab-text shadow-sm" : "text-fab-dim hover:text-fab-muted"
-              }`}
-            >
-              All
-            </button>
-            {allFormats.map((f) => (
-              <button
-                key={f}
-                onClick={() => setFilterFormat(f)}
-                className={`px-3 py-2 sm:px-2 sm:py-0.5 rounded-md text-xs sm:text-[11px] font-medium transition-colors whitespace-nowrap ${
-                  filterFormat === f ? "bg-fab-surface text-fab-text shadow-sm" : "text-fab-dim hover:text-fab-muted"
-                }`}
-              >
-                {f === "Classic Constructed" ? "CC" : f}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Event type pills */}
+      <div id="opponent-filters" className={`flex flex-wrap items-center gap-2 ${filtersOpen ? "" : "max-sm:hidden"}`}>
+        {allFormats.length > 1 && <FilterPills value={filterFormat} options={allFormats} onChange={setFilterFormat} />}
         {allEventTypes.length > 1 && (
-          <div className="flex gap-0.5 bg-fab-bg rounded-lg p-0.5 border border-fab-border overflow-x-auto scrollbar-hide">
-            <button
-              onClick={() => setFilterEventType("all")}
-              className={`px-3 py-2 sm:px-2 sm:py-0.5 rounded-md text-xs sm:text-[11px] font-medium transition-colors ${
-                filterEventType === "all" ? "bg-fab-surface text-fab-text shadow-sm" : "text-fab-dim hover:text-fab-muted"
-              }`}
-            >
-              All
-            </button>
-            {allEventTypes.map((t) => (
-              <button
-                key={t}
-                onClick={() => setFilterEventType(t)}
-                className={`px-3 py-2 sm:px-2 sm:py-0.5 rounded-md text-xs sm:text-[11px] font-medium transition-colors whitespace-nowrap ${
-                  filterEventType === t ? "bg-fab-surface text-fab-text shadow-sm" : "text-fab-dim hover:text-fab-muted"
-                }`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          <FilterPills value={filterEventType} options={allEventTypes} onChange={setFilterEventType} />
         )}
 
         {/* Hero dropdown */}
@@ -400,7 +386,8 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
           <select
             value={filterHero}
             onChange={(e) => setFilterHero(e.target.value)}
-            className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none"
+            aria-label="Your hero"
+            className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-[calc(50%-0.25rem)]"
           >
             <option value="all">All Heroes</option>
             {allHeroes.map((h) => (
@@ -414,7 +401,8 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
           <select
             value={filterVenue}
             onChange={(e) => setFilterVenue(e.target.value)}
-            className="max-w-full bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none"
+            aria-label="Venue"
+            className="max-w-full bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-[calc(50%-0.25rem)]"
           >
             <option value="all">All Venues</option>
             {allVenues.map((v) => (
@@ -427,7 +415,8 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
         <select
           value={minMatches}
           onChange={(e) => setMinMatches(Number(e.target.value))}
-          className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none"
+          aria-label="At least this many matches"
+          className="bg-fab-surface border border-fab-border rounded-md px-3 py-1.5 text-fab-text text-sm outline-none max-sm:min-h-11 max-sm:w-[calc(50%-0.25rem)]"
         >
           <option value={1}>1+ matches</option>
           <option value={2}>2+ matches</option>
@@ -436,14 +425,19 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
           <option value={10}>10+ matches</option>
         </select>
 
+        {activeFilters > 0 && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="rounded-md px-2 py-1 text-xs font-medium text-fab-gold hover:bg-fab-gold/10 max-sm:min-h-9"
+          >
+            Clear filters
+          </button>
+        )}
+
         {/* Sort pills */}
-        <div className="flex gap-1 ml-auto">
-          {([
-            { id: "matches", label: "Most Played" },
-            { id: "winRate", label: "Win Rate" },
-            { id: "recent", label: "Recent" },
-            { id: "name", label: "Name" },
-          ] as const).map((tab) => (
+        <div className="ml-auto flex gap-1 max-sm:hidden">
+          {OPPONENT_ORDERS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setSortBy(tab.id)}
@@ -462,13 +456,23 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
       {displayList.length === 0 ? (
         <div className="text-center py-12 text-fab-dim">
           <p className="text-lg mb-1">No opponents found</p>
-          <p className="text-sm">Try adjusting your filters{search ? " or search" : ""}</p>
+          <p className="mb-4 text-sm">Try adjusting your filters{search ? " or search" : ""}</p>
+          <button
+            type="button"
+            onClick={() => { clearFilters(); setSearch(""); }}
+            className="min-h-11 rounded-md border border-fab-border bg-fab-surface px-4 text-sm font-semibold text-fab-text transition-colors hover:bg-fab-surface-hover"
+          >
+            Show all opponents
+          </button>
         </div>
       ) : (
-        <>
-          <p className="text-xs text-fab-dim mb-2">
-            Showing {startIdx + 1}-{Math.min(startIdx + PAGE_SIZE, displayList.length)} of {displayList.length} opponent{displayList.length !== 1 ? "s" : ""}
-          </p>
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-xs text-fab-dim">
+              Showing {startIdx + 1}-{Math.min(startIdx + PAGE_SIZE, displayList.length)} of {displayList.length} opponent{displayList.length !== 1 ? "s" : ""}
+            </p>
+            {displayList.length > 1 && <PhoneSort value={sortBy} options={OPPONENT_ORDERS} onChange={setSortBy} />}
+          </div>
 
           <div className="space-y-2">
             {pageOpponents.map((opp) => (
@@ -487,7 +491,7 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-3 mt-4">
+            <div className="flex items-center justify-center gap-3 mt-6">
               <button
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={safePage <= 1}
@@ -507,7 +511,7 @@ export function OpponentsTab({ matches, user, profile, updateMatch, deleteMatch 
               </button>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );
@@ -543,12 +547,21 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
   const dates = opp.matches.map((m) => localDate(m.date).getTime());
   const firstDate = new Date(Math.min(...dates)).toLocaleDateString();
   const lastDate = new Date(Math.max(...dates)).toLocaleDateString();
+  const rateColor = opp.winRate > 50 ? "text-fab-win" : opp.winRate === 50 ? "text-fab-muted" : "text-fab-loss";
+  const record = (
+    <>
+      <span className="text-fab-win font-semibold">{opp.wins}W</span>
+      <span className="text-fab-dim"> - </span>
+      <span className="text-fab-loss font-semibold">{opp.losses}L</span>
+      {opp.draws > 0 && <><span className="text-fab-dim"> - </span><span className="text-fab-muted font-semibold">{opp.draws}D</span></>}
+    </>
+  );
 
   return (
     <div className="bg-fab-surface border border-fab-border rounded-lg overflow-hidden relative">
-      <button onClick={onToggle} className="w-full p-4 text-left hover:bg-fab-surface-hover transition-colors">
+      <button onClick={onToggle} className="w-full p-3 text-left hover:bg-fab-surface-hover transition-colors sm:p-4">
         <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${getAvatarColor(opp.opponentName)}`}>
+          <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${getAvatarColor(opp.opponentName)}`}>
             {opp.opponentName.charAt(0).toUpperCase()}
           </div>
 
@@ -558,42 +571,41 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
                 <div className="flex items-center gap-2">
                   <Link
                     href={`/search?q=${encodeURIComponent(opp.opponentName)}`}
+                    prefetch={false}
                     onClick={(e) => e.stopPropagation()}
-                    className="font-semibold text-fab-text hover:text-fab-gold transition-colors"
+                    className="truncate font-semibold text-fab-text hover:text-fab-gold transition-colors"
                   >
                     {opp.opponentName}
                   </Link>
                   {currentStreak > 1 && streakType && (
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
+                    <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-semibold ${
                       streakType === MatchResult.Win ? "bg-fab-win/15 text-fab-win" : "bg-fab-loss/15 text-fab-loss"
                     }`}>
                       {currentStreak}{streakType === MatchResult.Win ? "W" : "L"}
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-2 mt-0.5 text-xs text-fab-dim flex-wrap">
-                  <span>{opp.totalMatches} matches</span>
+                <div className="flex items-center gap-x-2 gap-y-1 mt-0.5 text-xs text-fab-dim sm:flex-wrap">
+                  <span className="shrink-0">{countMatches(opp.totalMatches)}</span>
+                  <span className="truncate sm:hidden">{formats.map(formatShortLabel).join(", ")}</span>
                   {formats.map((f) => (
-                    <span key={f} className="px-1.5 py-0.5 rounded bg-fab-bg">{f}</span>
+                    <span key={f} className="px-1.5 py-0.5 rounded bg-fab-bg max-sm:hidden">{f}</span>
                   ))}
                 </div>
               </div>
-              <div className="flex items-center gap-4 shrink-0">
-                <div className="text-right hidden sm:block">
-                  <span className="text-sm">
-                    <span className="text-fab-win font-semibold">{opp.wins}W</span>
-                    <span className="text-fab-dim"> - </span>
-                    <span className="text-fab-loss font-semibold">{opp.losses}L</span>
-                    {opp.draws > 0 && <><span className="text-fab-dim"> - </span><span className="text-fab-muted font-semibold">{opp.draws}D</span></>}
-                  </span>
+              <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+                <div className="text-right sm:hidden">
+                  <p className={`text-sm font-bold ${rateColor}`}>{opp.winRate.toFixed(0)}%</p>
+                  <p className="text-xs">{record}</p>
                 </div>
-                <div className="flex items-center gap-2 w-32">
+                <div className="text-right text-sm max-sm:hidden">{record}</div>
+                <div className="flex items-center gap-2 w-32 max-sm:hidden">
                   <div className="flex-1 h-2.5 rounded-full overflow-hidden flex">
                     <div className="h-full bg-fab-win" style={{ width: `${(opp.wins / opp.totalMatches) * 100}%` }} />
                     {opp.draws > 0 && <div className="h-full bg-fab-draw/60" style={{ width: `${(opp.draws / opp.totalMatches) * 100}%` }} />}
                     <div className="h-full bg-fab-loss/40" style={{ width: `${(opp.losses / opp.totalMatches) * 100}%` }} />
                   </div>
-                  <span className={`text-sm font-bold w-12 text-right ${opp.winRate > 50 ? "text-fab-win" : opp.winRate === 50 ? "text-fab-muted" : "text-fab-loss"}`}>
+                  <span className={`text-sm font-bold w-12 text-right ${rateColor}`}>
                     {opp.winRate.toFixed(0)}%
                   </span>
                 </div>
@@ -601,11 +613,11 @@ function OpponentRow({ opp, isExpanded, onToggle, matchOwnerUid, playerName, upd
               </div>
             </div>
 
-            <div className="mt-2 flex gap-1">
+            <div className="mt-1.5 flex gap-1 sm:mt-2">
               {sortedMatches.slice(0, 20).reverse().map((m, i) => (
                 <div
                   key={i}
-                  className={`w-2.5 h-2.5 rounded-full ${
+                  className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full ${
                     m.result === MatchResult.Win ? "bg-fab-win" : m.result === MatchResult.Loss ? "bg-fab-loss" : "bg-fab-draw"
                   }`}
                   title={`${localDate(m.date).toLocaleDateString()} - ${m.result}`}

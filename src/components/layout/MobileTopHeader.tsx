@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Search as SearchIcon, User as UserIcon } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { ImportIcon } from "@/components/icons/NavIcons";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ProfileSheet } from "./ProfileSheet";
 
@@ -41,6 +42,16 @@ export function MobileTopHeader() {
             <span className="text-fab-gold font-bold text-base tracking-tight truncate">FaB Stats</span>
           </Link>
           <div className="flex items-center gap-1.5">
+            {(isAuthenticated || isGuest) && (
+              <Link
+                href="/import"
+                aria-label="Import matches"
+                className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg border border-fab-gold/40 bg-fab-gold/10 px-2.5 text-sm font-semibold text-fab-gold transition-colors hover:bg-fab-gold/20"
+              >
+                <ImportIcon className="h-4 w-4 shrink-0" />
+                <span className="max-[389px]:hidden">Import</span>
+              </Link>
+            )}
             <Link
               href="/search"
               aria-label="Search"

@@ -136,6 +136,8 @@ export interface TrendDataPoint {
   label: string;
   matches: number;
   wins: number;
+  losses: number;
+  draws: number;
   winRate: number;
 }
 

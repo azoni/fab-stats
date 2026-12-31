@@ -38,7 +38,7 @@ const geistMono = Geist_Mono({
 const nunito = Nunito({
   variable: "--font-nunito",
   subsets: ["latin"],
-  weight: ["700", "800", "900"],
+  // No list of weights, for the reason at Cinzel below
 });
 
 const cinzel = Cinzel({
@@ -129,10 +129,11 @@ export default function RootLayout({
           }}
         />
         {/* Whether somebody played on this device before, signed in or as a guest: the
-            home page then starts with its loading view, not with the page for visitors. */}
+            home page then starts with its loading view, not with the page for visitors.
+            For guests the page also keeps room for their notice. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem('fab_last_visit_date')||localStorage.getItem('fab-stats-guest-mode')==='true')document.documentElement.setAttribute('data-known','')}catch(e){}`,
+            __html: `try{var g=localStorage.getItem('fab-stats-guest-mode')==='true',h=document.documentElement;if(g||localStorage.getItem('fab_last_visit_date'))h.setAttribute('data-known','');if(g)h.setAttribute('data-guest','')}catch(e){}`,
           }}
         />
         {/* What this site is: its name in search results, and its other accounts */}

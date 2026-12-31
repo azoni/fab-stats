@@ -1260,6 +1260,14 @@ button:focus-visible,
   border-radius: 3px;
 }
 
+/* Charts: browsers frame them after a tap, and the column that was tapped would be a bright block. */
+.recharts-wrapper :focus:not(:focus-visible) {
+  outline: none;
+}
+.recharts-rectangle.recharts-tooltip-cursor {
+  fill: color-mix(in srgb, var(--color-fab-text) 8%, transparent);
+}
+
 /* ── Input focus glow ── */
 input[class*="border-fab-border"]:focus,
 select[class*="border-fab-border"]:focus,
@@ -2424,4 +2432,14 @@ input[type="date"] {
 html[data-known] .for-visitors,
 html:not([data-known]) .for-known {
   display: none;
+}
+
+/* The notice for guests comes a moment after the page. Its height, on phones with two lines. */
+html[data-guest] .guest-room {
+  min-height: 82px;
+}
+@media (min-width: 640px) {
+  html[data-guest] .guest-room {
+    min-height: 62px;
+  }
 }

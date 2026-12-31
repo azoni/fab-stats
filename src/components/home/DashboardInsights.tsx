@@ -92,6 +92,7 @@ export const DashboardInsights = memo(function DashboardInsights({ opponentStats
               <Link
                 key={opp.opponentName}
                 href={`/opponents?q=${encodeURIComponent(opp.opponentName)}`}
+                prefetch={false}
                 onClick={() => setOppSearch("")}
                 className="flex items-center justify-between px-3 py-2 text-sm hover:bg-fab-surface-hover transition-colors"
               >
@@ -128,7 +129,7 @@ export const DashboardInsights = memo(function DashboardInsights({ opponentStats
             {newOpponents.map(({ name, match: { id, date, result } }) => {
               const resultColor = result === "win" ? "text-fab-win" : result === "loss" ? "text-fab-loss" : result === "draw" ? "text-fab-draw" : "text-fab-dim";
               return (
-                <Link key={id} href={`/opponents?q=${encodeURIComponent(name)}`} className="flex items-center gap-2 py-1 px-1 hover:bg-fab-bg/50 rounded transition-colors" onClick={(e) => e.stopPropagation()}>
+                <Link key={id} href={`/opponents?q=${encodeURIComponent(name)}`} prefetch={false} className="flex items-center gap-2 py-1 px-1 hover:bg-fab-bg/50 rounded transition-colors" onClick={(e) => e.stopPropagation()}>
                   <span className={`text-[10px] font-bold uppercase w-3 ${resultColor}`}>{result === "win" ? "W" : result === "loss" ? "L" : result === "draw" ? "D" : "B"}</span>
                   <span className="text-sm text-fab-text truncate flex-1">{name}</span>
                   <span className="text-xs text-fab-dim">{date.slice(5)}</span>
@@ -152,7 +153,7 @@ function RivalryCell({
   opponent: OpponentStats;
 }) {
   return (
-    <Link href={`/opponents?q=${encodeURIComponent(opponent.opponentName)}`} className="flex items-center gap-3 py-2 px-2.5 hover:bg-fab-bg/50 rounded-lg transition-colors">
+    <Link href={`/opponents?q=${encodeURIComponent(opponent.opponentName)}`} prefetch={false} className="flex items-center gap-3 py-2 px-2.5 hover:bg-fab-bg/50 rounded-lg transition-colors">
       <span className={`text-[10px] uppercase tracking-wider font-bold w-14 shrink-0 ${labelColor}`}>
         {label}
       </span>

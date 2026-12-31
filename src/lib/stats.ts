@@ -289,6 +289,8 @@ export function computeTrends(
       label,
       matches: played,
       wins,
+      losses,
+      draws,
       winRate: played > 0 ? (wins / played) * 100 : 0,
     };
   });

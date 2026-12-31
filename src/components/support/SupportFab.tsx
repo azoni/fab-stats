@@ -22,12 +22,12 @@ export function SupportFab() {
   return (
     <>
       <div
-        className="fixed right-4 bottom-6 z-40 hidden md:flex flex-col items-end gap-2"
+        className="fixed right-0 bottom-6 z-40 hidden md:flex flex-col items-end gap-2"
         onMouseLeave={() => setOpen(false)}
       >
         {/* Hover links — visible only when open */}
         {open && (
-          <div className="flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-1 duration-200">
+          <div className="mr-4 flex flex-col gap-1.5 animate-in fade-in slide-in-from-bottom-1 duration-200">
             {LINKS.map((link) => (
               <a
                 key={link.trackKey}
@@ -58,7 +58,7 @@ export function SupportFab() {
         <Link
           href="/support"
           onMouseEnter={() => setOpen(true)}
-          className="group/fab flex items-center gap-0 py-2.5 px-2.5 rounded-full bg-pink-500 text-white font-semibold text-sm shadow-lg hover:bg-pink-400 hover:gap-2 hover:px-4 transition-all active:scale-95"
+          className="group/fab flex items-center gap-0 py-2.5 pl-2 pr-1.5 rounded-l-full bg-pink-500 text-white font-semibold text-sm shadow-lg hover:bg-pink-400 hover:gap-2 hover:pl-4 hover:pr-3 transition-all"
           title="Support FaB Stats"
         >
           <Heart className="w-4 h-4 fill-current shrink-0" />

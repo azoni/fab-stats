@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { TIER_LABELS } from "@/lib/events";
 
 interface DashboardFiltersProps {
@@ -42,8 +44,17 @@ export function DashboardFilters({
   onReset,
   showHeader = false,
 }: DashboardFiltersProps) {
+  const [open, setOpen] = useState(false);
   const hasVenue = !!venues && venues.length > 0 && !!onVenueChange;
-  const activeCount = [filterFormat, filterEventType, filterTier, filterHero, ...(hasVenue ? [filterVenue] : [])].filter((value) => value !== "all").length;
+  const tierName = filterTier === "rated" ? "Rated" : filterTier === "unrated" ? "Unrated" : TIER_LABELS[Number(filterTier)] ?? filterTier;
+  const chosen = [
+    [filterTier, tierName],
+    [filterFormat, filterFormat],
+    [filterEventType, filterEventType],
+    [filterHero, filterHero.split(",")[0]],
+    ...(hasVenue ? [[filterVenue, filterVenue]] : []),
+  ].filter(([value]) => value !== "all").map(([, label]) => label);
+  const activeCount = chosen.length;
   // Grid grows to 5 columns when the venue select is present.
   const compactCols = hasVenue ? "md:grid-cols-5" : "md:grid-cols-4";
   const headerCols = activeCount > 0 && onReset
@@ -125,8 +136,28 @@ export function DashboardFilters({
   }
 
   return (
-    <section className="rounded-xl border border-fab-border/80 bg-fab-surface/80 p-3 shadow-[0_14px_38px_rgba(0,0,0,0.14)]">
-      <div className={`grid grid-cols-2 gap-2 ${headerCols}`}>
+    <section
+      aria-label="Filter your stats"
+      className="rounded-xl border border-fab-border/80 bg-fab-surface/80 shadow-[0_14px_38px_rgba(0,0,0,0.14)] sm:p-3"
+    >
+      {/* Phones: one line, and the lists only when they are wanted */}
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="dashboard-filters"
+        onClick={() => setOpen(!open)}
+        className={`flex min-h-11 w-full items-center gap-2 px-3 text-sm font-semibold sm:hidden ${activeCount > 0 ? "text-fab-gold" : "text-fab-text"}`}
+      >
+        <SlidersHorizontal aria-hidden="true" className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-left">
+          {activeCount > 0 ? chosen.join(", ") : "Filter these stats"}
+        </span>
+        <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-fab-dim transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      <div
+        id="dashboard-filters"
+        className={`grid grid-cols-2 gap-2 ${headerCols} ${open ? "max-sm:px-3 max-sm:pb-3" : "max-sm:hidden"}`}
+      >
         <label className="min-w-0">
           <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-fab-dim">Tier</span>
           <select
