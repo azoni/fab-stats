@@ -53,6 +53,7 @@ export default function LoginPage() {
   }, []);
 
   async function handleResetPassword() {
+    const email = emailRef.current?.value ?? "";
     if (!email.trim()) {
       setError("Enter your email address first, then click Forgot Password.");
       return;
@@ -90,6 +91,9 @@ export default function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // From the fields, which are ahead of the state if the button was pressed before this code ran
+    const email = emailRef.current?.value ?? "";
+    const password = passwordRef.current?.value ?? "";
     setError("");
     setSuccess("");
     setLoading(true);
@@ -186,8 +190,9 @@ export default function LoginPage() {
           </button>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Form. Sent off before the page's code runs, it would load the page again and lose what
+            was typed. A form for a dialog, without a dialog around it, goes nowhere. */}
+        <form method="dialog" onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="email" className="block text-sm text-fab-muted mb-1">
               Email

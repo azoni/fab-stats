@@ -1287,6 +1287,11 @@ button:active:not(:disabled) {
   transition-duration: 0.08s;
 }
 
+/* Pressed before the page can react (see EarlyTaps): it shows that the tap was noticed. */
+button[data-tapped] {
+  opacity: 0.6;
+}
+
 /* ── Tab transitions ── */
 [class*="rounded-md"][class*="py-2"][class*="font-medium"] {
   transition: background-color 0.2s ease, color 0.2s ease;

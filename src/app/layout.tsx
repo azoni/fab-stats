@@ -17,6 +17,7 @@ import { WhatsNewModal } from "@/components/layout/WhatsNewModal";
 import { SonnerProvider } from "@/components/ui/sonner-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { PageVisitTracker } from "@/components/PageVisitTracker";
+import { EarlyTaps } from "@/components/layout/EarlyTaps";
 import { ScrollProgress } from "@/components/ui/ScrollProgress";
 import { AutoSyncRecompute } from "@/components/AutoSyncRecompute";
 import { WalletReconcile } from "@/components/WalletReconcile";
@@ -135,6 +136,14 @@ export default function RootLayout({
             __html: `try{var d=document,h=d.documentElement,g=localStorage.getItem('fab-stats-guest-mode')==='true',p=localStorage.getItem('fab_last_visit_date');if(g||p)h.setAttribute('data-known','');if(g)h.setAttribute('data-guest','');if(p)['securetoken','identitytoolkit'].forEach(function(n){var l=d.createElement('link');l.rel='preconnect';l.crossOrigin='anonymous';l.href='https://'+n+'.googleapis.com';d.head.appendChild(l)})}catch(e){}`,
           }}
         />
+        {/* Remembers a button that is pressed before the page's code runs: EarlyTaps presses it
+            again then. By the time a click arrives at the window, React has dealt with it if it
+            could, and has left its mark on the button. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){var w=window;function tap(e){var b=e.target.closest&&e.target.closest('button');if(!b||b.disabled||Object.keys(b).some(function(k){return k.indexOf('__reactProps')===0}))return;if(early.button)early.button.removeAttribute('data-tapped');early.button=b;b.setAttribute('data-tapped','')}var early=w.fabEarly={stop:function(){w.removeEventListener('click',tap)}};w.addEventListener('click',tap)})()`,
+          }}
+        />
         {/* What this site is: its name in search results, and its other accounts */}
         <script
           type="application/ld+json"
@@ -150,6 +159,7 @@ export default function RootLayout({
         <AprilFoolsProvider>
         <TooltipProvider>
           <ScrollProgress />
+          <EarlyTaps />
           <p className="hidden">Impact-Site-Verification: 9c661e6e-9cd9-451b-acbf-247741498db4</p>
           <a
             href="#main-content"
