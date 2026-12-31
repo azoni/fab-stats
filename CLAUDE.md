@@ -72,12 +72,14 @@ npm run format:check      # Check formatting without writing
 ### Import Pipeline
 
 6 import methods all feed into `importMatchesFirestore()`. Duplicates are recognised in one place, `src/lib/match-dedup.ts`, which guests, the sandbox and the server sync use too: an import adds new matches and fills in what stored ones were missing, it never changes a stored value. The one exception is the date of an event that was still running: GEM doesn't show it yet, so it's a guess (`dateGuessed`) until an import brings the real one.
-1. **Browser Extension** (`content.js`) — scrapes all pages of the GEM history, opens /import with the matches in the address
+1. **Browser Extension** (`extension/`) — `gem-reader.js` reads the pages of the GEM history, `content.js` puts the buttons on GEM and opens /import with the matches in the address. `background.js` fetches pages for this site, see "Updates from GEM" below
 2. **Bookmarklet** (`public/bookmarklet.js`) — the same without an extension; its address is packed with gzip. Both are read by `readImportLink()`
 3. **Copy-Paste** (`gem-paste-import.ts`) — heuristic parsing with 20+ regex patterns
 4. **CSV** (`gem-import.ts`) — structured, most reliable
 5. **Single Event** (`single-event-import.ts`) — quick manual entry
 6. **Admin Auto-Sync** — serverless function with stored credentials
+
+**Updates from GEM:** with version 2.6 of the extension, new matches come in by themselves for players who turned that on. `gem-extension.ts` asks the extension for pages (its version decides whether it's there), `gem-reader.ts` is the extension's own reader, `gem-news.ts` decides what is new, `gem-update.ts` saves it, and `gem-update-state.ts` keeps in the browser how it went. `GemUpdater` in the layout looks at most every half hour. Matches the player deleted stay away, a missing page or somebody else's GEM number stops it, and what happens after any import (feed, leaderboard, records) is in `after-import.ts`. The extension's reader and this site have to fit together: a change of `gem-reader.js` works here at once, but on GEM's pages only with the next version in the stores. `npm run build:ext` packs two extensions, Firefox needs its own (`extension/firefox/`).
 
 No import waits for a hero. `eventsWithoutHero()` (`src/lib/stats.ts`) finds the events that miss one, and `MissingHeroes` sets it for many at once, after the import and on the Events page.
 

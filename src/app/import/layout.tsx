@@ -16,7 +16,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <p>
         GEM (Game Event Manager) is the official tournament system of Flesh and Blood. It lists your matches, but shows
         no win rates or matchups. The free FaB Stats extension for Chrome, Edge, Brave, Opera and Firefox reads your
-        match history there and opens it here, where you check it and save it.
+        match history there and opens it here, where you check it and save it. From version 2.6 on, it can also bring in
+        new matches by itself when you open FaB Stats.
       </p>
       <p>
         On a phone, or without an extension, the{" "}

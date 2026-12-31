@@ -34,6 +34,9 @@ import { GettingStartedCard } from "@/components/home/GettingStartedCard";
 import { DailyGamesStrip } from "@/components/home/DailyGamesStrip";
 import { MatchesTrouble } from "@/components/ui/MatchesTrouble";
 import { HomeTabs } from "@/components/home/HomeTabs";
+import { GemLine } from "@/components/gem/GemLine";
+import { GemStart } from "@/components/gem/GemStart";
+import { useGemUpdate } from "@/hooks/useGemUpdate";
 import { PackTeaser } from "@/components/wrapped/PackTeaser";
 import { getWrappedSeason } from "@/lib/wrapped";
 import { noPack } from "@/lib/wrapped-pack-state";
@@ -42,6 +45,8 @@ import { noPack } from "@/lib/wrapped-pack-state";
 const ProfileShareModal = dynamic(() => import("@/components/profile/ProfileCard").then(m => ({ default: m.ProfileShareModal })), { ssr: false });
 const BackgroundChooser = dynamic(() => import("@/components/profile/BackgroundChooser").then(m => ({ default: m.BackgroundChooser })), { ssr: false });
 const TournamentShareModal = dynamic(() => import("@/components/tournament-stats/TournamentShareCard").then(m => ({ default: m.TournamentShareModal })), { ssr: false });
+// Only when something came in
+const GemNews = dynamic(() => import("@/components/gem/GemNews").then(m => ({ default: m.GemNews })), { ssr: false });
 const TrendsShareModal = dynamic(() => import("@/components/trends/TrendsShareCard").then(m => ({ default: m.TrendsShareModal })), { ssr: false });
 
 // The finish ornament along the bottom of the profile card is 10 to 32 px tall,
@@ -53,6 +58,7 @@ export function Dashboard() {
   const { matches, isLoaded, error: matchesError, refreshMatches } = useMatches();
   const { user, profile, isAdmin, refreshProfile } = useAuth();
   const { team: myTeam } = useTeamOnce(profile?.teamId || null);
+  const { memory: gem } = useGemUpdate();
   // Compact snapshot: the dashboard only needs rank/list fields (avatar ring,
   // logged-out top players). The community meta the logged-out view renders
   // comes precomputed from the same compactor.
@@ -253,6 +259,9 @@ export function Dashboard() {
           started" onboarding. */}
       {!hasMatches && user && matchesError && <MatchesTrouble onRetry={refreshMatches} />}
 
+      {/* No matches, but the extension is here: it can fetch them */}
+      {!hasMatches && !matchesError && <GemStart />}
+
       {/* No matches + signed in: first-run checklist above the showcase */}
       {!hasMatches && user && !matchesError && <GettingStartedCard profile={profile} />}
 
@@ -269,6 +278,8 @@ export function Dashboard() {
       )}
 
       {hasMatches && <HomeTabs />}
+
+      {hasMatches && gem.news && <GemNews />}
 
       {hasMatches && <PackTeaser matches={matches} />}
 
@@ -396,6 +407,9 @@ export function Dashboard() {
                   >
                     <PlusCircle className="h-3.5 w-3.5" /> Add
                   </Link>
+                </div>
+                <div onClick={(e) => e.stopPropagation()}>
+                  <GemLine />
                 </div>
               </div>
               </div>

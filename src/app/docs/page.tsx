@@ -363,25 +363,24 @@ export default function DocsPage() {
             <h3 className="text-sm font-semibold text-fab-text mt-6 mb-2">Browser Extension Architecture</h3>
             <div className="space-y-2 text-sm text-fab-muted mb-4">
               <p>
-                <span className="font-medium text-fab-text">Manifest V3 content script</span> — The extension
-                injects a single content script into GEM pages. No background worker, no popup, no remote API
-                calls. It&apos;s entirely self-contained.
+                <span className="font-medium text-fab-text">Manifest V3, two parts</span> — A content script puts the
+                buttons on GEM&apos;s pages. A background worker fetches pages of your GEM profile for this site, with
+                the sign-in your browser has there. It answers no other site, and there is no server in between.
               </p>
               <p>
-                <span className="font-medium text-fab-text">DOM scraping</span> — On click, the extension
-                expands all collapsed event sections, waits for AJAX-loaded tables, then walks the DOM upward
-                from each match table to find the nearest heading and extract event metadata (date, format,
-                venue, event type, hero from decklists).
+                <span className="font-medium text-fab-text">One reader</span> — The extension and this site read
+                GEM&apos;s pages with the same file: events with their date, format, venue and type, the matches in their
+                tables, and heroes from decklists. Events that are still running come from the player page.
               </p>
               <p>
-                <span className="font-medium text-fab-text">Multi-page state</span> — GEM paginates match history.
-                The extension serializes its accumulated state to sessionStorage, navigates to the next page, and
-                the re-injected script detects saved state and resumes automatically.
+                <span className="font-medium text-fab-text">Pages</span> — GEM splits a history into pages. They are
+                fetched three at a time and tried a second time if one fails. An update stops at the first page
+                without news, so most of them ask GEM for no more than two pages.
               </p>
               <p>
-                <span className="font-medium text-fab-text">Data transfer</span> — Scraped JSON is Base64 URL-encoded
-                and appended as a hash fragment to the import page URL. For larger exports (&gt;1MB), users download
-                a JSON file and upload manually.
+                <span className="font-medium text-fab-text">Data transfer</span> — The buttons on GEM open the import
+                page with the matches packed into the address. Very large histories become a JSON file to upload. When
+                this site asks for the matches itself, the extension hands the pages over directly.
               </p>
             </div>
 
@@ -419,7 +418,7 @@ export default function DocsPage() {
             <div className="space-y-2 text-sm text-fab-muted">
               <div className="flex items-start gap-2">
                 <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">Extension</span>
-                <span>Install it for Chrome, Firefox, Edge, or another browser, open your GEM match history, and click &quot;Export All&quot;. Later, &quot;Quick Sync&quot; brings in your latest events. Reads your heroes from GEM where it lists them.</span>
+                <span>Install it for Chrome, Firefox, Edge, or another browser on a computer. One click reads your whole history, with the heroes GEM lists, and new matches can come in by themselves from then on.</span>
               </div>
               <div className="flex items-start gap-2">
                 <span className="shrink-0 mt-0.5 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold">Bookmarklet</span>
@@ -473,8 +472,8 @@ export default function DocsPage() {
           <section id="chrome-extension">
             <h2 className="text-xl font-semibold text-fab-text mb-3 pb-2 border-b border-fab-border">Browser Extension</h2>
             <p className="text-sm text-fab-muted mb-3">
-              The FaB Stats extension adds two buttons to your GEM match history page. It reads the hero you
-              registered for each event where GEM lists it.
+              The FaB Stats extension reads your match history on GEM, with the hero you registered for each event
+              where GEM lists it. It uses the sign-in your browser has there, and your password stays with GEM.
             </p>
             <div className="space-y-1.5 text-sm text-fab-muted">
               <p>1. Install from the{" "}
@@ -482,10 +481,15 @@ export default function DocsPage() {
                 {" "}(also for Edge, Brave, and Opera) or from{" "}
                 <a href="https://addons.mozilla.org/firefox/addon/fab-stats-gem-exporter/" target="_blank" rel="noopener noreferrer" className="text-fab-gold hover:underline">Firefox Add-ons</a>
               </p>
-              <p>2. Go to your GEM match history at gem.fabtcg.com</p>
-              <p>3. The first time, click &quot;Export All&quot; to read your whole history. After that, &quot;Quick Sync&quot; brings in your newest events, or everything since a date you pick</p>
-              <p>4. FaB Stats opens with your matches. Check them, fill in missing heroes, and import. Matches you already have are skipped</p>
+              <p>2. Sign in at gem.fabtcg.com in the same browser</p>
+              <p>3. Reload FaB Stats. The <Link href="/import" className="text-fab-gold hover:underline">import page</Link> now gets your matches with one click, and matches you already have are skipped</p>
+              <p>4. On the home page, turn on that new matches come in by themselves. From then on, FaB Stats looks at GEM when you open it, and shows you what came in. You can turn it off in <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link></p>
             </div>
+            <p className="text-sm text-fab-muted mt-3">
+              Steps 3 and 4 need version 2.6 or newer. The extension also puts two buttons on your GEM match history
+              page: &quot;Export All&quot; reads your whole history, and &quot;Quick Sync&quot; your newest events, or
+              everything since a date you pick. Both open FaB Stats with your matches.
+            </p>
             <p className="text-xs text-fab-dim mt-2">
               Each import tracks which extension version was used and whether data came from the extension,
               copy-paste, or CSV upload.

@@ -62,6 +62,8 @@ export async function addMatchFirestore(
 export interface ImportOutcome {
   /** New matches */
   imported: number;
+  /** Their ids */
+  added: string[];
   /** Matches that were stored already and got a hero, a store, … they were missing */
   completed: number;
   /** What the community matchups haven't counted yet. Those counters only add up,
@@ -69,16 +71,24 @@ export interface ImportOutcome {
   toCount: MatchRecord[];
 }
 
+/** One import at a time, also between the tabs of a browser: the second one has to see what
+ *  the first one saved, or the same match is there twice. */
 export async function importMatchesFirestore(
   userId: string,
   matches: Omit<MatchRecord, "id" | "createdAt">[]
 ): Promise<ImportOutcome> {
+  const run = () => importNow(userId, matches);
+  return navigator.locks ? await navigator.locks.request(`fab-import:${userId}`, run) : run();
+}
+
+async function importNow(userId: string, matches: Omit<MatchRecord, "id" | "createdAt">[]): Promise<ImportOutcome> {
   // From the server or not at all: without a connection getDocs() answers with whatever this
   // device has kept, and every other match would be added a second time
   const existing = await getDocsFromServer(matchesCollection(userId));
   const stored = existing.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
   const { fresh, completions } = planImport(stored, matches);
   const toCount = completions.filter(completesHeroes).map((c) => ({ ...c.stored, ...c.details }));
+  const added: string[] = [];
 
   try {
     const batchSize = 500;
@@ -97,6 +107,7 @@ export async function importMatchesFirestore(
         const docRef = doc(matchesCollection(userId));
         const clean = toMatchDoc(match, now);
         batch.set(docRef, clean);
+        added.push(docRef.id);
         toCount.push({ ...clean, id: docRef.id } as unknown as MatchRecord);
       }
       await sent(batch.commit());
@@ -111,7 +122,7 @@ export async function importMatchesFirestore(
     logToEcosystem("matches_imported", fresh.length);
   }
 
-  return { imported: fresh.length, completed, toCount };
+  return { imported: fresh.length, added, completed, toCount };
 }
 
 export async function batchUpdateMatchesFirestore(

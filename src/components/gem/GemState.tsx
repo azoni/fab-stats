@@ -1,0 +1,133 @@
+"use client";
+/** How the updates from GEM stand, in words. */
+import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { AlertTriangle, Check, RefreshCw } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { useGemUpdate } from "@/hooks/useGemUpdate";
+import { showSigningIn, type Trouble } from "@/lib/gem-update-state";
+
+const MINUTE = 60_000;
+
+/** "just now", "5 minutes ago", "on Dec 28" */
+function ago(then: number, now: number): string {
+  const minutes = Math.floor((now - then) / MINUTE);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  return `on ${new Date(then).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+}
+
+/** The time, brought up to date every minute */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), MINUTE);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+const link = "font-semibold text-fab-gold hover:underline";
+
+/** What went wrong, and what the player can do about it. */
+export function GemTrouble({ trouble, otherGemId }: { trouble: Trouble; otherGemId?: string }): ReactNode {
+  const { memory } = useGemUpdate();
+  const { profile } = useAuth();
+  switch (trouble) {
+    case "signed-out":
+      return (
+        <>
+          You&apos;re not signed in at GEM in this browser.{" "}
+          <a
+            href="https://gem.fabtcg.com/profile/history/"
+            target="_blank"
+            rel="noopener"
+            onClick={() => showSigningIn(true)}
+            className={link}
+          >
+            Sign in there
+          </a>{" "}
+          and come back, the rest happens by itself.
+        </>
+      );
+    case "other-player":
+      return (
+        <>
+          GEM is open for player {otherGemId}, but you are {profile?.gemId || memory.gemId}. Nothing came in.
+          {profile && (
+            <>
+              {" "}
+              If your number is wrong,{" "}
+              <Link href="/settings" className={link}>
+                change it in the settings
+              </Link>
+              .
+            </>
+          )}
+        </>
+      );
+    case "unreadable":
+      return "GEM's pages look different from what we know, so nothing came in. We'll need a moment to catch up.";
+    case "no-answer":
+      return "GEM didn't answer. Please try again in a few minutes.";
+  }
+}
+
+/** How far the reading of a whole history is */
+export function GemProgress({ page, pages }: { page: number; pages: number }) {
+  return (
+    <div className="mt-4" role="status">
+      <div className="h-1.5 overflow-hidden rounded-full bg-fab-bg">
+        <div
+          className="h-full rounded-full bg-fab-gold transition-[width] duration-500"
+          style={{ width: `${pages > 0 ? Math.max(4, (page / pages) * 100) : 4}%` }}
+        />
+      </div>
+      <p className="mt-2 text-sm text-fab-muted">
+        {page > 0 ? `Reading page ${page} of ${pages}` : "Opening your history on GEM"}
+      </p>
+    </div>
+  );
+}
+
+/** One line: how the last look went, and a button for the next one. */
+export function GemStateLine({ className = "" }: { className?: string }) {
+  const { reading, memory, look } = useGemUpdate();
+  const now = useNow();
+  const trouble = reading ? undefined : memory.trouble;
+  const Icon = reading ? RefreshCw : trouble ? AlertTriangle : Check;
+  return (
+    <div className={`flex items-start gap-2 text-xs leading-5 text-fab-muted ${className}`}>
+      <Icon
+        aria-hidden="true"
+        className={`mt-0.5 h-4 w-4 shrink-0 ${reading ? "animate-spin text-fab-gold motion-reduce:animate-none" : trouble ? "text-amber-400" : "text-fab-win"}`}
+      />
+      <p role="status" className="min-w-0 flex-1">
+        {reading ? (
+          reading.page > 1 ? (
+            `Reading your GEM history, page ${reading.page} of ${reading.pages}`
+          ) : (
+            "Looking for new matches on GEM"
+          )
+        ) : trouble ? (
+          <GemTrouble trouble={trouble} otherGemId={memory.otherGemId} />
+        ) : memory.checkedAt ? (
+          `Up to date with GEM, checked ${ago(memory.checkedAt, now)}`
+        ) : (
+          "New matches from GEM come in by themselves"
+        )}
+      </p>
+      {!reading && (
+        <button
+          type="button"
+          onClick={() => void look()}
+          className="-my-1 shrink-0 rounded-md px-2 py-1 font-semibold text-fab-dim transition-colors hover:bg-fab-surface-hover hover:text-fab-gold"
+        >
+          {trouble ? "Try again" : "Check now"}
+        </button>
+      )}
+    </div>
+  );
+}

@@ -38,7 +38,7 @@ export default function TermsPage() {
           <p>
             FaB Stats is a free, fan-made tool for tracking Flesh and Blood TCG match history,
             statistics, and tournament performance. The Service includes a web application, a Chrome
-            extension (GEM Exporter), and a userscript for importing match data.
+            extension (GEM Exporter), and a bookmarklet for importing match data.
           </p>
         </section>
 

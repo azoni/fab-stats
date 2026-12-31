@@ -158,6 +158,12 @@ export async function softDeleteMatches(
   return moveToBin(userId, found.filter((d) => d.exists()), via);
 }
 
+/** The matches in the bin. The updates from GEM leave them out: the player took them off on purpose. */
+export async function getDeletedMatches(userId: string): Promise<MatchRecord[]> {
+  const snap = await getDocsFromServer(deletedMatchesCollection(userId));
+  return snap.docs.map((d) => ({ ...d.data(), id: d.id }) as MatchRecord);
+}
+
 /** Group the recycle bin into restorable batches, newest first. */
 export async function listDeletedMatchBatches(userId: string): Promise<DeletedMatchBatch[]> {
   const snap = await getDocs(deletedMatchesCollection(userId));

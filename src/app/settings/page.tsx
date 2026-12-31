@@ -31,6 +31,7 @@ import { THEME_OPTIONS, type ThemeName } from "@/lib/theme-config";
 import { Switch } from "@/components/ui/switch";
 import { Collapsible } from "@/components/ui/collapsible";
 import { PageHero } from "@/components/ui/PageHero";
+import { GemSetting } from "@/components/gem/GemSetting";
 import { Camera, CheckCircle, ChevronRight, Compass, Save, Settings } from "lucide-react";
 import { toast } from "sonner";
 
@@ -705,6 +706,8 @@ export default function SettingsPage() {
           {saving ? "Saving..." : "Save Changes"}
         </button>
       </form>
+
+      <GemSetting />
 
       {/* Discover */}
       <div id="discover" className="bg-fab-surface border border-fab-border rounded-lg p-6">

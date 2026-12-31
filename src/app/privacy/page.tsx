@@ -179,17 +179,19 @@ export default function PrivacyPage() {
         </section>
 
         <section>
-          <h2 className="text-lg font-semibold text-fab-text mb-2">10. Chrome Extension &amp; Userscript</h2>
+          <h2 className="text-lg font-semibold text-fab-text mb-2">10. Browser Extension &amp; Bookmarklet</h2>
           <p>
-            The FaB Stats GEM Exporter Chrome extension and userscript read match history data from
-            your GEM profile page (gem.fabtcg.com) when you initiate an export. This data is
-            processed entirely within your browser.
+            Our browser extension (GEM Exporter) and the bookmarklet read your match history from your own
+            profile on GEM (gem.fabtcg.com), in your browser and with the sign-in it has there. They do so when
+            you start an import. If you turn on updates from GEM, the extension also does it while you have FaB
+            Stats open in that browser, at most every half hour, and new matches are saved by themselves.
           </p>
           <ul className="list-disc list-inside mt-2 space-y-1">
-            <li>No data is collected, stored, or transmitted to any external server by the extension</li>
-            <li>Match data is passed directly to FaB Stats via your browser clipboard and URL</li>
-            <li>The extension does not track browsing activity, analytics, or personal information</li>
-            <li>The extension only activates on gem.fabtcg.com pages</li>
+            <li>What they read goes to FaB Stats and nowhere else: into your account, or into your browser&apos;s storage in guest mode</li>
+            <li>Your GEM password stays with GEM. We don&apos;t see it, and we don&apos;t get your sign-in there either</li>
+            <li>The extension reads your match history, your player page, and the reports of your running events. It answers no website but this one</li>
+            <li>It does not track what you do in your browser</li>
+            <li>You can turn the updates off in Settings at any time</li>
           </ul>
         </section>
 

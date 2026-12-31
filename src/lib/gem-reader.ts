@@ -1,0 +1,42 @@
+/**
+ * Reads a player's history out of GEM's pages. It is the same file that the browser extension
+ * uses on GEM itself, so a page that changed there is mended once for both. The site has the
+ * new version right away, the extension after its next release.
+ */
+import "../../extension/gem-reader.js";
+
+export interface GemEvent {
+  /** GEM's number of the event */
+  gemEventId: string;
+  name: string;
+  /** "" while the event is running */
+  date: string;
+  /** "Unknown" if GEM doesn't say */
+  hero: string;
+  matches: { round: number; roundLabel: string; opponent: string; opponentGemId: string; result: string }[];
+}
+
+export interface GemHistory {
+  /** The newest first, after them the ones that are still running */
+  events: GemEvent[];
+  /** The player's own GEM number, "" if GEM didn't say */
+  gemId: string;
+  /** Pages that couldn't be read */
+  missedPages: number;
+}
+
+interface ReadOptions {
+  /** Stops at a page with nothing but known events, as the rest is older */
+  isKnown?: (event: GemEvent) => boolean | Promise<boolean>;
+  /** False stops right away, without events: it's somebody else's history */
+  isPlayer?: (gemId: string) => boolean;
+  onProgress?: (page: number, pages: number, events: number) => void;
+}
+
+interface Reader {
+  readHistory: (getPage: (address: string) => Promise<Document>, options?: ReadOptions) => Promise<GemHistory>;
+  /** What parseExtensionJson() reads, as an object */
+  toPayload: (events: GemEvent[], gemId: string, extensionVersion: string) => { userGemId: string; matches: object[] };
+}
+
+export const { readHistory, toPayload } = (globalThis as unknown as { FabStatsGem: Reader }).FabStatsGem;

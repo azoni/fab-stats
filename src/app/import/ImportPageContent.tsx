@@ -3,23 +3,16 @@ import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { parseGemCsv } from "@/lib/gem-import";
 import { parseGemPaste, parseExtensionJson, readImportLink, type PasteImportResult } from "@/lib/gem-paste-import";
 import { useAuth } from "@/contexts/AuthContext";
-import { importMatchesFirestore, updateProfile, registerGemId } from "@/lib/firestore-storage";
+import { importMatchesFirestore } from "@/lib/firestore-storage";
+import { bringAlong, newAchievementsIn, resultsAt } from "@/lib/after-import";
 import { findCopies, isNoticeable, missingDetails } from "@/lib/match-dedup";
 import { softClearAllMatches, RECYCLE_BIN_RETENTION_DAYS } from "@/lib/match-recycle-bin";
 import { importMatchesLocal } from "@/lib/storage";
-import { createImportFeedEvent, createPlacementFeedEvent, deleteAllFeedEventsForUser } from "@/lib/feed";
-import { detectNewAchievements } from "@/lib/achievement-tracking";
-import { evaluateAchievements } from "@/lib/achievements";
-import { computeOverallStats, computeHeroStats, computeOpponentStats, computeEventStats, computeBigFinishes, eventFinish, eventsWithoutHero, getEventName, isDay2Match, computeDay2Boundary, couldBeDay2, suggestedManualDay2Round } from "@/lib/stats";
+import { deleteAllFeedEventsForUser } from "@/lib/feed";
+import { eventFinish, eventsWithoutHero, isDay2Match, computeDay2Boundary, couldBeDay2, suggestedManualDay2Round } from "@/lib/stats";
 import type { BigFinish } from "@/lib/big-finishes";
-import { linkMatchesWithOpponents, resolveOpponentHeroesForReview, type ReviewMatchRef } from "@/lib/match-linking";
-import { computeH2HForUser } from "@/lib/h2h";
-import { updateCommunityHeroMatchups } from "@/lib/hero-matchups";
+import { resolveOpponentHeroesForReview, type ReviewMatchRef } from "@/lib/match-linking";
 import type { GemMetadata } from "@/lib/gem-import";
-import { updateLeaderboardEntry } from "@/lib/leaderboard";
-import { COSMETICS_ENABLED } from "@/lib/cosmetics/flags";
-import { reconcileWallet } from "@/lib/cosmetics/wallet-client";
-import { trackImportMethod } from "@/lib/analytics";
 import { savePendingImport, takePendingImport } from "@/lib/pending-import";
 import { setReturnTo } from "@/lib/return-to";
 import { getMatchesByUserId } from "@/lib/firestore-storage";
@@ -39,6 +32,8 @@ import { getSandboxMatches, importSandboxMatches, clearSandboxMatches, isSandbox
 import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
 import { BookmarkletLink } from "@/components/import/BookmarkletLink";
 import { GemAutoSync } from "@/components/import/GemAutoSync";
+import { GemImport } from "@/components/gem/GemImport";
+import { FirefoxAccess } from "@/components/gem/FirefoxAccess";
 import { PageHero } from "@/components/ui/PageHero";
 import { UploadCloud } from "lucide-react";
 import { splitNotes } from "@/lib/match-notes";
@@ -66,13 +61,6 @@ function formatImportCount(matches: ImportMatchDraft[]): string {
   if (played > 0) parts.push(`${played} match${played === 1 ? "" : "es"}`);
   if (byes > 0) parts.push(`${byes} bye${byes === 1 ? "" : "s"}`);
   return parts.join(" + ") || "0 matches";
-}
-
-function evaluateImportAchievements(matches: MatchRecord[]): Achievement[] {
-  const overall = computeOverallStats(matches);
-  const heroStats = computeHeroStats(matches);
-  const oppStats = computeOpponentStats(matches);
-  return evaluateAchievements(matches, overall, heroStats, oppStats);
 }
 
 function TurnOrderPicker({ value, onChange }: { value: boolean | undefined; onChange: (value: boolean | undefined) => void }) {
@@ -393,12 +381,6 @@ function ImportFlowDiagram({ activeStep }: { activeStep: number }) {
       ))}
     </div>
   );
-}
-
-/** What the player reached at the events of these matches, the biggest result first */
-function resultsAt(events: MatchRecord[], all: MatchRecord[]): BigFinish[] {
-  const keys = new Set(events.map((m) => `${getEventName(m)}|${m.date}`));
-  return computeBigFinishes(computeEventStats(all)).filter((f) => keys.has(`${f.eventName}|${f.date}`));
 }
 
 /** The events of this import without a hero, with the rounds that were there before it. */
@@ -1050,7 +1032,6 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     // Compute session recap + achievements + placements before showing results
     let afterMatches: MatchRecord[] = [];
     let newlyImported: MatchRecord[] = [];
-    let detectedNew: Achievement[] = [];
     let freshResults: BigFinish[] = [];
 
     // Session recap always runs — even on a pure re-import where dedup wrote
@@ -1084,18 +1065,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     // Skipped in sandbox mode — detectNewAchievements reads/writes Firestore.
     if (!sandbox && changed && user && profile && afterMatches.length > 0) {
       try {
-        const beforeEarnedIds = beforeMatchesLoaded
-          ? new Set(evaluateImportAchievements(beforeMatches).map((a) => a.id))
-          : new Set<string>();
-        const earned = evaluateImportAchievements(afterMatches);
-        const sessionNewIds = new Set(
-          earned.filter((a) => !beforeEarnedIds.has(a.id)).map((a) => a.id)
-        );
-        const storedNew = await detectNewAchievements(user.uid, earned);
-        detectedNew = beforeMatchesLoaded
-          ? storedNew.filter((a) => sessionNewIds.has(a.id))
-          : [];
-        setNewAchievements(detectedNew);
+        setNewAchievements(await newAchievementsIn(user.uid, beforeMatchesLoaded ? beforeMatches : null, afterMatches));
 
         // Only results of events that contain newly imported matches
         freshResults = resultsAt(newlyImported, afterMatches);
@@ -1109,56 +1079,21 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     setImported(true);
     setImporting(false);
 
-    // Post to activity feed + update leaderboard (non-blocking, only for signed-in users with a profile).
     // Skipped in sandbox mode — these all write Firestore / cross-player data.
     if (!sandbox && user && profile && changed) {
-      if (count > 0) {
-        const heroCounts: Record<string, number> = {};
-        const heroSource = newlyImported.length > 0 ? newlyImported : matches;
-        for (const m of heroSource) {
-          if (m.heroPlayed && m.heroPlayed !== "Unknown") {
-            heroCounts[m.heroPlayed] = (heroCounts[m.heroPlayed] || 0) + 1;
-          }
-        }
-        const topHeroes = Object.entries(heroCounts)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 3)
-          .map(([hero]) => hero);
-        createImportFeedEvent(profile, count, topHeroes, method || undefined).catch(() => {});
-        trackImportMethod(method || "unknown", count);
-      }
-      // Reuse the post-import match set already loaded above (afterMatches)
-      // instead of re-reading the whole collection — this is the app's most-used
-      // write path and it was fetching the full history 3× per import.
-      updateLeaderboardEntry(profile, afterMatches).catch(() => {});
-      // Mint any coins owed for the new matches (idempotent server grant). Silent
-      // here — the app-load WalletReconcile surfaces the "+coins" toast.
-      if (COSMETICS_ENABLED) reconcileWallet().catch(() => {});
-
-      // Auto-save GEM ID from CSV metadata or extension metadata
-      const newGemId = csvMetadata?.gemId || pasteResult?.extensionMeta?.userGemId;
-      if (newGemId && !profile.gemId) {
-        updateProfile(user.uid, { gemId: newGemId }).catch(() => {});
-      }
-      // Always register GEM ID in lookup table (covers paste imports where profile.gemId was set via settings)
-      const gemIdToRegister = newGemId || profile.gemId;
-      if (gemIdToRegister) {
-        registerGemId(user.uid, gemIdToRegister).catch(() => {});
-      }
-
-      // Placement feed events (non-blocking, dedup handled in createPlacementFeedEvent)
-      for (const { result, eventName, date, eventType, format } of freshResults) {
-        if (result === "day2") continue; // The feed only knows finishes of a cut
-        const hero = afterMatches.find((m) => getEventName(m) === eventName && m.date === date)?.heroPlayed;
-        const finish = { type: result, eventName, eventDate: date, eventType, format };
-        createPlacementFeedEvent(profile, finish, hero).catch(() => {});
-      }
-
-      // Cross-player match linking + H2H + community matchups (non-blocking).
-      // Reuse afterMatches (already the full post-import set) — no extra read.
-      linkMatchesWithOpponents(user.uid, afterMatches).catch(() => {});
-      computeH2HForUser(user.uid, afterMatches).catch(() => {});
-      updateCommunityHeroMatchups(user.uid, toCount).catch(() => {});
+      bringAlong({
+        user,
+        profile,
+        count,
+        added: newlyImported.length > 0 ? newlyImported : matches,
+        // The set already loaded above: this is the app's most-used write path, and it was
+        // fetching the full history 3× per import.
+        after: afterMatches,
+        toCount,
+        results: freshResults,
+        method: method || undefined,
+        gemId: csvMetadata?.gemId || pasteResult?.extensionMeta?.userGemId,
+      });
     }
   }
 
@@ -1847,6 +1782,18 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         </div>
       )}
 
+      {!hasResults && (
+        <GemImport
+          onRead={(result, onlyNew) => {
+            setError("");
+            setPasteResult(result);
+            setAutoDetected(true);
+            setMethod("extension");
+            setQuickMode(onlyNew);
+          }}
+        />
+      )}
+
       {/* The four methods used to be presented THREE times (hero metrics, a
           selector grid, and the accordions below) with three different
           vocabularies — a wall of choices for a newcomer, and clicking the
@@ -1874,7 +1821,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                     <h3 className="font-semibold text-fab-text">Browser Extension</h3>
                     <span className="px-1.5 py-0.5 rounded bg-fab-gold/15 text-fab-gold text-xs font-semibold max-md:hidden">Recommended</span>
                   </div>
-                  <p className="text-sm text-fab-muted mt-0.5">On a computer: one click reads your whole history, with the heroes GEM knows. For Chrome, Firefox, Edge &amp; more.</p>
+                  <p className="text-sm text-fab-muted mt-0.5">On a computer: one click reads your whole history, and new matches can come in by themselves. For Chrome, Firefox, Edge &amp; more.</p>
                 </div>
                 <svg className={`w-5 h-5 text-fab-dim shrink-0 mt-1 transition-transform ${method === "extension" ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -1929,6 +1876,9 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                       <p className="text-xs text-fab-muted">
                         Install from Firefox Add-ons — permanent, with automatic updates. Same one-click export as Chrome.
                       </p>
+                      <p className="text-xs leading-5 text-fab-muted">
+                        Had it before version 2.6? <FirefoxAccess />
+                      </p>
 
                       <details className="group">
                         <summary className="text-xs text-fab-dim cursor-pointer hover:text-fab-muted select-none">
@@ -1936,7 +1886,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                         </summary>
                         <ol className="text-sm text-fab-muted space-y-2.5 list-decimal list-inside mt-3">
                           <li>
-                            <a href="/fab-stats-extension.zip" download className="text-fab-gold hover:underline font-semibold">Download the extension zip</a>{" "}
+                            <a href="/fab-stats-extension-firefox.zip" download className="text-fab-gold hover:underline font-semibold">Download the extension zip</a>{" "}
                             and <strong className="text-fab-text">unzip</strong> it
                           </li>
                           <li>
@@ -1956,7 +1906,11 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                   )}
 
                   <div className="bg-fab-bg rounded-lg p-4">
-                    <h4 className="text-sm font-semibold text-fab-text mb-3">Once it&apos;s installed:</h4>
+                    <h4 className="text-sm font-semibold text-fab-text mb-2">Once it&apos;s installed:</h4>
+                    <p className="text-sm text-fab-muted mb-3">
+                      <strong className="text-fab-text">Reload this page.</strong> A button at the top then gets your
+                      matches from GEM (from version 2.6 on). It works from GEM&apos;s side, too:
+                    </p>
                     <ol className="text-sm text-fab-muted space-y-2.5 list-decimal list-inside">
                       <li>
                         Go to your{" "}
