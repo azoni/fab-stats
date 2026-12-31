@@ -79,8 +79,8 @@ export default function PrivacyPage() {
             When you open the foil of your Wrapped pack, it gets a link of its own. Whoever you give the link to sees
             what is on the foil: your display name, main hero and best result, and numbers such as your matches and
             events of the year. That also works while your profile is private. Open your link to take all of your links
-            down. We count how often such links are opened: one number a day for all of them together, without whose link
-            it was or who opened it.
+            down. We also count how often such links are opened. That is one number per day for all links together, and it
+            doesn&apos;t say whose link it was or who opened it.
           </p>
         </section>
 

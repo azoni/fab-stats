@@ -245,7 +245,7 @@ test("a visit adds one to its day, and says nothing else", async () => {
   assert.ok(await written(PHONE), "without a time it's now");
 });
 
-test("a day begins and ends at midnight in Seattle, in summer as well", () => {
+test("a day begins and ends at midnight Pacific time, in summer as well", () => {
   for (const [time, day] of [
     ["2027-01-01T07:59:59Z", "2026-12-31"],
     ["2027-01-01T08:00:00Z", "2027-01-01"],

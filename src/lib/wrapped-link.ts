@@ -122,6 +122,6 @@ export function foilDescription({ type, columns, flavor, honor }: SharedFoil): s
 /** One number per day, for all links together. The admin's page shows them. */
 export const LINK_VISITS = "analytics/wrappedLinkVisits";
 
-/** The day a visit counts for, like 2026-12-31. It's the admin's day, in Seattle: in UTC the next one
- *  begins in their afternoon. Swedes happen to write a day like that. */
+/** The day a visit counts for, in Pacific time: in UTC the next one begins in the middle of an American
+ *  afternoon. "sv-SE" writes it like 2026-12-31. */
 export const visitDay = (when: Date) => when.toLocaleDateString("sv-SE", { timeZone: "America/Los_Angeles" });
