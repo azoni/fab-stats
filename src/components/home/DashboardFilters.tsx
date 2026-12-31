@@ -92,7 +92,7 @@ export function DashboardFilters({
       className={
         showHeader
           ? "rounded-xl border border-fab-border/80 bg-fab-surface/80 shadow-[0_14px_38px_rgba(0,0,0,0.14)] sm:p-3"
-          : "max-sm:rounded-xl max-sm:border max-sm:border-fab-border/80 max-sm:bg-fab-surface/80"
+          : "rounded-xl border border-fab-border/80 bg-fab-surface/80 sm:border-0! sm:bg-transparent! sm:bg-none! sm:shadow-none!"
       }
     >
       {/* Phones: one line, and the lists only when they are wanted */}
