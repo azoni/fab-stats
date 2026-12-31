@@ -56,8 +56,9 @@ export function WhatsNewModal() {
         return;
       }
       localStorage.setItem("fab-visited", new Date().toISOString());
-      // Two windows at once would be too much: the news waits for the next page
-      if (mayPackOpen()) return;
+      // Two windows at once would be too much, and so would one over a friend's foil: the news waits
+      // for the next page
+      if (mayPackOpen() || window.location.pathname.startsWith("/wrapped/")) return;
     } catch {
       return; // storage unavailable — would re-show every visit, so skip
     }

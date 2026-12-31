@@ -88,7 +88,7 @@ export async function readPicture(db: Firestore, id: string): Promise<Uint8Array
 export const cacheTag = (id: string) => `wrapped-${usernameOf(id)}`;
 
 /** Takes answers out of Netlify's cache before their time. Netlify gives the key to each of its functions. */
-export async function forgetAnswers(tags: string[]): Promise<void> {
+async function forgetAnswers(tags: string[]): Promise<void> {
   const answer = await fetch("https://api.netlify.com/api/v1/purge", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${process.env.NETLIFY_PURGE_API_TOKEN}` },
