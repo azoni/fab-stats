@@ -30,6 +30,8 @@ export interface SharedLink {
   description: string;
   /** What the page behind the link says next to the foil */
   invitation: string;
+  /** The picture for that page: the one for chats, at a third of its bytes */
+  picture: string;
 }
 
 export const isLinkId = (id: string) => /^[a-z0-9_-]{3,20}-[a-z0-9]{6}$/.test(id);
@@ -118,6 +120,9 @@ export function foilDescription({ type, columns, flavor, honor }: SharedFoil): s
   const numbers = columns.map(({ value, label }) => `${value} ${label.toLowerCase()}`).join(", ");
   return `${honor ? `${flavor}. ` : ""}${type}: ${numbers}. What's in your pack?`;
 }
+
+export const pagePicture = (id: string) =>
+  `/.netlify/images?url=%2Fog%2Fwrapped%2F${id}.jpg&w=${LINK_PICTURE_SIZE.w}&q=60&fm=webp`;
 
 export const foilInvitation = ({ name }: Pick<SharedFoil, "name">) =>
   `This cold foil was the last card in ${name}'s booster pack. What's in yours?`;

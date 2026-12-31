@@ -8,6 +8,7 @@ interface SharedLink {
   title: string;
   description: string;
   invitation: string;
+  picture: string;
 }
 
 const isLinkId = (id: string) => /^[a-z0-9_-]{3,20}-[a-z0-9]{6}$/.test(id);
@@ -105,8 +106,8 @@ function withLink(html: string, id: string, link: SharedLink, { origin }: URL): 
   // comes before it, and the card. It's data, not code, and a "<" could end the tag early.
   const data = JSON.stringify(link).replace(/</g, "\\u003c");
   const forPage = [
-    `<link rel="preload" as="image" fetchpriority="high" href="/og/wrapped/${id}.jpg"/>`,
-    `<style>:root{--shared-foil:url("/og/wrapped/${id}.jpg")}</style>`,
+    `<link rel="preload" as="image" fetchpriority="high" href="${escapeHtml(link.picture)}"/>`,
+    `<style>:root{--shared-foil:url("${link.picture}")}</style>`,
     `<script type="application/json" id="shared-foil" data-link="${id}">${data}</script>`,
   ].join("");
   return html.replace("</head>", () => `${forPage}</head>`);

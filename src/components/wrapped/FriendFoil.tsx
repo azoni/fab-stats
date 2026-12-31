@@ -131,7 +131,7 @@ export function FriendFoil({
         <div
           role="img"
           aria-label={link ? describeCard(toYearCard(link.foil)) : "A foil card"}
-          style={link && ({ "--shared-foil": `url("/og/wrapped/${id}.jpg")` } as React.CSSProperties)}
+          style={link && ({ "--shared-foil": `url("${link.picture}")` } as React.CSSProperties)}
           className={`${foilCss.foil} order-first md:order-none`}
         >
           {link && <LiveFoil foil={link.foil} />}

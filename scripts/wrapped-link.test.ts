@@ -95,6 +95,7 @@ test("a foil comes back from its link as it was", async () => {
   const link = (await readLink(db, id))!;
   assert.deepEqual(link.foil, { ...JSON.parse(JSON.stringify(foil)), name: "Rin of Aria" });
   assert.equal(link.title, "Rin of Aria's 2026 in Flesh and Blood");
+  assert.ok(link.picture.includes(encodeURIComponent(`/og/wrapped/${id}.jpg`)));
   assert.equal(Buffer.from((await readPicture(db, id))!).toString("base64"), picture);
   // And it's drawn from the same things as in the pack
   const { because, honor, ...printed } = { ...card(true), name: "Rin of Aria" };
@@ -328,7 +329,13 @@ test("the picture is found by its own address", () => {
 
 test("the head names the player and shows the foil, and the page gets the card", async () => {
   const named = { ...foil, name: `$1 "Rin" </script><b>` };
-  const link = { foil: named, title: `${named.name}'s 2026`, description: "A & B", invitation: `From ${named.name}` };
+  const link = {
+    foil: named,
+    title: `${named.name}'s 2026`,
+    description: "A & B",
+    invitation: `From ${named.name}`,
+    picture: "/x?w=1&q=2",
+  };
   const { html, asked, response } = await visit("/wrapped/rin-of-aria-a1b2c3", () => Response.json(link));
   assert.deepEqual(asked, ["https://www.fabstats.net/.netlify/functions/wrapped-link?id=rin-of-aria-a1b2c3"]);
   assert.ok(html.includes("<title>$1 &quot;Rin&quot; &lt;/script&gt;&lt;b&gt;'s 2026</title>"));
@@ -347,6 +354,7 @@ test("the head names the player and shows the foil, and the page gets the card",
   )![1];
   assert.deepEqual(JSON.parse(data), JSON.parse(JSON.stringify(link)));
   assert.equal(response.headers.get("etag"), null);
+  assert.ok(html.includes('fetchpriority="high" href="/x?w=1&amp;q=2"/><style>:root{--shared-foil:url("/x?w=1&q=2")}'));
   // The words are there before the page's code, and only those that waited for it
   const [name, words] = ["$1 &quot;Rin&quot; &lt;/script&gt;&lt;b&gt;", '<p class="invisible">x</p>'];
   assert.ok(html.includes(`<h1 data-awaits="title" class="big">${name}'s 2026</h1>`));
@@ -357,7 +365,9 @@ test("a page that doesn't come is asked for a second time", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const title = "Rin's 2026";
   const answer = (url: string) =>
-    url.endsWith("/wrapped/_") ? new Response(PAGE) : Response.json({ foil, title, description: "", invitation: "" });
+    url.endsWith("/wrapped/_")
+      ? new Response(PAGE)
+      : Response.json({ foil, title, description: "", invitation: "", picture: "" });
   for (const next of [() => new Promise<Response>(() => {}), () => Promise.reject<Response>(new Error("crashed"))]) {
     const visiting = visit("/wrapped/rin-a1b2c3", answer, next);
     await new Promise((resolve) => setImmediate(resolve));

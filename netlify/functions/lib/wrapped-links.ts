@@ -11,6 +11,7 @@ import {
   jpegSize,
   LINK_PICTURE_SIZE,
   LINK_VISITS,
+  pagePicture,
   usernameOf,
   visitDay,
   type SharedFoil,
@@ -68,7 +69,13 @@ export async function readLink(db: Firestore, id: string): Promise<SharedLink | 
   const [link] = await db.getAll(db.collection(LINKS).doc(id), { fieldMask: ["foil"] });
   const foil = link.get("foil") as SharedFoil | undefined;
   if (!foil) return null;
-  return { foil, title: foilTitle(foil), description: foilDescription(foil), invitation: foilInvitation(foil) };
+  return {
+    foil,
+    title: foilTitle(foil),
+    description: foilDescription(foil),
+    invitation: foilInvitation(foil),
+    picture: pagePicture(id),
+  };
 }
 
 export async function readPicture(db: Firestore, id: string): Promise<Uint8Array | null> {
