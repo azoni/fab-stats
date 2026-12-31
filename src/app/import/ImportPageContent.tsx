@@ -933,10 +933,15 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     }
   }
 
-  /** The player has decided about these events. What isn't saved of them doesn't come in by itself later. */
+  /** The player has decided about these events. What isn't saved of them doesn't come in by itself later.
+   *  If the updates were in trouble, this may have been the way out: the next look comes right away. */
   function noteReview(events: PasteImportResult["events"]) {
     if (sandboxActive) return;
-    keepForGem(user?.uid ?? "guest", (memory) => afterReview(memory, events.map((event) => event.matches)));
+    keepForGem(user?.uid ?? "guest", (memory) => ({
+      ...afterReview(memory, events.map((event) => event.matches)),
+      triedAt: undefined,
+      trouble: undefined,
+    }));
   }
 
   function removeFromSync(event: PasteImportResult["events"][number], origIdx: number) {
