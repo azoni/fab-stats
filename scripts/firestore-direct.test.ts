@@ -6,17 +6,15 @@
  */
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import "./firebase-env"; // before anything that starts Firebase
+import { auth } from "../src/lib/firebase";
+import { readCollection } from "../src/lib/firestore-direct";
 import { clearMarksWhen, hasUnsentChanges, sent } from "../src/lib/unsent";
-
-process.env.NEXT_PUBLIC_FIREBASE_API_KEY = "test";
-process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "demo";
 
 const MATCHES = "projects/demo/databases/(default)/documents/users/wren/matches/";
 
 /** The database's answer to the next question, and what was asked */
-async function ask(answer: unknown, status = 200) {
-  const { readCollection } = await import("../src/lib/firestore-direct");
-  const { auth } = await import("../src/lib/firebase");
+function ask(answer: unknown, status = 200) {
   Object.defineProperty(auth, "currentUser", { configurable: true, value: { getIdToken: async () => "token" } });
   let asked: { url: string; init: RequestInit } | undefined;
   globalThis.fetch = (async (url: string, init: RequestInit) => {
@@ -27,7 +25,7 @@ async function ask(answer: unknown, status = 200) {
 }
 
 test("a match arrives as it was saved", async () => {
-  const { list, asked } = await ask([
+  const { list, asked } = ask([
     {
       document: {
         name: `${MATCHES}m1`,
@@ -71,7 +69,7 @@ test("a match arrives as it was saved", async () => {
 });
 
 test("a time becomes the same thing that Firestore's client makes of it", async () => {
-  const { list } = await ask([
+  const { list } = ask([
     { document: { name: `${MATCHES}m1`, fields: { at: { timestampValue: "2026-12-30T20:00:00.250Z" } } } },
   ]);
   const { at } = (await list)[0] as unknown as { at: { toDate(): Date } };
@@ -80,18 +78,15 @@ test("a time becomes the same thing that Firestore's client makes of it", async 
 });
 
 test("no matches is an answer, too", async () => {
-  const { list } = await ask([{ readTime: "2026-12-31T00:00:00Z" }]);
+  const { list } = ask([{ readTime: "2026-12-31T00:00:00Z" }]);
   assert.deepEqual(await list, []);
 });
 
 test("half a list, a refusal, or an unknown kind of value is an error and not a shorter list", async () => {
   const m1 = { document: { name: `${MATCHES}m1` } };
-  await assert.rejects((await ask([m1, { error: { code: 13 } }])).list, /broke off/);
-  await assert.rejects((await ask({ error: {} }, 403)).list, /403/);
-  await assert.rejects(
-    (await ask([{ document: { name: "m1", fields: { x: { bytesValue: "AA" } } } }])).list,
-    /bytesValue/,
-  );
+  await assert.rejects(ask([m1, { error: { code: 13 } }]).list, /broke off/);
+  await assert.rejects(ask({ error: {} }, 403).list, /403/);
+  await assert.rejects(ask([{ document: { name: "m1", fields: { x: { bytesValue: "AA" } } } }]).list, /bytesValue/);
 });
 
 /** The browser's storage: what is kept there are its own keys */
@@ -110,7 +105,7 @@ beforeEach(() => {
 });
 
 test("a change is marked until it's through, or refused", async () => {
-  let arrive = (_: string) => {};
+  let arrive: (answer: string) => void = () => {};
   const first = sent(new Promise<string>((resolve) => (arrive = resolve)));
   const second = sent(Promise.reject(new Error("refused")));
   assert.equal(hasUnsentChanges(), true);
