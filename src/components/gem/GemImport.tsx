@@ -32,7 +32,7 @@ export function GemImport(props: GemImportProps) {
 function FromGem({ onRead }: GemImportProps) {
   const { user, profile } = useAuth();
   const { matches, isLoaded } = useMatches();
-  const { signingIn, stopWaiting } = useGemUpdate();
+  const { signingIn } = useGemUpdate();
   const [reading, setReading] = useState<{ page: number; pages: number } | null>(null);
   const [problem, setProblem] = useState<{ trouble: Trouble; otherGemId?: string; everything: boolean } | null>(null);
   const [nothing, setNothing] = useState(false);
@@ -60,7 +60,6 @@ function FromGem({ onRead }: GemImportProps) {
       const result = await readFromGem({ user, profile }, { everything, onProgress });
       if (!onScreen.current) return;
       showSigningIn(false);
-      stopWaiting();
       if (result.totalMatches > 0) onRead(result, !everything);
       else setNothing(true);
     } catch (e) {

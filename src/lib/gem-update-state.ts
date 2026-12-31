@@ -7,12 +7,12 @@
  * GEM belong to the browser, too.
  */
 import type { Trouble } from "@/lib/gem-extension";
-import type { Seen } from "@/lib/gem-news";
+import type { Seen, Waiting } from "@/lib/gem-news";
 
 export interface GemMemory {
   /** What the player chose. Not there before they were asked. */
   on?: boolean;
-  /** When they started over, having no matches here: then what they deleted before comes in, too.
+  /** When they started over, having no matches here: what they deleted before comes in, too.
    *  Until a look has worked. */
   anew?: string;
   /** The last time GEM answered */
@@ -26,13 +26,14 @@ export interface GemMemory {
   /** With "other-player": the number of whoever is signed in there */
   otherGemId?: string;
   seen?: Seen;
-  /** The oldest day that the last look got to. Not there before the first look. */
-  lastRead?: string;
+  /** From this day on, `seen` had everything on GEM at the last look. "" for the whole history.
+   *  Not there before the first look. */
+  knownSince?: string;
   /** GEM had no matches with results at the last look */
   empty?: boolean;
-  /** GEM has events that don't come in by themselves (gem-news.ts), and the player hasn't seen
-   *  them yet. None of them is older than this day. */
-  waiting?: string;
+  /** Events that don't come in by themselves (gem-news.ts), until the player has decided about
+   *  them. Never an empty list. */
+  waiting?: Waiting;
   /** What came in by itself, until the player has put it away or it's old */
   news?: { ids: string[]; at: number; achievements: string[] };
 }

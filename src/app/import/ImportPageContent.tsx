@@ -5,6 +5,8 @@ import { parseGemPaste, parseExtensionJson, readImportLink, type PasteImportResu
 import { useAuth } from "@/contexts/AuthContext";
 import { importMatchesFirestore } from "@/lib/firestore-storage";
 import { bringAlong, newAchievementsIn, resultsAt } from "@/lib/after-import";
+import { afterReview } from "@/lib/gem-news";
+import { keepForGem } from "@/lib/gem-update-state";
 import { findCopies, isNoticeable, missingDetails } from "@/lib/match-dedup";
 import { softClearAllMatches, RECYCLE_BIN_RETENTION_DAYS } from "@/lib/match-recycle-bin";
 import { importMatchesLocal } from "@/lib/storage";
@@ -931,6 +933,17 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     }
   }
 
+  /** The player has decided about these events. What isn't saved of them doesn't come in by itself later. */
+  function noteReview(events: PasteImportResult["events"]) {
+    if (sandboxActive) return;
+    keepForGem(user?.uid ?? "guest", (memory) => afterReview(memory, events.map((event) => event.matches)));
+  }
+
+  function removeFromSync(event: PasteImportResult["events"][number], origIdx: number) {
+    setExcludedEventIdxs((prev) => new Set(prev).add(origIdx));
+    noteReview([event]);
+  }
+
   async function saveMatches(matches: ImportMatchDraft[]) {
 
     // Admin sandbox: route every read/write to the isolated store and skip all
@@ -1021,6 +1034,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
     } else {
       outcome = importMatchesLocal(toSave);
     }
+    if (pasteResult) noteReview(pasteResult.events);
     const count = outcome.imported;
     const changed = count > 0 || outcome.completed > 0;
     setImportedCount(count);
@@ -1496,8 +1510,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                         tabIndex={0}
                         aria-label="Remove this event from the sync"
                         title="Remove from this sync"
-                        onClick={(e) => { e.stopPropagation(); setExcludedEventIdxs((prev) => new Set(prev).add(origIdx)); }}
-                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setExcludedEventIdxs((prev) => new Set(prev).add(origIdx)); } }}
+                        onClick={(e) => { e.stopPropagation(); removeFromSync(event, origIdx); }}
+                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); removeFromSync(event, origIdx); } }}
                         className="text-fab-dim hover:text-fab-loss transition-colors cursor-pointer"
                       >
                         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

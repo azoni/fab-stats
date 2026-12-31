@@ -13,7 +13,7 @@ export function useGemPlayer(): string | null {
 
 /** The updates from GEM: how they stand, and what the player can do about them. */
 export function useGemUpdate() {
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const who = useGemPlayer();
   const state = useSyncExternalStore(subscribeToGem, getGemState, () => NOTHING);
 
@@ -21,21 +21,26 @@ export function useGemUpdate() {
     if (!who) return null;
     try {
       const { lookAtGem } = await import("@/lib/gem-update");
-      return await lookAtGem({ user, profile });
+      const count = await lookAtGem({ user, profile });
+      // The first matches bring the player's GEM number to their profile
+      if (count && profile && !profile.gemId) await refreshProfile().catch(() => {});
+      return count;
     } catch (e) {
       // Not even our own code came through
       keepForGem(who, (memory) => ({ ...memory, triedAt: Date.now(), ...troubleIn(e) }));
       return null;
     }
-  }, [who, user, profile]);
+  }, [who, user, profile, refreshProfile]);
 
   /** `anew`: the player has no matches here and wants all of them, also what they once deleted. */
   const setOn = useCallback(
     (on: boolean, { anew = false } = {}) => {
       if (!who) return;
-      // Turned on again later, it starts from what is here then
-      const start = { on, anew: anew ? new Date().toISOString() : undefined };
-      keepForGem(who, (memory) => ({ ...memory, ...start, lastRead: undefined, waiting: undefined }));
+      // Starting over, nothing from before counts. A guest's GEM number can be somebody else's.
+      // Turned on again later, it goes by what is here then.
+      keepForGem(who, (memory) =>
+        anew ? { on, anew: new Date().toISOString() } : { ...memory, on, knownSince: undefined },
+      );
       if (on) void look();
     },
     [who, look],
@@ -45,7 +50,7 @@ export function useGemUpdate() {
     if (who) keepForGem(who, (memory) => ({ ...memory, news: undefined }));
   }, [who]);
 
-  /** The player knows about the events that wait for them. */
+  /** The player doesn't want the events that wait for them. */
   const stopWaiting = useCallback(() => {
     if (who) keepForGem(who, (memory) => ({ ...memory, waiting: undefined }));
   }, [who]);

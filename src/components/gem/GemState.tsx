@@ -109,6 +109,8 @@ export function GemStateLine({ className = "" }: { className?: string }) {
   const { reading, memory, look, stopWaiting } = useGemUpdate();
   const now = useNow();
   const trouble = reading ? undefined : memory.trouble;
+  const waiting = reading || trouble ? 0 : Object.keys(memory.waiting ?? {}).length;
+  const it = waiting === 1 ? "it" : "them";
   const Icon = reading ? RefreshCw : trouble ? AlertTriangle : Check;
   return (
     <div className={`flex items-start gap-2 text-xs leading-5 text-fab-muted ${className}`}>
@@ -132,15 +134,15 @@ export function GemStateLine({ className = "" }: { className?: string }) {
             "New matches from GEM come in by themselves"
           )}
         </p>
-        {memory.waiting && !reading && !trouble && (
+        {waiting > 0 && (
           <p>
-            GEM has more events that aren&apos;t here yet.{" "}
+            {waiting === 1 ? "1 event from GEM isn't here yet." : `${waiting} events from GEM aren't here yet.`}{" "}
             <Link href="/import" className={link}>
-              Look them over
+              Look {it} over
             </Link>{" "}
             or{" "}
             <button type="button" onClick={stopWaiting} className={link}>
-              leave them out
+              leave {it} out
             </button>
             .
           </p>

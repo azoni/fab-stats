@@ -140,6 +140,13 @@ test("what a player set for day two stays", () => {
   assert.equal(day2Rounds(calling(LONG, { day2: false })), "", "no day two at all");
 });
 
+test("rounds that come in after the player set day two follow it", () => {
+  const own = played(LONG, { eventType: "The Calling" }, "Calling: Example");
+  const set = (isSecond: (i: number) => boolean) => own.map((m, i) => (i < 10 ? { ...m, day2: isSecond(i) } : m));
+  assert.equal(day2Rounds(computeEventStats(set((i) => i >= 7))), "8 9 10 11 12 P1 P2");
+  assert.equal(day2Rounds(computeEventStats(set(() => false))), "", "no day two at all");
+});
+
 test("tournament stats split both days and count the cut as one row", () => {
   const events = [...calling(), ...calling("1W 2L 3L", { date: "2026-10-10" }), ...computeEventStats(played("1W 2W P1L", { date: "2026-10-11" }))];
   const { day2, roundBreakdown } = computeTournamentAnalytics(events);

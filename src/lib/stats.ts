@@ -690,11 +690,14 @@ export function suggestedManualDay2Round(eventMatches: MatchRecord[]): number {
   return Math.max(2, Math.ceil(maxSwiss / 2) + 1);
 }
 
-/** Marks the matches of day two in events that were imported before imports did that. */
+/** Marks the matches of day two that nobody has marked: in events from before imports did that, and
+ *  in those that come in round by round, where the first ones can't know how long it gets. */
 function withDay2(matches: MatchRecord[]): MatchRecord[] {
-  if (matches.some((m) => m.day2 !== undefined)) return matches;
-  const start = computeDay2Boundary(matches);
-  return start === null ? matches : matches.map((m) => (isDay2Match(m, start) ? { ...m, day2: true } : m));
+  const marked = matches.filter((m) => m.day2).map(getRoundNumber).filter((round) => round > 0);
+  const isOpen = matches.every((m) => m.day2 === undefined);
+  const start = isOpen ? computeDay2Boundary(matches) : marked.length > 0 ? Math.min(...marked) : null;
+  if (start === null) return matches;
+  return matches.map((m) => (m.day2 === undefined && isDay2Match(m, start) ? { ...m, day2: true } : m));
 }
 
 export function computeEventStats(matches: MatchRecord[]): EventStats[] {

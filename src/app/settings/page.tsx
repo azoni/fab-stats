@@ -245,7 +245,9 @@ export default function SettingsPage() {
   const [firstName, setFirstName] = useState(profile?.firstName || "");
   const [lastName, setLastName] = useState(profile?.lastName || "");
   const [earnings, setEarnings] = useState(profile?.earnings?.toString() || "");
-  const [gemId, setGemId] = useState(profile?.gemId || "");
+  // Until it's changed here, the field follows the profile: an import can find the number meanwhile
+  const [typedGemId, setTypedGemId] = useState<string | null>(null);
+  const gemId = typedGemId ?? profile?.gemId ?? "";
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -330,7 +332,7 @@ export default function SettingsPage() {
     // GEM ID is optional — setup never collects it (it's filled from the first
     // import), so requiring it here dead-ended every pre-import user out of
     // editing their name/photo/privacy. Display name is the only hard requirement.
-    const trimmedGemId = gemId.trim();
+    const newGemId = typedGemId?.trim();
     setSaving(true);
     try {
       const searchName = [firstName, lastName, displayName].filter(Boolean).join(" ").toLowerCase();
@@ -343,15 +345,16 @@ export default function SettingsPage() {
         lastName: lastName.trim(),
         searchName,
         earnings: parseFloat(earnings) || 0,
-        gemId: trimmedGemId,
+        gemId: newGemId,
       });
 
       // Update gemIds lookup collection if GEM ID changed
-      if (trimmedGemId !== (oldGemId || "")) {
+      if (newGemId !== undefined && newGemId !== (oldGemId || "")) {
         if (oldGemId) deleteGemId(oldGemId).catch(() => {});
-        if (trimmedGemId) registerGemId(user.uid, trimmedGemId).catch(() => {});
+        if (newGemId) registerGemId(user.uid, newGemId).catch(() => {});
       }
       await refreshProfile();
+      setTypedGemId(null);
       toast.success("Profile saved");
     } catch {
       toast.error("Failed to save. Please try again.");
@@ -685,7 +688,7 @@ export default function SettingsPage() {
             inputMode="numeric"
             pattern="[0-9]*"
             value={gemId}
-            onChange={(e) => setGemId(e.target.value.replace(/\D/g, ""))}
+            onChange={(e) => setTypedGemId(e.target.value.replace(/\D/g, ""))}
             placeholder="e.g. 12345678"
             className="w-full bg-fab-bg border border-fab-border text-fab-text rounded-lg px-3 py-2 focus:outline-none focus:border-fab-gold"
           />
