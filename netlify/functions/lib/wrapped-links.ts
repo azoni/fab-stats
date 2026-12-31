@@ -5,11 +5,14 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import {
   cleanFoil,
   foilDescription,
+  foilInvitation,
   foilTitle,
   isLinkId,
   jpegSize,
   LINK_PICTURE_SIZE,
   LINK_VISITS,
+  pagePicture,
+  usernameOf,
   visitDay,
   type SharedFoil,
   type SharedLink,
@@ -65,7 +68,14 @@ export async function readLink(db: Firestore, id: string): Promise<SharedLink | 
   if (!isLinkId(id)) return null;
   const [link] = await db.getAll(db.collection(LINKS).doc(id), { fieldMask: ["foil"] });
   const foil = link.get("foil") as SharedFoil | undefined;
-  return foil ? { foil, title: foilTitle(foil), description: foilDescription(foil) } : null;
+  if (!foil) return null;
+  return {
+    foil,
+    title: foilTitle(foil),
+    description: foilDescription(foil),
+    invitation: foilInvitation(foil),
+    picture: pagePicture(id),
+  };
 }
 
 export async function readPicture(db: Firestore, id: string): Promise<Uint8Array | null> {
@@ -74,10 +84,29 @@ export async function readPicture(db: Firestore, id: string): Promise<Uint8Array
   return (link.get("picture") as Uint8Array | undefined) ?? null;
 }
 
-/** All links of a player */
-export async function removeLinks(db: Firestore, uid: string): Promise<number> {
+/** Under this name Netlify's cache keeps what it has of a player's links */
+export const cacheTag = (id: string) => `wrapped-${usernameOf(id)}`;
+
+/** Takes answers out of Netlify's cache before their time. Netlify gives the key to each of its functions. */
+async function forgetAnswers(tags: string[]): Promise<void> {
+  const answer = await fetch("https://api.netlify.com/api/v1/purge", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${process.env.NETLIFY_PURGE_API_TOKEN}` },
+    body: JSON.stringify({ site_id: process.env.SITE_ID, cache_tags: tags }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!answer.ok) throw new Error(`Netlify's cache answered ${answer.status}`);
+}
+
+/** All links of a player, also where they are cached */
+export async function removeLinks(db: Firestore, uid: string, forget = forgetAnswers): Promise<number> {
   const { docs } = await db.collection(LINKS).where("uid", "==", uid).select().get();
   await Promise.all(docs.map((link) => link.ref.delete()));
+  // The links are gone either way. What the cache can't be told to forget, it forgets within a day.
+  if (docs.length > 0)
+    await forget([...new Set(docs.map((link) => cacheTag(link.id)))]).catch((error) =>
+      console.error("[wrapped-links] still cached", error),
+    );
   return docs.length;
 }
 

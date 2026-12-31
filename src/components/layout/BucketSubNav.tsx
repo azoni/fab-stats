@@ -115,6 +115,8 @@ function BucketSubNavRouterInner() {
   const pathname = usePathnameSafe();
   if (!pathname) return null;
   if (pathname === "/" || routeInBucket(pathname, BUCKET_ROUTES.home)) return null;
+  // Who opens the link to a foil came to see the foil
+  if (pathname.startsWith("/wrapped/")) return null;
   if (routeInBucket(pathname, BUCKET_ROUTES.meta)) return <BucketSubNav items={META_BUCKET} />;
   if (routeInBucket(pathname, BUCKET_ROUTES.extras)) return <BucketSubNav items={EXTRAS_BUCKET} />;
   return null;

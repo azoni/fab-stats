@@ -38,6 +38,7 @@ const changelog: Entry[] = [
     changes: [
       { type: "new", text: "Your 2026 Wrapped is a booster pack. Tear it open on the home page: up to nine cards about your year, as rare as your numbers are among all players, and a cold foil to share. The foil names none of your opponents, and you decide whether it shows your win rate." },
       { type: "new", text: "Your foil has a link of its own. Post it on Discord, X, Reddit, Facebook, or in a chat, and your foil shows up there by itself. Whoever opens the link can tilt it in the light. A picture and a video are still there if you like them better, and you can take your links down again." },
+      { type: "improved", text: "A shared foil is there much sooner on phones. Whoever opened your link used to look at grey boxes for a few seconds." },
       { type: "new", text: "Your biggest result of the year gets a cold foil and a celebration in the pack, and a gold line on the foil you share. The bigger the event, the bigger it gets: from a win at a ProQuest to a Calling, the Pro Tour, and Worlds. A Day 2 counts, too. After an import you see your result the same way, with a card to share." },
       { type: "new", text: "The cards in a pack compare you with all players who imported their 2026, and every new import counts within minutes. So a card can still become rarer, or less rare." },
       { type: "fixed", text: "On iPhones and in Safari, the pictures of share cards have their background painting again. On small phones, the share button of your results no longer hides below the card." },

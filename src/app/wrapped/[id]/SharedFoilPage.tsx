@@ -5,6 +5,7 @@ import { FriendFoil } from "@/components/wrapped/FriendFoil";
 import { Questions } from "@/components/wrapped/Questions";
 import { WrappedInvite } from "@/components/wrapped/WrappedInvite";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePageTitle } from "@/hooks/usePageTitle";
 import { isLinkId, type SharedLink } from "@/lib/wrapped-link";
 
 /** Null: there is no such link, or not any more. */
@@ -35,10 +36,7 @@ export function SharedFoilPage({ season, players }: { season: string | null; pla
     };
   }, [id]);
 
-  // The page came with this title, but the one of the build takes over when it comes alive
-  useEffect(() => {
-    if (link) document.title = link.title;
-  }, [link]);
+  usePageTitle(link?.title);
 
   return (
     <>

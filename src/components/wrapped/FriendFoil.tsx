@@ -94,33 +94,44 @@ export function FriendFoil({
     >
       <div className="flex flex-col items-center md:flex-row md:justify-between">
         <div className="relative w-full max-w-xl p-5 pt-1 sm:p-8 sm:pt-2 md:w-1/2 md:py-10 md:pl-11 md:pr-0">
-          <h1 className={`${css.title} text-[1.9rem] sm:text-[2.9rem] ${link ? "" : "invisible"}`}>
+          {/* og-rewrite-wrapped.ts writes the words with `data-awaits` into the page, so they are there
+              before its code. React lets them stand and comes to the same ones. */}
+          <h1
+            data-awaits="title"
+            suppressHydrationWarning
+            className={`${css.title} text-[1.9rem] sm:text-[2.9rem] ${link ? "" : "invisible"}`}
+          >
             {link?.title ?? "A year in Flesh and Blood"}
           </h1>
           {link && own ? (
             <OwnLink />
           ) : (
             <>
-              <p className={`${css.text} mt-3 sm:mt-4 ${link ? "" : "invisible"}`}>
-                This cold foil was the last card in {link ? `${link.foil.name}'s` : "a"} booster pack. What&apos;s in
-                yours?
+              <p
+                data-awaits="invitation"
+                suppressHydrationWarning
+                className={`${css.text} mt-3 sm:mt-4 ${link ? "" : "invisible"}`}
+              >
+                {link?.invitation ?? "This cold foil was the last card in a booster pack. What's in yours?"}
               </p>
-              <div className="mt-5 flex flex-wrap gap-2.5 sm:mt-6 sm:gap-3">
-                <Link href={here ? "/wrapped" : "/login"} className={`${BUTTON} ${plates.gold}`}>
-                  {here ? `Open my ${pack}` : `Get my ${pack}`}
-                </Link>
-                <a {...example.link} className={BUTTON}>
-                  Open an example
-                </a>
+              <div className={loading ? foilCss.forNewcomers : undefined}>
+                <div className="mt-5 flex flex-wrap gap-2.5 sm:mt-6 sm:gap-3">
+                  <Link href={here ? "/wrapped" : "/login"} className={`${BUTTON} ${plates.gold}`}>
+                    {here ? `Open my ${pack}` : `Get my ${pack}`}
+                  </Link>
+                  <a {...example.link} className={BUTTON}>
+                    Open an example
+                  </a>
+                </div>
+                {!here && <Steps signedIn={false} />}
               </div>
-              {!here && <Steps signedIn={false} />}
             </>
           )}
         </div>
         <div
           role="img"
           aria-label={link ? describeCard(toYearCard(link.foil)) : "A foil card"}
-          style={link && ({ "--shared-foil": `url("/og/wrapped/${id}.jpg")` } as React.CSSProperties)}
+          style={link && ({ "--shared-foil": `url("${link.picture}")` } as React.CSSProperties)}
           className={`${foilCss.foil} order-first md:order-none`}
         >
           {link && <LiveFoil foil={link.foil} />}

@@ -20,6 +20,7 @@ import { EXAMPLE_NAME, EXAMPLE_YEAR } from "@/lib/wrapped-example";
 import rewrite from "../netlify/edge-functions/og-rewrite-wrapped";
 import { HANDLED } from "../netlify/functions/lib/account-deletion";
 import {
+  cacheTag,
   countVisit,
   LINKS,
   readLink,
@@ -94,6 +95,7 @@ test("a foil comes back from its link as it was", async () => {
   const link = (await readLink(db, id))!;
   assert.deepEqual(link.foil, { ...JSON.parse(JSON.stringify(foil)), name: "Rin of Aria" });
   assert.equal(link.title, "Rin of Aria's 2026 in Flesh and Blood");
+  assert.ok(link.picture.includes(encodeURIComponent(`/og/wrapped/${id}.jpg`)));
   assert.equal(Buffer.from((await readPicture(db, id))!).toString("base64"), picture);
   // And it's drawn from the same things as in the pack
   const { because, honor, ...printed } = { ...card(true), name: "Rin of Aria" };
@@ -200,11 +202,27 @@ test("taking them down removes the player's own links only", async () => {
   docs["users/u2/profile/main"] = { username: "other", displayName: "Other" };
   const db = database(docs);
   const [mine, theirs] = [await save(db), await save(db, foil, "u2")];
-  assert.equal(await removeLinks(db, "u1"), 1);
+  await save(db, toSharedFoil("2026", card(false)));
+  const forgotten: string[][] = [];
+  const forget = async (tags: string[]) => void forgotten.push(tags);
+  assert.equal(await removeLinks(db, "u1", forget), 2);
+  assert.deepEqual(forgotten, [[cacheTag(mine)]], "both links are cached under one name");
+  assert.notEqual(cacheTag(mine), cacheTag(theirs));
+  assert.equal(await removeLinks(db, "u1", forget), 0);
+  assert.equal(forgotten.length, 1, "without links there is nothing to forget");
   assert.equal(await readLink(db, mine), null);
   assert.equal(await readPicture(db, mine), null);
   assert.ok(await readLink(db, theirs));
   assert.ok(HANDLED.has(LINKS), "a deleted account takes its links along");
+});
+
+test("links are down even if the cache can't be told", async (t) => {
+  const note = t.mock.method(console, "error", () => {});
+  const db = database(withPlayer());
+  const id = await save(db);
+  assert.equal(await removeLinks(db, "u1", () => Promise.reject(new Error("503"))), 1);
+  assert.equal(await readLink(db, id), null);
+  assert.equal(note.mock.callCount(), 1);
 });
 
 test("an address that nobody made finds nothing", async () => {
@@ -283,16 +301,18 @@ test("what people open links with counts, also inside of other apps", async () =
 
 // ── The page behind it ──
 
-const PAGE = `<html><head><title>Wrapped</title><meta name="description" content="Any year"/><link rel="canonical" href="https://www.fabstats.net/wrapped/_"/><meta property="og:title" content="Any title"/><meta property="og:image" content="https://www.fabstats.net/wrapped/link-2026.jpg"/><meta name="twitter:image" content="old"/></head><body>x</body></html>`;
+const PAGE = `<html><head><title>Wrapped</title><meta name="description" content="Any year"/><link rel="canonical" href="https://www.fabstats.net/wrapped/_"/><meta property="og:title" content="Any title"/><meta property="og:image" content="https://www.fabstats.net/wrapped/link-2026.jpg"/><meta name="twitter:image" content="old"/></head><body><h1 data-awaits="title" class="big invisible">A year</h1><p data-awaits="invitation" class="text mt-3 invisible">A foil.</p><p class="invisible">x</p></body></html>`;
 
-async function visit(path: string, answer: () => Response) {
+async function visit(
+  path: string,
+  answer: (url: string) => Response,
+  next = async () => new Response(PAGE, { headers: { "content-type": "text/html; charset=UTF-8", etag: "x" } }),
+) {
   const asked: string[] = [];
   const real = globalThis.fetch;
-  globalThis.fetch = (async (url: URL) => (asked.push(String(url)), answer())) as typeof fetch;
+  globalThis.fetch = (async (url: URL) => (asked.push(String(url)), answer(String(url)))) as typeof fetch;
   try {
-    const response = await rewrite(new Request(`https://www.fabstats.net${path}`), {
-      next: async () => new Response(PAGE, { headers: { "content-type": "text/html; charset=UTF-8", etag: "x" } }),
-    });
+    const response = await rewrite(new Request(`https://www.fabstats.net${path}`), { next });
     return { html: await response.text(), asked, response };
   } finally {
     globalThis.fetch = real;
@@ -309,7 +329,13 @@ test("the picture is found by its own address", () => {
 
 test("the head names the player and shows the foil, and the page gets the card", async () => {
   const named = { ...foil, name: `$1 "Rin" </script><b>` };
-  const link = { foil: named, title: `${named.name}'s 2026`, description: "A & B" };
+  const link = {
+    foil: named,
+    title: `${named.name}'s 2026`,
+    description: "A & B",
+    invitation: `From ${named.name}`,
+    picture: "/x?w=1&q=2",
+  };
   const { html, asked, response } = await visit("/wrapped/rin-of-aria-a1b2c3", () => Response.json(link));
   assert.deepEqual(asked, ["https://www.fabstats.net/.netlify/functions/wrapped-link?id=rin-of-aria-a1b2c3"]);
   assert.ok(html.includes("<title>$1 &quot;Rin&quot; &lt;/script&gt;&lt;b&gt;'s 2026</title>"));
@@ -328,6 +354,28 @@ test("the head names the player and shows the foil, and the page gets the card",
   )![1];
   assert.deepEqual(JSON.parse(data), JSON.parse(JSON.stringify(link)));
   assert.equal(response.headers.get("etag"), null);
+  assert.ok(html.includes('fetchpriority="high" href="/x?w=1&amp;q=2"/><style>:root{--shared-foil:url("/x?w=1&q=2")}'));
+  // The words are there before the page's code, and only those that waited for it
+  const [name, words] = ["$1 &quot;Rin&quot; &lt;/script&gt;&lt;b&gt;", '<p class="invisible">x</p>'];
+  assert.ok(html.includes(`<h1 data-awaits="title" class="big">${name}'s 2026</h1>`));
+  assert.ok(html.includes(`<p data-awaits="invitation" class="text mt-3">From ${name}</p>${words}`));
+});
+
+test("a page that doesn't come is asked for a second time", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const title = "Rin's 2026";
+  const answer = (url: string) =>
+    url.endsWith("/wrapped/_")
+      ? new Response(PAGE)
+      : Response.json({ foil, title, description: "", invitation: "", picture: "" });
+  for (const next of [() => new Promise<Response>(() => {}), () => Promise.reject<Response>(new Error("crashed"))]) {
+    const visiting = visit("/wrapped/rin-a1b2c3", answer, next);
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(3000);
+    const { html, asked } = await visiting;
+    assert.ok(html.includes(`<title>${title}</title>`));
+    assert.ok(asked.includes("https://www.fabstats.net/wrapped/_"));
+  }
 });
 
 test("without such a link, or without an answer, the page stays as it is", async () => {
