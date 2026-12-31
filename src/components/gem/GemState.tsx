@@ -6,7 +6,7 @@ import { AlertTriangle, Check, RefreshCw } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGemUpdate } from "@/hooks/useGemUpdate";
 import type { Trouble } from "@/lib/gem-extension";
-import { showSigningIn } from "@/lib/gem-update-state";
+import { lookOnShow, showSigningIn } from "@/lib/gem-update-state";
 
 const MINUTE = 60_000;
 
@@ -32,8 +32,31 @@ function useNow(): number {
 
 const link = "font-semibold text-fab-gold hover:underline";
 
+/** To GEM's sign-in, in a new tab. After it, the extension shows the way back there
+ *  (extension/signed-in.js, which goes by the end of the address). */
+export function SignInAtGem({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <a
+      href="https://gem.fabtcg.com/profile/history/?from=fabstats"
+      target="_blank"
+      rel="noopener"
+      onClick={() => showSigningIn(true)}
+      className={className}
+    >
+      {children}
+    </a>
+  );
+}
+
+interface GemTroubleProps {
+  trouble: Trouble;
+  otherGemId?: string;
+  /** There is a button for signing in at GEM beside it, so it needs no link. */
+  hasButton?: boolean;
+}
+
 /** What went wrong, and what the player can do about it. */
-export function GemTrouble({ trouble, otherGemId }: { trouble: Trouble; otherGemId?: string }): ReactNode {
+export function GemTrouble({ trouble, otherGemId, hasButton }: GemTroubleProps): ReactNode {
   const { memory } = useGemUpdate();
   const { profile } = useAuth();
   switch (trouble) {
@@ -41,16 +64,8 @@ export function GemTrouble({ trouble, otherGemId }: { trouble: Trouble; otherGem
       return (
         <>
           You&apos;re not signed in at GEM in this browser.{" "}
-          <a
-            href="https://gem.fabtcg.com/profile/history/"
-            target="_blank"
-            rel="noopener"
-            onClick={() => showSigningIn(true)}
-            className={link}
-          >
-            Sign in there
-          </a>{" "}
-          and come back, the rest happens by itself.
+          {hasButton ? "Sign in there" : <SignInAtGem className={link}>Sign in there</SignInAtGem>} and come back, the
+          rest happens by itself.
         </>
       );
     case "other-player":
@@ -120,7 +135,9 @@ export function GemProgress({ page, pages }: { page: number; pages: number }) {
 
 /** One line: how the last look went, and a button for the next one. */
 export function GemStateLine({ className = "" }: { className?: string }) {
-  const { reading, memory, look, stopWaiting } = useGemUpdate();
+  const { look, stopWaiting, ...state } = useGemUpdate();
+  const { memory } = state;
+  const reading = lookOnShow(state);
   const now = useNow();
   const trouble = reading ? undefined : memory.trouble;
   const waiting = reading || trouble ? 0 : Object.keys(memory.waiting ?? {}).length;
@@ -167,7 +184,11 @@ export function GemStateLine({ className = "" }: { className?: string }) {
       {!reading && (
         <button
           type="button"
-          onClick={() => void look()}
+          onClick={() => {
+            // Whoever tries again has signed in there meanwhile
+            if (trouble === "signed-out") showSigningIn(true);
+            void look();
+          }}
           className="-my-1 shrink-0 rounded-md px-2 py-1 font-semibold text-fab-dim transition-colors hover:bg-fab-surface-hover hover:text-fab-gold"
         >
           {trouble ? "Try again" : "Check now"}

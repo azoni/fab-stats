@@ -115,6 +115,8 @@ async function look(user: User | null, who: string): Promise<number> {
     matches: matchesOf(toPayload([event], gemId, `${extension}${AUTO}`)),
     noDay: !event.date && !event.running,
   });
+  // They were signed out at GEM. Whether they still are, one page tells.
+  if (before.trouble === "signed-out") await getGemPage("/profile/player/");
   let progress = 0;
   let toTheEnd = false;
   const history = await readHistory(getGemPage, {

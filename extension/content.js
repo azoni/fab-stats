@@ -5,6 +5,9 @@
   if (!location.pathname.startsWith("/profile/history") &&
       !location.pathname.startsWith("/profile/player")) return;
 
+  // Here from FaB Stats only to sign in: all they need is the way back (signed-in.js)
+  if (new URLSearchParams(location.search).get("from") === "fabstats") return;
+
   // Prevent double injection
   if (document.getElementById("fab-stats-exporter")) return;
 

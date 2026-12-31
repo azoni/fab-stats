@@ -25,6 +25,9 @@ export interface GemMemory {
   gemId?: string;
   /** The number of whoever is signed in there, if that's the trouble */
   otherGemId?: string;
+  /** The player has put away the request to sign in at GEM: what `checkedAt` was then (0 without
+   *  one). So it's back when a look has worked since and GEM has signed them out again. */
+  signInLater?: number;
   seen?: Seen;
   /** From this day on, `seen` had everything on GEM at the last look. "" for the whole history.
    *  Not there before the first look. */
@@ -143,9 +146,22 @@ export function isUpToDate({ memory: { on, trouble, waiting, checkedAt = 0 } }: 
   return !!on && !trouble && !waiting && now - checkedAt < 24 * 60 * MINUTE;
 }
 
-/** Whether to look by itself again: every half hour, a little sooner if GEM didn't answer. */
+/** Minutes until the next look by itself. Finding out whether the player is signed in at GEM by
+ *  now takes only one page, and until then the pages say that they aren't. */
+const PAUSE: Partial<Record<Trouble | "none", number>> = { "signed-out": 1, "no-answer": 10, failed: 10 };
+
+/** Whether to look by itself again: every half hour, sooner after some troubles. */
 export function isDue({ memory: { on, triedAt, trouble }, signingIn }: GemState, now: number): boolean {
   if (!on) return false;
   if (!triedAt || triedAt > now || (signingIn && trouble === "signed-out")) return true;
-  return now - triedAt >= (trouble === "no-answer" || trouble === "failed" ? 10 : 30) * MINUTE;
+  return now - triedAt >= (PAUSE[trouble ?? "none"] ?? 30) * MINUTE;
 }
+
+/** Whether the home page asks the player to sign in at GEM. */
+export const asksForSignIn = ({ on, trouble, signInLater, checkedAt = 0 }: GemMemory): boolean =>
+  !!on && trouble === "signed-out" && signInLater !== checkedAt;
+
+/** The look that the pages show. Not while we only find out whether a player who was signed out is
+ *  signed in at GEM by now: until GEM says yes, what the pages say stays. */
+export const lookOnShow = ({ reading, signingIn, memory }: GemState): GemState["reading"] =>
+  reading && (memory.trouble !== "signed-out" || signingIn || reading.page > 0) ? reading : null;

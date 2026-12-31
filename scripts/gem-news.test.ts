@@ -20,11 +20,13 @@ import {
 import { toPayload, type GemEvent } from "@/lib/gem-reader";
 import { getDateOffset, getTodayDateStr } from "@/lib/games/date";
 import {
+  asksForSignIn,
   forgetForGem,
   getGemState,
   isDue,
   isUpToDate,
   keepForGem,
+  lookOnShow,
   memoryOf,
   NOTHING,
   passToAccount,
@@ -390,10 +392,37 @@ test("looks every half hour, sooner after no answer, and at once after signing i
   assert.ok(!due({ on: true, triedAt: ago(9), trouble: "no-answer" }));
   assert.ok(due({ on: true, triedAt: ago(10), trouble: "no-answer" }));
   assert.ok(due({ on: true, triedAt: ago(10), trouble: "failed" }));
-  assert.ok(!due({ on: true, triedAt: ago(1), trouble: "signed-out" }));
-  assert.ok(due({ on: true, triedAt: ago(1), trouble: "signed-out" }, true));
+  assert.ok(!due({ on: true, triedAt: ago(0.9), trouble: "signed-out" }));
+  assert.ok(due({ on: true, triedAt: ago(1), trouble: "signed-out" }), "they may have signed in by themselves");
+  assert.ok(due({ on: true, triedAt: ago(0.1), trouble: "signed-out" }, true));
+  assert.ok(!due({ on: true, triedAt: ago(29), trouble: "other-player" }));
   assert.ok(due({ on: true, triedAt: now + 60_000 }), "the clock was set back");
   assert.ok(!due({ on: false, trouble: "signed-out" }, true));
+});
+
+test("the home page asks a signed-out player to sign in at GEM, until they put it away", () => {
+  const out: GemMemory = { on: true, trouble: "signed-out", checkedAt: 5000 };
+  assert.ok(asksForSignIn(out));
+  assert.ok(asksForSignIn({ on: true, trouble: "signed-out" }), "no look has worked yet");
+  assert.ok(!asksForSignIn({ ...out, on: false }));
+  assert.ok(!asksForSignIn({ ...out, trouble: undefined }));
+  assert.ok(!asksForSignIn({ ...out, trouble: "no-answer" }));
+  // Put away, it stays away as long as no look works
+  assert.ok(!asksForSignIn({ ...out, signInLater: 5000 }));
+  assert.ok(!asksForSignIn({ on: true, trouble: "signed-out", signInLater: 0 }));
+  // Then GEM signs them out once more
+  assert.ok(asksForSignIn({ ...out, signInLater: 5000, checkedAt: 9000 }));
+});
+
+test("finding out whether a player is signed in by now doesn't show, a look does", () => {
+  const shown = (memory: GemMemory, page: number, signingIn = false) =>
+    lookOnShow({ ...NOTHING, memory, signingIn, reading: { page, pages: 5 } }) !== null;
+  assert.equal(lookOnShow(NOTHING), null);
+  assert.ok(shown({ on: true }, 0));
+  assert.ok(shown({ on: true, trouble: "no-answer" }, 0));
+  assert.ok(!shown({ on: true, trouble: "signed-out" }, 0));
+  assert.ok(shown({ on: true, trouble: "signed-out" }, 1), "GEM has answered with a page");
+  assert.ok(shown({ on: true, trouble: "signed-out" }, 0, true), "they come back from signing in");
 });
 
 test("up to date means: on, no trouble, and looked within a day", () => {

@@ -50,10 +50,15 @@ export function useGemUpdate() {
     if (who) keepForGem(who, (memory) => ({ ...memory, news: undefined }));
   }, [who]);
 
+  /** The request to sign in at GEM goes away. The line in the profile card still says it. */
+  const signInLater = useCallback(() => {
+    if (who) keepForGem(who, (memory) => ({ ...memory, signInLater: memory.checkedAt ?? 0 }));
+  }, [who]);
+
   /** The player doesn't want the events that wait for them. */
   const stopWaiting = useCallback(() => {
     if (who) keepForGem(who, (memory) => ({ ...memory, waiting: undefined }));
   }, [who]);
 
-  return { ...state, look, setOn, putNewsAway, stopWaiting };
+  return { ...state, look, setOn, putNewsAway, signInLater, stopWaiting };
 }

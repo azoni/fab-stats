@@ -35,6 +35,7 @@ import { DailyGamesStrip } from "@/components/home/DailyGamesStrip";
 import { MatchesTrouble } from "@/components/ui/MatchesTrouble";
 import { HomeTabs } from "@/components/home/HomeTabs";
 import { GemLine } from "@/components/gem/GemLine";
+import { GemSignIn } from "@/components/gem/GemSignIn";
 import { GemStart } from "@/components/gem/GemStart";
 import { useGemUpdate } from "@/hooks/useGemUpdate";
 import { PackTeaser } from "@/components/wrapped/PackTeaser";
@@ -279,6 +280,7 @@ export function Dashboard() {
 
       {hasMatches && <HomeTabs />}
 
+      {hasMatches && <GemSignIn />}
       {hasMatches && gem.news && <GemNews />}
 
       {hasMatches && <PackTeaser matches={matches} />}

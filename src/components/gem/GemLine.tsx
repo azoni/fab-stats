@@ -1,12 +1,14 @@
 "use client";
 import { useState } from "react";
 import { useGemUpdate } from "@/hooks/useGemUpdate";
+import { asksForSignIn } from "@/lib/gem-update-state";
 import { GemStateLine } from "./GemState";
 
-/** How the updates from GEM stand, or the offer to turn them on. Nothing if the player declined. */
+/** How the updates from GEM stand, or the offer to turn them on. Nothing if the player declined, or
+ *  while GemSignIn says it at the top of the page. */
 export function GemLine({ className = "" }: { className?: string }) {
   const { extension, memory, setOn } = useGemUpdate();
-  if (!extension || memory.on === false) return null;
+  if (!extension || memory.on === false || asksForSignIn(memory)) return null;
   if (memory.on) return <GemStateLine className={`px-1 ${className}`} />;
   return (
     <div className={`rounded-md border border-fab-gold/30 bg-fab-gold/[0.06] p-3 text-left ${className}`}>

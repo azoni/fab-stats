@@ -22,9 +22,18 @@ async function readPage(path) {
   return { html: await response.text() };
 }
 
+/** Somebody came over from the site only to sign in: closes that tab and shows the one they came from. */
+async function goBack({ id, openerTabId }) {
+  if (openerTabId === undefined) return chrome.tabs.update(id, { url: SITE + "/" });
+  await chrome.tabs.update(openerTabId, { active: true });
+  await chrome.tabs.remove(id);
+}
+
 /** Returns true when the answer comes later. */
 function answer(message, sender, reply) {
   const from = sender.origin || (sender.url && new URL(sender.url).origin);
+  // signed-in.js, on GEM's own page
+  if (from === GEM && message?.ask === "back" && sender.tab) void goBack(sender.tab);
   if (from !== SITE || !message) return false;
   if (message.ask === "hello") {
     reply({ version: chrome.runtime.getManifest().version });

@@ -184,7 +184,7 @@ export default function PrivacyPage() {
             Our browser extension (GEM Exporter) and the bookmarklet read your match history from your own
             profile on GEM (gem.fabtcg.com), in your browser and with the sign-in it has there. They do so when
             you start an import. If you turn on updates from GEM, the extension also does it while you have FaB
-            Stats open in that browser, at most every half hour, and new matches are saved by themselves.
+            Stats open in that browser, usually no more than every half hour, and new matches are saved by themselves.
           </p>
           <ul className="list-disc list-inside mt-2 space-y-1">
             <li>What they read goes to FaB Stats and nowhere else: into your account, or into your browser&apos;s storage in guest mode</li>

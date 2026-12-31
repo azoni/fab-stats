@@ -38,7 +38,10 @@ export function GemUpdater() {
     lookRef.current = async () => {
       if (document.visibilityState !== "visible" || BUSY.some((path) => pathname.startsWith(path))) return;
       if (getGemState().reading || !isDue(getGemState(), Date.now())) return;
+      const { signingIn } = getGemState();
       const count = await look();
+      // They went over to GEM for this, so they want to know that it worked
+      if (count === 0 && signingIn) toast.success("You're up to date with GEM");
       // The home page shows them itself
       if (!count || window.location.pathname === "/") return;
       toast.success(`${count} new match${count === 1 ? "" : "es"} from GEM`, {

@@ -1,12 +1,20 @@
 "use client";
 import { useGemUpdate } from "@/hooks/useGemUpdate";
-import { GemProgress, GemTrouble } from "./GemState";
+import { lookOnShow } from "@/lib/gem-update-state";
+import { GemProgress, GemTrouble, SignInAtGem } from "./GemState";
+
+const BUTTON = "inline-flex min-h-11 items-center rounded-md px-6 text-sm font-bold transition-colors";
+const GOLD = `${BUTTON} bg-fab-gold text-fab-bg hover:bg-fab-gold-light`;
+const PLAIN = `${BUTTON} text-fab-dim hover:text-fab-text`;
 
 /** For players without matches whose browser has the extension: their whole history with one click. */
 export function GemStart() {
-  const { extension, reading, memory, setOn } = useGemUpdate();
+  const { setOn, ...state } = useGemUpdate();
+  const { extension, memory } = state;
   if (!extension) return null;
+  const reading = lookOnShow(state);
   const nothingThere = memory.empty && !memory.trouble;
+  const signedOut = memory.trouble === "signed-out";
   return (
     <section className="rounded-xl border border-fab-gold/40 bg-fab-surface p-4 sm:p-5">
       <h2 className="text-lg font-bold text-fab-text">Your GEM history is one click away</h2>
@@ -20,7 +28,7 @@ export function GemStart() {
         <>
           {memory.trouble && (
             <p role="status" className="mt-3 text-sm text-fab-muted">
-              <GemTrouble trouble={memory.trouble} otherGemId={memory.otherGemId} />
+              <GemTrouble trouble={memory.trouble} otherGemId={memory.otherGemId} hasButton />
             </p>
           )}
           {nothingThere && (
@@ -28,13 +36,12 @@ export function GemStart() {
               GEM has no matches with results for you yet. They&apos;ll come in once you&apos;ve played an event.
             </p>
           )}
-          <button
-            type="button"
-            onClick={() => setOn(true, { anew: true })}
-            className="mt-4 min-h-11 rounded-md bg-fab-gold px-6 text-sm font-bold text-fab-bg transition-colors hover:bg-fab-gold-light"
-          >
-            {nothingThere || memory.trouble ? "Try again" : "Get my matches"}
-          </button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {signedOut && <SignInAtGem className={GOLD}>Sign in at GEM</SignInAtGem>}
+            <button type="button" onClick={() => setOn(true, { anew: true })} className={signedOut ? PLAIN : GOLD}>
+              {nothingThere || memory.trouble ? "Try again" : "Get my matches"}
+            </button>
+          </div>
         </>
       )}
     </section>

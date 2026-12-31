@@ -364,8 +364,9 @@ export default function DocsPage() {
             <div className="space-y-2 text-sm text-fab-muted mb-4">
               <p>
                 <span className="font-medium text-fab-text">Manifest V3, two parts</span> — A content script puts the
-                buttons on GEM&apos;s pages. A background worker fetches pages of your GEM profile for this site, with
-                the sign-in your browser has there. It answers no other site, and there is no server in between.
+                buttons on GEM&apos;s pages, and a way back here for those who went there only to sign in. A
+                background worker fetches pages of your GEM profile for this site, with the sign-in your browser has
+                there. It answers no other site, and there is no server in between.
               </p>
               <p>
                 <span className="font-medium text-fab-text">One reader</span> — The extension and this site read
@@ -483,7 +484,7 @@ export default function DocsPage() {
               </p>
               <p>2. Sign in at gem.fabtcg.com in the same browser</p>
               <p>3. Reload FaB Stats. The <Link href="/import" className="text-fab-gold hover:underline">import page</Link> now gets your matches with one click, and matches you already have are skipped</p>
-              <p>4. On the home page, turn on that new matches come in by themselves. From then on, FaB Stats looks at GEM when you open it, and shows you what came in. Older events that are missing, and events on a day you logged by hand, wait until you look them over. You can turn it off in <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link></p>
+              <p>4. On the home page, turn on that new matches come in by themselves. From then on, FaB Stats looks at GEM when you open it, and shows you what came in. When GEM has signed you out, it says so: sign in there again, and what you missed comes in. Older events that are missing, and events on a day you logged by hand, wait until you look them over. You can turn it off in <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link></p>
             </div>
             <p className="text-sm text-fab-muted mt-3">
               Steps 3 and 4 need version 2.6 or newer. The extension also puts two buttons on your GEM match history
