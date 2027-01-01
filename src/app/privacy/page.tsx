@@ -76,11 +76,12 @@ export default function PrivacyPage() {
             Their matches still count in totals that name nobody, such as the number of matches played at a store.
           </p>
           <p className="mt-2">
-            On the import page, newcomers can type in their GEM ID and see how many matches against them other players
-            have recorded here. The answer is totals only: matches, wins and losses, events, opponents and years. It
-            names nobody, and it leaves out the records of players whose profile isn&apos;t open to whoever asks. If a
-            GEM ID belongs to such a player, the answer is that we know nothing. We don&apos;t keep which GEM ID was
-            typed in. If you don&apos;t want yours to be answered at all, write to <SupportEmail />.
+            On the import page, anyone who knows a GEM ID can type it in and see how many matches against it other
+            players have recorded here. The answer is totals only: matches, wins and losses, events, opponents and
+            years. It names nobody, and it leaves out the records of players whose profile isn&apos;t open to whoever
+            asks. If the GEM ID itself is saved in such a profile, the answer is that we know nothing. We don&apos;t
+            keep which GEM ID was typed in. If you don&apos;t want yours to be answered at all, with or without an
+            account, write to <SupportEmail />.
           </p>
           <p className="mt-2">
             When you open the foil of your Wrapped pack, it gets a link of its own. Whoever you give the link to sees

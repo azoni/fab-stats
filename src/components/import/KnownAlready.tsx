@@ -152,7 +152,7 @@ export function KnownAlready() {
                 autoComplete="off"
                 autoFocus={changing}
                 onFocus={(e) => e.target.select()}
-                maxLength={40}
+                maxLength={200}
                 placeholder="12345678"
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}

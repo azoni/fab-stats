@@ -6,13 +6,13 @@
  *   →    { known }, or { known: null } if there is nothing to tell
  *
  * Anybody can type in anybody's GEM ID. So the answer is totals that name nobody, and they count
- * only the records of players whose profile the one who asks may see. If the GEM ID belongs to a
- * player who hides theirs, or to somebody who asked us to be left out, the answer is the same as
- * for an unknown one.
+ * only the records of players whose profile the one who asks may see. If the GEM ID itself is saved
+ * in a profile that they may not see, or belongs to somebody who asked us to be left out, the answer
+ * is the same as for an unknown one.
  */
 import type { Config, Context } from "@netlify/functions";
-import { FieldValue, type Firestore } from "firebase-admin/firestore";
-import { readGemId, sumUp, type KnownMatches, type OpponentsRecord } from "../../src/lib/known-matches.ts";
+import { FieldValue, type DocumentSnapshot, type Firestore } from "firebase-admin/firestore";
+import { readGemId, sumUp, type KnownMatches } from "../../src/lib/known-matches.ts";
 import { visitDay } from "../../src/lib/wrapped-link.ts";
 import type { UserProfile } from "../../src/types/index.ts";
 import { getAdminDb } from "./firebase-admin.ts";
@@ -25,15 +25,35 @@ const MOST = 3000;
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 
-/** PREVIEW ONLY. Without the index the database can't look through all players at once, so this asks
- *  them one after another. It comes out before the change goes live. */
+/** Players' browsers write the records, so anything can stand in them. */
+const text = (x: unknown) => (typeof x === "string" ? x : "");
+
+/** The account a match or a profile belongs to: users/<account>/matches/…, users/<account>/profile/main */
+const accountOf = (doc: DocumentSnapshot) => doc.ref.parent.parent?.id ?? "";
+
+/** PREVIEW ONLY, for as long as the database has no index for this. It comes out before the change goes live. */
+const withoutIndex = (error: unknown) => {
+  if ((error as { code?: number }).code !== 9) throw error;
+  return null;
+};
+
+/** PREVIEW ONLY: reads all profiles if there is no index. */
+async function accountsWith(db: Firestore, gemId: string) {
+  const profiles = db.collectionGroup("profile");
+  const found = await profiles.where("gemId", "==", gemId).select().get().catch(withoutIndex);
+  return found ?? { docs: (await profiles.select("gemId").get()).docs.filter((d) => d.get("gemId") === gemId) };
+}
+
+/** PREVIEW ONLY: asks the public players one after another if there is no index. */
 async function recordsAgainst(db: Firestore, gemId: string) {
   const fields = ["date", "result", "notes"];
-  try {
-    return await db.collectionGroup("matches").where("opponentGemId", "==", gemId).select(...fields).limit(MOST).get();
-  } catch (error) {
-    if ((error as { code?: number }).code !== 9) throw error;
-  }
+  const all = db.collectionGroup("matches").where("opponentGemId", "==", gemId);
+  const found = await all
+    .select(...fields)
+    .limit(MOST)
+    .get()
+    .catch(withoutIndex);
+  if (found) return found;
   const players = (await db.collection("leaderboard").where("isPublic", "==", true).select().get()).docs;
   const docs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
   let next = 0;
@@ -41,37 +61,65 @@ async function recordsAgainst(db: Firestore, gemId: string) {
     Array.from({ length: 400 }, async () => {
       while (next < players.length) {
         const list = db.collection("users").doc(players[next++].id).collection("matches");
-        docs.push(...(await list.where("opponentGemId", "==", gemId).select(...fields).get()).docs);
+        docs.push(
+          ...(
+            await list
+              .where("opponentGemId", "==", gemId)
+              .select(...fields)
+              .get()
+          ).docs,
+        );
       }
     }),
   );
-  return { docs, empty: docs.length === 0 };
+  return { docs };
+}
+
+/** Of these accounts, the profiles that the one who asks may see. */
+async function openProfiles(db: Firestore, access: PlayerAccess, accounts: Iterable<string>) {
+  const open = new Map<string, UserProfile>();
+  const uids = [...accounts];
+  if (uids.length === 0) return open;
+  const profiles = await db.getAll(...uids.map((uid) => db.doc(`users/${uid}/profile/main`)), {
+    fieldMask: ["isPublic", "profileVisibility", "hideFromGuests", "gemId"],
+  });
+  await Promise.all(
+    uids.map(async (uid, i) => {
+      const profile = profiles[i].data() as UserProfile | undefined;
+      if (profile && (await access.maySee(uid, profile))) open.set(uid, profile);
+    }),
+  );
+  return open;
 }
 
 async function lookUp(db: Firestore, gemId: string, asking: Promise<Viewer | null>): Promise<KnownMatches | null> {
-  const [viewer, account, leftOut, found] = await Promise.all([
+  // First whose number it is, and no match is read if there won't be an answer. `gemIds` has the
+  // account that registered it last, which needn't be the only one that has it in its profile.
+  const [viewer, leftOut, registered, saved] = await Promise.all([
     asking,
-    db.doc(`gemIds/${gemId}`).get(),
     db.doc(`unlistedGemIds/${gemId}`).get(),
-    recordsAgainst(db, gemId),
+    db.doc(`gemIds/${gemId}`).get(),
+    accountsWith(db, gemId),
   ]);
-  if (leftOut.exists || found.empty) return null;
-
-  const own = account.get("userId") as string | undefined;
-  const records = found.docs.map((d) => ({ ...d.data(), by: d.ref.parent.parent?.id }) as OpponentsRecord);
-  const players = [...new Set([...records.map((r) => r.by), ...(own ? [own] : [])])];
-  const profiles = await db.getAll(...players.map((uid) => db.doc(`users/${uid}/profile/main`)), {
-    fieldMask: ["isPublic", "profileVisibility", "hideFromGuests"],
-  });
+  if (leftOut.exists) return null;
   const access = new PlayerAccess(db, viewer);
-  const open = new Set<string>();
-  await Promise.all(
-    players.map(async (uid, i) => {
-      if (await access.maySee(uid, profiles[i].data() as UserProfile | undefined)) open.add(uid);
+  const own = new Set([text(registered.get("userId")), ...saved.docs.map(accountOf)]);
+  own.delete("");
+  if ((await openProfiles(db, access, own)).size < own.size) return null;
+
+  const { docs } = await recordsAgainst(db, gemId);
+  const recorders = new Set(docs.map(accountOf).filter((uid) => uid && !own.has(uid)));
+  const open = await openProfiles(db, access, recorders);
+  return sumUp(
+    docs.flatMap((d) => {
+      const by = open.get(accountOf(d));
+      if (!by) return [];
+      // Somebody with two accounts is one opponent
+      const who = text(by.gemId) || accountOf(d);
+      const [date, notes, result] = ["date", "notes", "result"].map((field) => text(d.get(field)));
+      return { by: who, date, notes, result };
     }),
   );
-  if (own && !open.has(own)) return null;
-  return sumUp(records.filter((r) => open.has(r.by) && r.by !== own));
 }
 
 /** How often that's asked and how often there is an answer, per day. Not by whom, nor for which number. */
