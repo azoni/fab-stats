@@ -52,8 +52,8 @@ function StepNumber({ children, isNext }: { children: number; isNext: boolean })
   return (
     <span
       aria-hidden="true"
-      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black ${
-        isNext ? "bg-fab-gold text-fab-bg" : "border border-fab-border bg-fab-bg text-fab-muted"
+      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-black ${
+        isNext ? "border-fab-gold bg-fab-gold/20 text-fab-gold" : "border-fab-border bg-fab-bg text-fab-muted"
       }`}
     >
       {children}
@@ -136,20 +136,23 @@ function WithBookmark({ device }: { device: Device }) {
         mark={<Icon aria-hidden="true" className="h-5 w-5 shrink-0 text-fab-gold" />}
         title={isComputer ? "In this browser" : `On this ${name}`}
       >
-        <p>
-          Save a bookmark once{elsewhere && (device.apple ? ", in Safari" : ", in Chrome")}. From then on, one{" "}
-          {isComputer ? "click" : "tap"} on your GEM history brings your matches here.
-        </p>
+        {elsewhere ? (
+          <p>
+            Save a bookmark once, in {device.apple ? "Safari" : "Chrome"}. Then open your GEM history there, tap the
+            bookmark, and your matches open on FaB Stats.
+          </p>
+        ) : (
+          <p>
+            Save a bookmark once. Then open{" "}
+            <a href={GEM_HISTORY} target="_blank" rel="noopener noreferrer" className={LINK}>
+              your GEM history
+            </a>
+            , {isComputer ? "click" : "tap"} the bookmark, and your matches open here.
+          </p>
+        )}
         <Link href="/bookmarklet" className={`mt-auto ${user || isGuest ? GOLD : PLAIN}`}>
           Set up the bookmark
         </Link>
-        <p className="text-xs leading-5">
-          Already done?{" "}
-          <a href={GEM_HISTORY} target="_blank" rel="noopener noreferrer" className={LINK}>
-            Open your GEM history
-          </a>{" "}
-          and {isComputer ? "click" : "tap"} the bookmark there.
-        </p>
       </Part>
       <Part
         mark={<Monitor aria-hidden="true" className="h-5 w-5 shrink-0 text-fab-gold" />}

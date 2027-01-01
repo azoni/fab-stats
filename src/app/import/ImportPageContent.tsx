@@ -20,7 +20,6 @@ import { setReturnTo } from "@/lib/return-to";
 import { getMatchesByUserId } from "@/lib/firestore-storage";
 import { getStoredMatches, loadMatches } from "@/lib/match-store";
 import { useDevice } from "@/hooks/useDevice";
-import { useHasMatches } from "@/hooks/useHasMatches";
 import { useMatches } from "@/hooks/useMatches";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -428,7 +427,9 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   const router = useRouter();
   const { user, profile, isGuest, isAdmin, enterGuestMode } = useAuth();
   const signedOut = !user && !isGuest;
-  const hasMatches = useHasMatches();
+  const own = useMatches();
+  // Null until that's known, and if it can't be found out
+  const hasMatches = signedOut ? false : own.isLoaded && !own.error ? own.matches.length > 0 : null;
   const device = useDevice();
   const [askSignIn, setAskSignIn] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);

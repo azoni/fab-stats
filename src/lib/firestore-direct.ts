@@ -75,18 +75,16 @@ export async function readDocument(path: string): Promise<Record<string, unknown
   return plainFields((await ask<NonNullable<Row["document"]>>(path)).fields);
 }
 
-/** All documents of a collection, or only the first ones. Those with the highest `orderBy` come first. */
+/** All documents of a collection, those with the highest `orderBy` first. */
 export async function readCollection(
   path: string,
   orderBy: string,
-  limit?: number,
 ): Promise<(Record<string, unknown> & { id: string })[]> {
   const [, parent, collectionId] = path.match(/^(.+)\/([^/]+)$/)!;
   const rows = await ask<Row[]>(`${parent}:runQuery`, {
     structuredQuery: {
       from: [{ collectionId }],
       orderBy: [{ field: { fieldPath: orderBy }, direction: "DESCENDING" }],
-      limit,
     },
   });
   if (rows.some((row) => row.error)) throw new Error("The list broke off");

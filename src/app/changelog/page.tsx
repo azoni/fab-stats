@@ -33,6 +33,15 @@ const badgeLabels: Record<ChangeType, string> = {
 
 const changelog: Entry[] = [
   {
+    date: "January 2027",
+    id: "january-2027",
+    changes: [
+      { type: "improved", text: "Your first import starts with one clear step that fits your device: the extension on a computer, a bookmark on a phone or tablet. It used to start with four closed boxes." },
+      { type: "improved", text: "On a phone, the bookmarklet page shows only the steps for your own phone and browser." },
+      { type: "improved", text: "If you add the browser extension while FaB Stats is open, the page notices it when you come back. You don't have to load it again." },
+    ],
+  },
+  {
     date: "Late December 2026",
     id: "late-december-2026",
     changes: [
