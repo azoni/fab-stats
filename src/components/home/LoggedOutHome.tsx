@@ -30,7 +30,7 @@ interface LoggedOutHomeProps extends HomeNumbers {
 
 const PRODUCT_PATHS = [
   {
-    href: "/login",
+    href: "/login?sign-up",
     label: "Track Matches",
     eyebrow: "Personal record",
     desc: "Import GEM results and keep a clean history of heroes, events, opponents, and finishes.",
@@ -129,7 +129,7 @@ export function LoggedOutHome({ user, communityMeta, lbEntries, lbLoading, commu
 
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
             <Link
-              href={user ? "/import" : "/login"}
+              href={user ? "/import" : "/login?sign-up"}
               className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-amber-300 px-5 py-2.5 text-sm font-bold text-zinc-950 transition-colors hover:bg-amber-200"
             >
               {user ? "Import Matches" : "Start Tracking Free"}
@@ -285,7 +285,7 @@ export function LoggedOutHome({ user, communityMeta, lbEntries, lbLoading, commu
         {PRODUCT_PATHS.map((path) => (
           <Link
             key={path.label}
-            href={user && path.href === "/login" ? "/import" : path.href}
+            href={user && path.href === "/login?sign-up" ? "/import" : path.href}
             className="fab-card group rounded-xl border border-fab-border bg-fab-surface/95 p-4 transition-colors hover:border-fab-gold/30 hover:bg-fab-surface-hover"
           >
             <p className={`text-[10px] font-bold uppercase tracking-[0.16em] ${path.accent}`}>{path.eyebrow}</p>

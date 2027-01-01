@@ -488,7 +488,7 @@ export default function SettingsPage() {
               <Link href="/import" className="rounded-lg bg-fab-gold px-4 py-2 text-center text-sm font-bold text-fab-bg transition-colors hover:bg-fab-gold-light">
                 Import Matches
               </Link>
-              <Link href="/login" className="rounded-lg border border-fab-border bg-fab-bg px-4 py-2 text-center text-sm font-semibold text-fab-muted transition-colors hover:text-fab-text">
+              <Link href="/login?sign-up" className="rounded-lg border border-fab-border bg-fab-bg px-4 py-2 text-center text-sm font-semibold text-fab-muted transition-colors hover:text-fab-text">
                 Create Account
               </Link>
             </div>

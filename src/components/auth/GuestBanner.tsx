@@ -16,7 +16,7 @@ export function GuestBanner() {
         <div className="bg-fab-draw/10 border border-fab-draw/30 rounded-lg px-4 py-3 mb-4 flex items-center justify-between gap-3">
           <p className="text-sm text-fab-muted">
             <span className="text-fab-draw font-medium">Guest mode</span> — Your data is stored in this browser only.{" "}
-            <Link href="/login" className="text-fab-gold hover:text-fab-gold-light underline">
+            <Link href="/login?sign-up" className="text-fab-gold hover:text-fab-gold-light underline">
               Sign up
             </Link>{" "}
             to save across devices.

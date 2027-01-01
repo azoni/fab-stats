@@ -110,7 +110,7 @@ export function ProfileSheet({ open, onClose }: ProfileSheetProps) {
           <SheetRow icon={<Heart className="w-5 h-5" />} label="Support" onClick={() => go("/support")} />
           {isGuest && (
             <>
-              <SheetRow icon={<UserIcon className="w-5 h-5" />} label="Create Account" onClick={() => go("/login")} />
+              <SheetRow icon={<UserIcon className="w-5 h-5" />} label="Create Account" onClick={() => go("/login?sign-up")} />
               <SheetRow icon={<X className="w-5 h-5" />} label="Exit Guest Mode" onClick={() => { onClose(); signOut(); router.push("/login"); }} />
             </>
           )}

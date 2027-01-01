@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,7 +15,8 @@ const ERROR_MAP: Record<string, string> = {
   "auth/user-not-found": "Invalid email or password.",
   "auth/wrong-password": "Invalid email or password.",
   "auth/invalid-credential": "Invalid email or password.",
-  "auth/email-already-in-use": "An account with this email already exists.",
+  "auth/email-already-in-use":
+    "You already have an account with this email. Sign in with its password, or with Google if you used that.",
   "auth/weak-password": "Password must be at least 6 characters.",
   "auth/too-many-requests": "Too many attempts. Please try again later.",
   "auth/popup-closed-by-user": "Sign-in popup was closed.",
@@ -44,6 +45,11 @@ export default function LoginPage() {
   const passwordRef = useRef<HTMLInputElement>(null);
 
   useEffect(prepareGoogleSignIn, []);
+
+  // Buttons that promise an account lead to /login?sign-up. The HTML is the same for both.
+  useLayoutEffect(() => {
+    if (new URLSearchParams(window.location.search).has("sign-up")) setMode("register");
+  }, []);
 
   // The form is there before the page's code is. What people type or a password
   // manager fills in by then would be wiped by the next render.
@@ -110,6 +116,8 @@ export default function LoginPage() {
       }
       await routeAfterAuth(mode === "register");
     } catch (err) {
+      // What they typed stays, so signing in is one press away
+      if ((err as { code?: string }).code === "auth/email-already-in-use") setMode("signin");
       setError(friendlyError(err));
     } finally {
       setLoading(false);
@@ -186,7 +194,7 @@ export default function LoginPage() {
                 : "bg-fab-surface text-fab-muted hover:text-fab-text"
             }`}
           >
-            Register
+            Sign Up
           </button>
         </div>
 

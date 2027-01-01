@@ -79,7 +79,7 @@ export function FriendFoil({
   const { user, profile, isGuest, loading } = useAuth();
   const here = !!user || isGuest;
   const own = profile?.username.toLowerCase() === usernameOf(id);
-  const example = useExample(season, here ? "/import" : "/login");
+  const example = useExample(season, here ? "/import" : "/login?sign-up");
   const pack = `${season ? `${season} ` : ""}pack`;
 
   // Only once it's clear who is here: the player's own look at it doesn't count
@@ -116,7 +116,7 @@ export function FriendFoil({
               </p>
               <div className={loading ? foilCss.forNewcomers : undefined}>
                 <div className="mt-5 flex flex-wrap gap-2.5 sm:mt-6 sm:gap-3">
-                  <Link href={here ? "/wrapped" : "/login"} className={`${BUTTON} ${plates.gold}`}>
+                  <Link href={here ? "/wrapped" : "/login?sign-up"} className={`${BUTTON} ${plates.gold}`}>
                     {here ? `Open my ${pack}` : `Get my ${pack}`}
                   </Link>
                   <a {...example.link} className={BUTTON}>

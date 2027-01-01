@@ -36,7 +36,7 @@ export function WrappedInvite({
   /** Matches from the year that are already here */
   played?: number;
 }) {
-  const href = signedIn ? "/import" : "/login";
+  const href = signedIn ? "/import" : "/login?sign-up";
   const example = useExample(year, href, asPage);
   const Title = asPage ? "h1" : "h2";
   return (

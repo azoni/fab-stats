@@ -290,7 +290,7 @@ export function Navbar() {
                 </div>
                 <div className="grid grid-cols-2 gap-1">
                   <Link
-                    href="/login"
+                    href="/login?sign-up"
                     className="block rounded-md bg-fab-gold/20 px-3 py-1.5 text-center text-xs font-bold text-fab-gold transition-colors hover:bg-fab-gold/30"
                   >
                     Sign Up

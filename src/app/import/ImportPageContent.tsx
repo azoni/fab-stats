@@ -1812,7 +1812,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
           <p className="text-fab-gold font-semibold mb-1">Sign up to save your matches</p>
           <p className="text-fab-muted text-sm mb-3">Create a free account to import and track your tournament history, view stats, and appear on the leaderboard.</p>
           <Link
-            href="/login"
+            href="/login?sign-up"
             className="inline-block px-4 py-2 rounded-lg text-sm font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light transition-colors"
           >
             Sign Up

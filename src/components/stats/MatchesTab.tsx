@@ -57,7 +57,7 @@ export function MatchesTab({ matches, user, profile, updateMatch, deleteMatch, h
               </>
             ) : (
               <Link
-                href="/login"
+                href="/login?sign-up"
                 className="inline-block px-6 py-3 rounded-md font-semibold bg-fab-gold text-fab-bg hover:bg-fab-gold-light transition-colors"
               >
                 Sign Up to Get Started
