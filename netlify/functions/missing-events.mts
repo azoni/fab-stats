@@ -8,7 +8,7 @@
  * decided in the same place as for known-matches.mts (lib/opponents-records.ts).
  */
 import type { Config, Context } from "@netlify/functions";
-import { FieldValue, type Firestore, type QuerySnapshot } from "firebase-admin/firestore";
+import { FieldValue, type DocumentSnapshot, type Firestore } from "firebase-admin/firestore";
 import { readGemId } from "../../src/lib/known-matches.ts";
 import { importedUntil, missingEvents, type MissingEvents } from "../../src/lib/missing-events.ts";
 import { visitDay } from "../../src/lib/wrapped-link.ts";
@@ -23,7 +23,7 @@ const json = (body: unknown, status = 200) =>
 /** So many of their newest matches show up to which day they have imported, and that the GEM ID is theirs */
 const NEWEST = 100;
 
-const ownMatches = ({ docs }: QuerySnapshot) =>
+const ownMatches = (docs: DocumentSnapshot[]) =>
   docs.map((doc) => ({ ...eventOf(doc), opponentGemId: text(doc.get("opponentGemId")) }));
 
 async function lookUp(db: Firestore, player: Viewer): Promise<MissingEvents | null> {
@@ -34,11 +34,13 @@ async function lookUp(db: Firestore, player: Viewer): Promise<MissingEvents | nu
     newestIn("matches"),
     newestIn("deletedMatches"),
   ]);
-  const own = ownMatches(here);
+  const own = ownMatches(here.docs);
+  // Clearing the whole list puts everything there as well, and that's no decision about an event
+  const onPurpose = ownMatches(deleted.docs.filter((doc) => /-delete$/.test(text(doc.get("via")))));
   const gemId = readGemId(text(profile.get("gemId")));
   if (!gemId || !importedUntil(own)) return null;
   const records = await recordsAgainst(db, gemId, player, own.at(-1)?.date);
-  return records && missingEvents(records, own, ownMatches(deleted));
+  return records && missingEvents(records, own, onPurpose);
 }
 
 /** How often that's asked and how often something is missing, per day. Not by whom. */

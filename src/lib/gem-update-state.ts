@@ -141,10 +141,13 @@ export function hearFromOtherTab(event: StorageEvent): boolean {
   return !!memory.news && memory.news.at !== before;
 }
 
-/** Whether new matches come in by themselves in this browser. The extension answers a moment after
- *  the page is there. Until then it counts that it has worked in the last three days. */
-export function comeByThemselves({ extension, memory: { on, checkedAt = 0 } }: GemState, now: number): boolean {
-  return !!on && (!!extension || now - checkedAt < 3 * 24 * 60 * MINUTE);
+/** Whether new matches come in by themselves in this browser, or would once the player has signed in
+ *  at GEM, which the home page asks for. Three days of trouble, or without the extension, are no
+ *  reason to doubt it. */
+export function comeByThemselves({ extension, memory }: GemState, now: number): boolean {
+  const { on, trouble, checkedAt = 0 } = memory;
+  if (!on || now - checkedAt < 3 * 24 * 60 * MINUTE) return !!on;
+  return !!extension && (!trouble || asksForSignIn(memory));
 }
 
 /** Whether everything from GEM is here, because we looked within the last day. */

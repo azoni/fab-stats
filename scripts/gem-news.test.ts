@@ -21,6 +21,7 @@ import { toPayload, type GemEvent } from "@/lib/gem-reader";
 import { getDateOffset, getTodayDateStr } from "@/lib/games/date";
 import {
   asksForSignIn,
+  comeByThemselves,
   forgetForGem,
   getGemState,
   isDue,
@@ -434,6 +435,24 @@ test("up to date means: on, no trouble, and looked within a day", () => {
   assert.ok(!is({ on: true, checkedAt: now, waiting: { "4": "2026-12-04" } }), "an event waits for the player");
   assert.ok(!is({ on: false, checkedAt: now }));
   assert.ok(!is({ on: true }));
+});
+
+test("matches come by themselves as long as that has worked lately, or is about to", () => {
+  const now = Date.UTC(2026, 11, 31, 12);
+  const ago = (days: number) => now - days * 24 * 3_600_000;
+  const come = (memory: GemMemory, extension: string | null = "2.6.0") =>
+    comeByThemselves({ ...NOTHING, extension, memory }, now);
+  assert.ok(!come({}), "not asked yet");
+  assert.ok(!come({ on: false, checkedAt: now }));
+  assert.ok(come({ on: true }), "just turned on");
+  assert.ok(come({ on: true, checkedAt: ago(30) }), "back after a month, and the next look is about to start");
+  assert.ok(come({ on: true, checkedAt: ago(2) }, null), "the extension hasn't answered yet");
+  assert.ok(!come({ on: true, checkedAt: ago(4) }, null), "it's gone");
+  assert.ok(come({ on: true, checkedAt: ago(2), trouble: "no-answer" }));
+  assert.ok(!come({ on: true, checkedAt: ago(4), trouble: "no-answer" }));
+  // The home page asks them to sign in at GEM, until they put that away
+  assert.ok(come({ on: true, checkedAt: ago(4), trouble: "signed-out" }));
+  assert.ok(!come({ on: true, checkedAt: ago(4), trouble: "signed-out", signInLater: ago(4) }));
 });
 
 /** The browser's storage, with or without room */
