@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGemUpdate } from "@/hooks/useGemUpdate";
 import { useMatches } from "@/hooks/useMatches";
-import { findExtension, troubleIn, type Trouble } from "@/lib/gem-extension";
+import { onceThere, troubleIn, type Trouble } from "@/lib/gem-extension";
 import type { PasteImportResult } from "@/lib/gem-paste-import";
 import { showSigningIn } from "@/lib/gem-update-state";
 import { GemProgress, GemTrouble, SignInAtGem } from "./GemState";
@@ -20,17 +20,12 @@ interface GemImportProps {
 /**
  * On the import page, if the browser has our extension: gets the matches from GEM without a
  * detour over there. The player sees them before anything is saved, as with every other way.
+ * `children` stand here for as long as there is no extension.
  */
-export function GemImport(props: GemImportProps) {
+export function GemImport({ children, ...props }: GemImportProps & { children?: ReactNode }) {
   const [ready, setReady] = useState(false);
-  useEffect(() => {
-    let current = true;
-    findExtension().then((version) => current && setReady(!!version));
-    return () => {
-      current = false;
-    };
-  }, []);
-  return ready ? <FromGem {...props} /> : null;
+  useEffect(() => onceThere(() => setReady(true)), []);
+  return ready ? <FromGem {...props} /> : children;
 }
 
 function FromGem({ onRead }: GemImportProps) {

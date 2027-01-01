@@ -8,6 +8,8 @@
  *  "failed" – nothing worked
  */
 
+import { isAppleTouch } from "@/lib/device";
+
 export type ShareResult = "image" | "shared" | "text" | "failed";
 
 interface CaptureOptions {
@@ -206,11 +208,6 @@ export async function copyText(text: string | Promise<string | null>): Promise<b
 }
 
 type SheetOptions = Pick<CopyOptions, "fileName" | "shareTitle" | "shareText">;
-
-/** An iPad says it's a Mac, but no Mac has a touch screen. */
-const isAppleTouch = () =>
-  /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /** Phones and tablets have a share sheet that takes things to a chat or a post. */
 export const hasShareSheet = (): boolean =>

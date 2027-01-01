@@ -483,7 +483,7 @@ export default function DocsPage() {
                 <a href="https://addons.mozilla.org/firefox/addon/fab-stats-gem-exporter/" target="_blank" rel="noopener noreferrer" className="text-fab-gold hover:underline">Firefox Add-ons</a>
               </p>
               <p>2. Sign in at gem.fabtcg.com in the same browser</p>
-              <p>3. Reload FaB Stats. The <Link href="/import" className="text-fab-gold hover:underline">import page</Link> now gets your matches with one click, and matches you already have are skipped</p>
+              <p>3. Come back to FaB Stats. The <Link href="/import" className="text-fab-gold hover:underline">import page</Link> now gets your matches with one click, and matches you already have are skipped</p>
               <p>4. On the home page, turn on that new matches come in by themselves. From then on, FaB Stats looks at GEM when you open it, and shows you what came in. When GEM has signed you out, it says so: sign in there again, and what you missed comes in. Older events that are missing, and events on a day you logged by hand, wait until you look them over. You can turn it off in <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link></p>
             </div>
             <p className="text-sm text-fab-muted mt-3">

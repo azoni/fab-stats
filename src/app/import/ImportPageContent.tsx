@@ -19,11 +19,13 @@ import { savePendingImport, takePendingImport } from "@/lib/pending-import";
 import { setReturnTo } from "@/lib/return-to";
 import { getMatchesByUserId } from "@/lib/firestore-storage";
 import { getStoredMatches, loadMatches } from "@/lib/match-store";
+import { useDevice } from "@/hooks/useDevice";
+import { useHasMatches } from "@/hooks/useHasMatches";
 import { useMatches } from "@/hooks/useMatches";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { CheckCircleIcon, FileIcon, ChevronDownIcon, ChevronUpIcon } from "@/components/icons/NavIcons";
-import { MatchResult, GameFormat, type MatchRecord, type Achievement } from "@/types";
+import { MatchResult, GameFormat, type MatchRecord, type Achievement, type UserProfile } from "@/types";
 import { HeroSelect } from "@/components/heroes/HeroSelect";
 import { MissingHeroes } from "@/components/heroes/MissingHeroes";
 import { computeSessionRecap, type SessionRecap } from "@/lib/session-recap";
@@ -33,11 +35,15 @@ import { getAllMatches as getLocalMatches } from "@/lib/storage";
 import { getSandboxMatches, importSandboxMatches, clearSandboxMatches, isSandboxEnabled, setSandboxEnabled } from "@/lib/sandbox-store";
 import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
 import { BookmarkletLink } from "@/components/import/BookmarkletLink";
+import { FirstImport } from "@/components/import/FirstImport";
 import { GemAutoSync } from "@/components/import/GemAutoSync";
 import { GemImport } from "@/components/gem/GemImport";
 import { GemOffer } from "@/components/gem/GemLine";
 import { FirefoxAccess } from "@/components/gem/FirefoxAccess";
 import { PageHero } from "@/components/ui/PageHero";
+import { PackTeaser } from "@/components/wrapped/PackTeaser";
+import { storeFor } from "@/lib/device";
+import { STORE_PAGES } from "@/lib/gem-extension";
 import { UploadCloud } from "lucide-react";
 import { splitNotes } from "@/lib/match-notes";
 
@@ -46,6 +52,15 @@ const EXPAND_BOOKMARKLET = `javascript:void((async function(){var els=document.q
 type ImportMethod = "extension" | "bookmarklet" | "paste" | "csv" | null;
 
 type ImportMatchDraft = Omit<MatchRecord, "id" | "createdAt">;
+
+const NO_MATCHES: MatchRecord[] = [];
+
+/** From the last week. Until we know whether they have matches here, these most likely don't. */
+const isNewAccount = (profile: UserProfile | null) =>
+  !!profile && Date.now() - Date.parse(profile.createdAt) < 7 * 24 * 60 * 60 * 1000;
+
+/** The extension or the bookmarklet has opened this page with matches in its address. */
+const bringsMatches = () => typeof window !== "undefined" && /^#(quick)?ext=/.test(window.location.hash);
 
 /** What waits in the tab while a signed-out visitor goes to sign in. */
 interface PendingImport {
@@ -413,6 +428,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   const router = useRouter();
   const { user, profile, isGuest, isAdmin, enterGuestMode } = useAuth();
   const signedOut = !user && !isGuest;
+  const hasMatches = useHasMatches();
+  const device = useDevice();
   const [askSignIn, setAskSignIn] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [method, setMethod] = useState<ImportMethod>(null);
@@ -433,6 +450,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   const [coverageHerosFilled, setCoverageHerosFilled] = useState(0);
   const [importing, setImporting] = useState(false);
   const [autoDetected, setAutoDetected] = useState(false);
+  // Until they are unpacked. They take the place of the start page, so it doesn't show up before.
+  const [arriving, setArriving] = useState(bringsMatches);
   const [clearing, setClearing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [cleared, setCleared] = useState(false);
@@ -556,7 +575,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         .catch((e) => {
           console.error("Failed to parse extension data from URL:", e);
           setError("The matches from GEM didn't arrive complete. Please try again from your GEM history page.");
-        });
+        })
+        .finally(() => setArriving(false));
       window.history.replaceState(null, "", window.location.pathname);
       return;
     }
@@ -1754,6 +1774,10 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
   // ── Main Import Page ───────────────────────────────────────────
 
   const flowStep = hasResults ? 1 : 0;
+  const atStart = !hasResults && !arriving;
+  const isFirst = atStart && !shareMode && !sandboxActive && !(hasMatches ?? !isNewAccount(profile));
+  // What the steps for newcomers tell already doesn't come a second time below them
+  const showBookmarklet = !isFirst || (device !== null && storeFor(device) !== null);
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 sm:space-y-6">
@@ -1763,19 +1787,21 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         title={shareMode ? "Share your tournament result" : "Import your matches"}
         description={shareMode
           ? "Paste your latest GEM event and turn it into a clean recap card with your record, finish, and hero."
-          : "Bring your official GEM history into FaB Stats. You see every match before it's saved, duplicates are skipped, and missing heroes can wait."}
+          : isFirst
+            ? "Your official history on GEM becomes win rates, matchups and rankings here. It takes a few minutes, once."
+            : "Bring your official GEM history into FaB Stats. You see every match before it's saved, duplicates are skipped, and missing heroes can wait."}
         icon={<UploadCloud className="h-4 w-4" />}
-        actions={(
+        actions={!isFirst && (
           <a href="https://gem.fabtcg.com/profile/history/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-md border border-fab-border bg-fab-bg px-4 text-sm font-semibold text-fab-text hover:border-fab-gold/40 hover:text-fab-gold">
             Open GEM
           </a>
         )}
-        metrics={[
+        metrics={isFirst ? undefined : [
           { label: "Review", value: "Before Save", sub: "you stay in control" },
           { label: "Duplicates", value: "Skipped", sub: "automatically" },
         ]}
       />
-      <ImportFlowDiagram activeStep={flowStep} />
+      {!isFirst && <ImportFlowDiagram activeStep={flowStep} />}
 
       {/* Admin-only import sandbox controls */}
       {renderSandboxBar()}
@@ -1804,7 +1830,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         </div>
       )}
 
-      {!hasResults && (
+      {atStart && (
         <GemImport
           onRead={(result, onlyNew) => {
             setError("");
@@ -1813,8 +1839,11 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
             setMethod("extension");
             setQuickMode(onlyNew);
           }}
-        />
+        >
+          {isFirst && device && <FirstImport device={device} />}
+        </GemImport>
       )}
+      {isFirst && <PackTeaser matches={NO_MATCHES} beforeImport />}
 
       {/* The four methods used to be presented THREE times (hero metrics, a
           selector grid, and the accordions below) with three different
@@ -1823,11 +1852,12 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
           the actual instructions, so they're the one representation kept. */}
 
       {/* Method Selection Cards */}
-      {!hasResults && (
+      {isFirst && <h2 className="pt-2 text-base font-bold text-fab-text">Other ways</h2>}
+      {atStart && (
         <div className="flex flex-col gap-3 mb-6">
 
           {/* ── Method 1: Browser Extension (computers only, so further down on phones) ── */}
-          <div
+          {!isFirst && <div
             onClick={() => setMethod(method === "extension" ? null : "extension")}
             className={`max-md:order-1 bg-fab-surface border rounded-lg cursor-pointer transition-all ${method === "extension" ? "border-fab-gold ring-1 ring-fab-gold/30" : "border-fab-border hover:border-fab-muted"}`}
           >
@@ -1855,7 +1885,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
               <div className="border-t border-fab-border px-4 pb-4 pt-3" onClick={(e) => e.stopPropagation()}>
                 <div className="space-y-4">
                   <a
-                    href="https://chromewebstore.google.com/detail/fab-stats-gem-exporter/kcaaaibikofempdbphoeeljdbjakhmjh"
+                    href={STORE_PAGES.chrome}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-fab-gold text-fab-bg font-semibold hover:bg-fab-gold-light transition-colors text-sm"
@@ -1881,11 +1911,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                   </button>
                   {showOtherBrowsers && (
                     <div className="bg-fab-bg rounded-lg p-4 space-y-3">
-                      {/* NOTE: link goes live once the AMO listing is approved. When
-                          creating the listing, use the slug "fab-stats-gem-exporter"
-                          so this URL resolves. See SUBMITTING-FIREFOX.md in the repo root. */}
                       <a
-                        href="https://addons.mozilla.org/firefox/addon/fab-stats-gem-exporter/"
+                        href={STORE_PAGES.firefox}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-fab-gold text-fab-bg font-semibold hover:bg-fab-gold-light transition-colors text-sm"
@@ -1930,8 +1957,8 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                   <div className="bg-fab-bg rounded-lg p-4">
                     <h4 className="text-sm font-semibold text-fab-text mb-2">Once it&apos;s installed:</h4>
                     <p className="text-sm text-fab-muted mb-3">
-                      <strong className="text-fab-text">Reload this page.</strong> A button at the top then gets your
-                      matches from GEM (from version 2.6 on). It works from GEM&apos;s side, too:
+                      <strong className="text-fab-text">Come back to this page.</strong> A button at the top then gets
+                      your matches from GEM (from version 2.6 on). It works from GEM&apos;s side, too:
                     </p>
                     <ol className="text-sm text-fab-muted space-y-2.5 list-decimal list-inside">
                       <li>
@@ -1976,10 +2003,10 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                 </div>
               </div>
             )}
-          </div>
+          </div>}
 
           {/* ── Method 2: Quick Sync Bookmarklet ── */}
-          <div
+          {showBookmarklet && <div
             onClick={() => setMethod(method === "bookmarklet" ? null : "bookmarklet")}
             className={`bg-fab-surface border rounded-lg cursor-pointer transition-all ${method === "bookmarklet" ? "border-fab-gold ring-1 ring-fab-gold/30" : "border-fab-border hover:border-fab-muted"}`}
           >
@@ -2041,7 +2068,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
                 </div>
               </div>
             )}
-          </div>
+          </div>}
 
           {/* ── Method 3: Copy & Paste ── */}
           <div
@@ -2217,8 +2244,17 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         </div>
       )}
 
+      {isFirst && (user || isGuest) && (
+        <p className="text-sm text-fab-muted">
+          Nothing on GEM yet?{" "}
+          <Link href="/matches/new" className="font-semibold text-fab-gold hover:underline">
+            Add a match by hand
+          </Link>
+        </p>
+      )}
+
       {/* ── Clear & Re-import ────────────────────────────────────── */}
-      {user && !hasResults && !cleared && (
+      {user && atStart && !isFirst && !cleared && (
         <div className="mt-8 pt-6 border-t border-fab-border">
           <h2 className="text-sm font-semibold text-fab-text mb-2">Clear All Matches</h2>
           <p className="text-xs text-fab-dim mb-3">

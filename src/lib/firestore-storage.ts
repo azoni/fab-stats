@@ -315,6 +315,18 @@ export async function getMatchesByUserId(userId: string): Promise<MatchRecord[]>
   }
 }
 
+/** Whether a player has any match. Asks for one, not for the whole list. */
+export async function hasAnyMatch(userId: string): Promise<boolean> {
+  if (!hasUnsentChanges()) {
+    try {
+      return (await readCollection(`users/${userId}/matches`, "createdAt", 1)).length > 0;
+    } catch (err) {
+      console.warn("Asking for a match the long way:", err);
+    }
+  }
+  return !(await getDocsFromServer(query(matchesCollection(userId), limit(1)))).empty;
+}
+
 export async function searchUsernames(
   prefix: string,
   maxResults = 20

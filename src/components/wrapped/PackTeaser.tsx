@@ -39,9 +39,12 @@ const GOLD = `${BUTTON} ${plates.gold}`;
  *  by itself once. A player whose matches are missing learns here what importing them gives. */
 export function PackTeaser({
   matches,
+  beforeImport,
   afterImport,
 }: {
   matches: MatchRecord[];
+  /** On the import page, for players without matches: needs no way there */
+  beforeImport?: boolean;
   /** Below the result of an import: only a pack that's ready, and no way to hide it */
   afterImport?: boolean;
 }) {
@@ -101,9 +104,11 @@ export function PackTeaser({
           className={`col-span-2 flex flex-wrap gap-2.5 px-4 pb-4 sm:col-span-1 sm:p-0 ${afterImport ? "" : "sm:pr-5"}`}
         >
           {!contents ? (
-            <Link href="/import" className={GOLD}>
-              Import matches
-            </Link>
+            !beforeImport && (
+              <Link href="/import" className={GOLD}>
+                Import matches
+              </Link>
+            )
           ) : opened ? (
             <>
               <button

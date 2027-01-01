@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGemPlayer, useGemUpdate } from "@/hooks/useGemUpdate";
-import { findExtension } from "@/lib/gem-extension";
+import { onceThere } from "@/lib/gem-extension";
 import { getGemState, hearFromOtherTab, isDue, showExtension, showGemFor } from "@/lib/gem-update-state";
 import { forgetMatches } from "@/lib/match-store";
 
@@ -24,14 +24,7 @@ export function GemUpdater() {
 
   useEffect(() => showGemFor(who), [who]);
 
-  useEffect(() => {
-    if (!who) return;
-    let current = true;
-    findExtension().then((version) => current && showExtension(version));
-    return () => {
-      current = false;
-    };
-  }, [who]);
+  useEffect(() => (who ? onceThere(showExtension) : undefined), [who]);
 
   const lookRef = useRef(async () => {});
   useEffect(() => {

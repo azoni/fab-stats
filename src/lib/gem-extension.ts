@@ -6,6 +6,13 @@
 
 /** Its address in Chrome. Edge, Brave and Opera take it from the same store. */
 const IN_STORE = "kcaaaibikofempdbphoeeljdbjakhmjh";
+
+/** Where to get it */
+export const STORE_PAGES = {
+  chrome: `https://chromewebstore.google.com/detail/fab-stats-gem-exporter/${IN_STORE}`,
+  firefox: "https://addons.mozilla.org/firefox/addon/fab-stats-gem-exporter/",
+};
+
 /** A build for trying out changes before the store has them. It only talks to previews. */
 const TRIAL = "eomdinofnnmoahlafppngbpbhblonnde";
 
@@ -16,6 +23,9 @@ interface Answer {
   error?: string;
 }
 type Ask = (question: Question) => Promise<Answer | undefined>;
+
+/** How long a question may take. A page of GEM can be slow. */
+const PATIENCE = { hello: 8000, page: 30_000 };
 
 /** Why nothing came from GEM. "other-player": somebody else is signed in there. "other-account":
  *  somebody with an account of their own here, or the same player under another one.
@@ -70,6 +80,8 @@ const firefoxAsk: Ask = (question) =>
       resolve(event.data.answer);
     };
     window.addEventListener("message", hear);
+    // Without the extension nobody answers
+    setTimeout(() => window.removeEventListener("message", hear), PATIENCE.page);
     window.postMessage({ toFabStatsExtension: id, message: question }, window.location.origin);
   });
 
@@ -88,25 +100,58 @@ async function search(): Promise<Extension | null> {
   const found = await Promise.all(
     ways.map(async (ask) => {
       // Chrome says right away if there is no such extension, and ours may have to wake up first
-      const answer = ask && (await within(8000, ask({ ask: "hello" })));
+      const answer = ask && (await within(PATIENCE.hello, ask({ ask: "hello" })));
       return ask && answer?.version ? { version: answer.version, ask } : null;
     }),
   );
   return found.find(Boolean) ?? null;
 }
 
-let extension: Promise<Extension | null> | undefined;
+/** The one that answered, until the page is closed */
+let extension: Extension | null = null;
+let searching: Promise<void> | undefined;
+
+function lookForIt(): Promise<void> {
+  searching = search().then((found) => {
+    extension ??= found;
+  });
+  return searching;
+}
 
 /** The version of the extension in this browser, null without one that answers. */
 export async function findExtension(): Promise<string | null> {
-  extension ??= search();
-  return (await extension)?.version ?? null;
+  if (!extension) await (searching ?? lookForIt());
+  return extension?.version ?? null;
+}
+
+/**
+ * Says the version once there is an extension that answers. That can be now, or when the player
+ * comes back from adding it: it answers on pages that were open before, too. Returns the way out.
+ */
+export function onceThere(tell: (version: string) => void): () => void {
+  const look = async () => {
+    if (document.visibilityState !== "visible") return;
+    if (!extension) await lookForIt();
+    if (!extension || stopped) return;
+    stop();
+    tell(extension.version);
+  };
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    document.removeEventListener("visibilitychange", look);
+    window.removeEventListener("focus", look);
+  };
+  document.addEventListener("visibilitychange", look);
+  window.addEventListener("focus", look);
+  void look();
+  return stop;
 }
 
 /** A page of the player's own profile on GEM, for example "/profile/history/?page=1". */
 export async function getGemPage(address: string): Promise<Document> {
-  const found = await extension;
-  const answer = await within(30_000, found?.ask({ ask: "page", path: address }) ?? Promise.resolve(undefined));
+  const asked = extension?.ask({ ask: "page", path: address }) ?? Promise.resolve(undefined);
+  const answer = await within(PATIENCE.page, asked);
   if (answer?.html === undefined) throw new GemError(answer?.error === "signed-out" ? "signed-out" : "no-answer");
   return new DOMParser().parseFromString(answer.html, "text/html");
 }
