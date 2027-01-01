@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { getHeroByName, getHeroPortraitUrl } from "@/lib/heroes";
 import { cdnImageUrl, nextHeroPicture } from "@/lib/image-cdn";
-import { CountUp } from "@/components/games/fx";
+import { PctOverlay } from "./PctOverlay";
 
 function PlusIcon({ className }: { className?: string }) {
   return (
@@ -47,14 +47,6 @@ interface FaBdokuCellProps {
   justPlaced?: boolean;
   /** Stagger for the post-game uniqueness reveal cascade. */
   revealDelayMs?: number;
-}
-
-function getPctColor(pct: number): string {
-  if (pct <= 5) return "text-fab-gold";     // very unique
-  if (pct <= 15) return "text-emerald-400"; // unique
-  if (pct <= 30) return "text-sky-400";     // uncommon
-  if (pct <= 50) return "text-fab-muted";   // common
-  return "text-fab-dim";                     // very common
 }
 
 export function FaBdokuCell({
@@ -142,29 +134,7 @@ export function FaBdokuCell({
           <XIcon className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" />
         )}
       </div>
-      {/* Uniqueness % center overlay — the game's signature payoff, revealed as a
-          staggered cascade. Gold pct<=5 cells flip in, then pulse (the combined
-          class exists because stacking two animation classes lets the later
-          stylesheet rule swallow the first). */}
-      {pct !== undefined && (
-        <div
-          className={`absolute inset-0 flex items-center justify-center bg-black/70 ${
-            pct <= 5 ? "game-flip-in-gold" : "game-flip-in"
-          }`}
-          style={
-            pct <= 5
-              ? ({ ["--fx-delay" as string]: `${revealDelayMs}ms` } as React.CSSProperties)
-              : { animationDelay: `${revealDelayMs}ms` }
-          }
-        >
-          <span
-            className={`text-xl sm:text-2xl font-black ${getPctColor(pct)}`}
-            style={{ textShadow: "0 0 8px rgba(0,0,0,0.9), 0 2px 4px rgba(0,0,0,0.8)" }}
-          >
-            <CountUp value={pct} suffix="%" duration={600 + revealDelayMs} />
-          </span>
-        </div>
-      )}
+      {pct !== undefined && <PctOverlay pct={pct} delayMs={revealDelayMs} />}
       {/* Hero name overlay */}
       <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 to-transparent px-1 pb-0.5 pt-2 sm:px-1.5 sm:pb-1 sm:pt-3">
         <p className="line-clamp-2 text-[10px] font-bold leading-tight text-white">

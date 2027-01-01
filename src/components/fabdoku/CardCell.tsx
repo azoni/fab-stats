@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { getCardById } from "@/lib/cards";
 import { cdnImageUrl, swapToOriginalOnce } from "@/lib/image-cdn";
-import { CountUp } from "@/components/games/fx";
+import { PctOverlay } from "./PctOverlay";
 
 function PlusIcon({ className }: { className?: string }) {
   return (
@@ -35,14 +35,6 @@ const PITCH_DOT: Record<number, string> = {
   3: "bg-blue-500",
   4: "bg-purple-500",
 };
-
-function getPctColor(pct: number): string {
-  if (pct <= 5) return "text-fab-gold";
-  if (pct <= 15) return "text-emerald-400";
-  if (pct <= 30) return "text-sky-400";
-  if (pct <= 50) return "text-fab-muted";
-  return "text-fab-dim";
-}
 
 interface CardCellProps {
   cardId: string | null;
@@ -147,26 +139,7 @@ export function CardCell({
       {card?.pitch && (
         <div className={`absolute top-0.5 left-0.5 sm:top-1 sm:left-1 w-3 h-3 rounded-full ${PITCH_DOT[card.pitch]} ring-1 ring-black/30`} />
       )}
-      {/* Uniqueness % center overlay — staggered cascade (see FaBdokuCell) */}
-      {pct !== undefined && (
-        <div
-          className={`absolute inset-0 flex items-center justify-center bg-black/70 ${
-            pct <= 5 ? "game-flip-in-gold" : "game-flip-in"
-          }`}
-          style={
-            pct <= 5
-              ? ({ ["--fx-delay" as string]: `${revealDelayMs}ms` } as React.CSSProperties)
-              : { animationDelay: `${revealDelayMs}ms` }
-          }
-        >
-          <span
-            className={`text-xl sm:text-2xl font-black ${getPctColor(pct)}`}
-            style={{ textShadow: "0 0 8px rgba(0,0,0,0.9), 0 2px 4px rgba(0,0,0,0.8)" }}
-          >
-            <CountUp value={pct} suffix="%" duration={600 + revealDelayMs} />
-          </span>
-        </div>
-      )}
+      {pct !== undefined && <PctOverlay pct={pct} delayMs={revealDelayMs} />}
       {/* Card name overlay */}
       <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 to-transparent px-1 pb-0.5 pt-2 sm:px-1.5 sm:pb-1 sm:pt-3">
         <p className="line-clamp-2 text-[10px] font-bold leading-tight text-white">
