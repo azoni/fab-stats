@@ -8,6 +8,8 @@ export interface Cursor {
   direction: Direction;
   /** Letters that are there already and that the cursor has just jumped over, see `typed()` */
   skipped?: string;
+  /** Where the letter before this went. The cursor may be in another word by now, see `erased()` */
+  last?: Cursor;
 }
 
 type Cells = CellState[][];
@@ -122,9 +124,10 @@ export function typed(puzzle: CrosswordPuzzle, cells: Cells, cursor: Cursor, let
   const at = all.findIndex(([r, c]) => r === row && c === col);
   const wasEmpty = !cells[row][col].letter;
   const now = isSettled(puzzle, cells, row, col) ? cells : withLetter(cells, row, col, letter);
+  const last = now === cells ? undefined : { row, col, direction };
   if (!wasEmpty) {
     const [r, c] = all[at + 1] ?? all[at];
-    return { cells: now, cursor: { row: r, col: c, direction } };
+    return { cells: now, cursor: { row: r, col: c, direction, last } };
   }
 
   const isEmpty = ([r, c]: Cell) => !now[r][c].letter;
@@ -133,17 +136,18 @@ export function typed(puzzle: CrosswordPuzzle, cells: Cells, cursor: Cursor, let
   const passed =
     (repeated ? skipped.slice(1) + letter : "") + lettersIn(all.slice(at + 1, next < 0 ? undefined : next), now);
   const to = all[next] ?? all.find(isEmpty);
-  if (to) return { cells: now, cursor: { row: to[0], col: to[1], direction, skipped: passed } };
+  if (to) return { cells: now, cursor: { row: to[0], col: to[1], direction, skipped: passed, last } };
   const open = others(puzzle, word).find((w) => cellsOf(w).some(isEmpty));
   if (!open) return { cells: now, cursor: { row, col, direction } };
   const there = intoWord(open, now);
-  return { cells: now, cursor: { ...there, skipped: passed + there.skipped } };
+  return { cells: now, cursor: { ...there, skipped: passed + there.skipped, last } };
 }
 
-/** Takes out the letter under the cursor, or the one before it if there is none. */
+/** Takes back the letter typed just before. Otherwise the one under the cursor, or the one before it if there is none. */
 export function erased(puzzle: CrosswordPuzzle, cells: Cells, cursor: Cursor): Move {
-  const { row, col, direction } = cursor;
+  const { row, col, direction, last } = cursor;
   const canGo = (r: number, c: number) => cells[r][c].letter && !isSettled(puzzle, cells, r, c);
+  if (last && canGo(last.row, last.col)) return { cells: withLetter(cells, last.row, last.col, null), cursor: last };
   if (canGo(row, col)) return { cells: withLetter(cells, row, col, null), cursor: { row, col, direction } };
   const all = cellsOf(wordAt(puzzle, cursor)!);
   const [r, c] = all[all.findIndex(([r, c]) => r === row && c === col) - 1] ?? [row, col];

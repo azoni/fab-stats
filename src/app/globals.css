@@ -947,6 +947,14 @@ button[class*="bg-fab-surface"][class*="border-fab-border"]:not(nav):hover {
   margin: 0;
 }
 
+/* On phones, the crossword's letter keys take the place of the tab bar. Not on one that lies on its side:
+   there they aren't at the bottom of the screen, but below the puzzle. */
+@media (min-height: 440px) {
+  html:has([data-letter-keys]) nav.fab-mobile-shell {
+    display: none;
+  }
+}
+
 /* ── Chunky game-style buttons ── */
 
 .bg-fab-gold {

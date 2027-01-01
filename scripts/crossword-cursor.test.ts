@@ -158,6 +158,51 @@ test("backspace takes the letter here, then those before", () => {
   assert.deepEqual(at(erased(puzzle, none.cells, none.cursor)), [0, 0]);
 });
 
+test("backspace right after a letter takes back that one, wherever the cursor is by now", () => {
+  // The letter has filled the word, and the cursor is in the next one
+  const slip = type("BALX", begin(start(puzzle, empty)));
+  assert.equal(clueAt(slip), "LEAF");
+  const back = erased(puzzle, slip.cells, slip.cursor);
+  assert.equal(shown(back)[0], "BAL_.");
+  assert.deepEqual(at(back), [0, 3]);
+  assert.equal(shown(erased(puzzle, back.cells, back.cursor))[0], "BA__.");
+
+  // The cursor has jumped back to a gap
+  const gap = type(
+    "X",
+    begin({ row: 0, col: 3, direction: "across" }, type("A", begin({ row: 0, col: 1, direction: "across" })).cells),
+  );
+  assert.deepEqual(at(gap), [0, 0]);
+  assert.equal(shown(erased(puzzle, gap.cells, gap.cursor))[0], "_A__.");
+
+  // It was typed over another one, in a full word
+  const over = type("Z", begin({ row: 0, col: 1, direction: "across" }, slip.cells));
+  assert.equal(shown(erased(puzzle, over.cells, over.cursor))[0], "B_LX.");
+});
+
+test("backspace after a word that is right leaves it alone", () => {
+  const { cells, cursor } = type("BALL", begin(start(puzzle, empty)));
+  const same = erased(puzzle, cells, cursor);
+  assert.equal(shown(same)[0], "BALL.");
+  assert.equal(clueAt(same), "LEAF");
+});
+
+test("a slip in a word's last letter can be taken back, in every word of four months", () => {
+  for (let i = 0; i < 120; i++) {
+    const day = new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10);
+    const real = generateDailyPuzzle(day);
+    const fresh = createFreshGameState(day, real).cells;
+    for (const here of real.words.filter((w) => wordAt(real, w) === w)) {
+      const from: Cursor = { row: here.row, col: here.col, direction: here.direction };
+      const wrong = here.word.slice(0, -1) + (here.word.endsWith("X") ? "Q" : "X");
+      const full = [...wrong].reduce((now, letter) => typed(real, now.cells, now.cursor, letter), begin(from, fresh));
+      const back = erased(real, full.cells, full.cursor);
+      const [row, col] = cellsOf(here).at(-1)!;
+      assert.deepEqual([at(back), back.cells[row][col].letter], [[row, col], null], `${day} ${here.word}`);
+    }
+  }
+});
+
 test("a second tap turns to the crossing word, where there is one", () => {
   const first = tapped(puzzle, null, 0, 0);
   assert.equal(first.direction, "across");

@@ -145,7 +145,7 @@ export default function CrosswordPage() {
 
   // Load state
   useEffect(() => {
-    const saved = loadGameState(dateStr);
+    const saved = loadGameState(dateStr, puzzle);
     const state = saved ?? createFreshGameState(dateStr, puzzle);
     setGameState(state);
     if (state.completed) setShowResult(true);
@@ -171,7 +171,8 @@ export default function CrosswordPage() {
       const covered = grid.bottom - bottom;
       // On a very small screen there isn't room for all of it, then at least for this row
       const rowCovered = grid.top + (grid.height * (row + 1)) / puzzle.height - bottom;
-      const by = covered > toTop ? Math.max(toTop, rowCovered) : Math.min(Math.max(covered, 0), toTop);
+      // Else its last row comes right above the keys. Any further up, and they would leave the bottom of the screen.
+      const by = covered > toTop ? Math.max(toTop, rowCovered) : toTop < 0 || covered > 0 ? covered : 0;
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
     },
@@ -506,11 +507,12 @@ export default function CrosswordPage() {
 
       {isRunning && !isTouch && hints}
 
-      {/* In the place of a phone's own keys: at the bottom of the screen, over the tab bar. Not on a phone
-          that lies on its side, there they would leave no room for the puzzle. */}
+      {/* In the place of a phone's own keys: at the bottom of the screen, where the tab bar makes room for
+          them (globals.css). Not on a phone that lies on its side, there they would leave none for the puzzle. */}
       {isRunning && isTouch && (
         <div
           ref={keysBox}
+          data-letter-keys
           className="z-[55] mx-[calc(50%-50vw)] border-t border-fab-border bg-fab-bg px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:mx-0 md:rounded-t-xl md:border-x [@media(min-height:440px)]:sticky [@media(min-height:440px)]:bottom-0"
         >
           {clue}

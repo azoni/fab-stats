@@ -20,12 +20,19 @@ export function createFreshGameState(dateStr: string, puzzle: CrosswordPuzzle): 
   };
 }
 
-export function loadGameState(dateStr: string): CrosswordGameState | null {
+/** Not if it's in another grid: a tab from before an update may have had another puzzle for this day. */
+export function loadGameState(dateStr: string, { solution }: CrosswordPuzzle): CrosswordGameState | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = localStorage.getItem(STORAGE_PREFIX + dateStr);
     if (!raw) return null;
-    return JSON.parse(raw) as CrosswordGameState;
+    const saved = JSON.parse(raw) as CrosswordGameState;
+    const fits =
+      saved.cells.length === solution.length &&
+      saved.cells.every(
+        (line, r) => line.length === solution[r].length && line.every(({ letter }, c) => !letter || solution[r][c]),
+      );
+    return fits ? saved : null;
   } catch {
     return null;
   }

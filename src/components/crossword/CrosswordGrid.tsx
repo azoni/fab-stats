@@ -18,7 +18,7 @@ interface CrosswordGridProps {
   justSolvedCells?: Set<string>;
   /** Cells just filled by Reveal Word, keyed to their letter index — flip cascade. */
   revealCells?: Map<string, number> | null;
-  /** Bumped per Check press so repeat checks retrigger the wrong-cell shake. */
+  /** Bumped per Check press so repeat checks shake the wrong letters again. */
   checkSeq?: number;
   /** Puzzle just completed this session — a diagonal gold wave sweeps the grid. */
   celebrateWave?: boolean;
@@ -73,8 +73,9 @@ export function CrosswordGrid({
   return (
     <div
       ref={box}
-      role="group"
-      aria-label="Puzzle"
+      // Or some screen readers take the letters for shortcuts of their own
+      role="application"
+      aria-label="Crossword. Type letters, and move with the arrow keys."
       className="mx-auto grid gap-0.5"
       style={{
         gridTemplateColumns: `repeat(${width}, minmax(0, 1fr))`,
@@ -107,9 +108,7 @@ export function CrosswordGrid({
 
           return (
             <button
-              // checkSeq in the key remounts wrongly-checked cells so the shake
-              // retriggers on repeat Check presses.
-              key={`${key}:${isCheckedWrong ? checkSeq : 0}`}
+              key={key}
               type="button"
               disabled={gameState.completed}
               tabIndex={isActive ? 0 : -1}
@@ -121,9 +120,7 @@ export function CrosswordGrid({
               }}
               className={`relative flex aspect-square touch-manipulation select-none items-center justify-center rounded ring-inset ${fill} ${
                 isActive ? "z-10 ring-2 ring-fab-gold" : `ring-1 ${edge}`
-              } ${justSolvedCells?.has(key) ? "game-match-pop" : ""} ${isCheckedWrong ? "game-shake" : ""} ${
-                waveDelay !== undefined ? "game-flip-in" : ""
-              }`}
+              } ${justSolvedCells?.has(key) ? "game-match-pop" : ""} ${waveDelay !== undefined ? "game-flip-in" : ""}`}
               // The cursor shows where the focus is
               style={{ outline: "none", animationDelay: waveDelay === undefined ? undefined : `${waveDelay}ms` }}
             >
@@ -138,10 +135,20 @@ export function CrosswordGrid({
                   no fallback animation when the reveal window expires. */}
               {letter && (
                 <span
-                  key={letter}
+                  // Another key for every press of Check: a wrong letter shakes each time. The
+                  // button has to stay the same one, or it loses the focus and the arrow keys.
+                  key={`${letter}:${isCheckedWrong ? checkSeq : 0}`}
                   className={`text-xl font-bold leading-none sm:text-2xl ${
                     revealed ? "text-fab-muted italic" : isSolved ? "text-fab-win" : "text-fab-text"
-                  } ${revealIdx !== undefined ? "game-flip-in" : !revealed && key === lastTypedKey ? "game-pop" : ""}`}
+                  } ${
+                    isCheckedWrong
+                      ? "game-shake"
+                      : revealIdx !== undefined
+                        ? "game-flip-in"
+                        : !revealed && key === lastTypedKey
+                          ? "game-pop"
+                          : ""
+                  }`}
                   style={revealIdx !== undefined ? { animationDelay: `${revealIdx * 45}ms` } : undefined}
                 >
                   {letter}
