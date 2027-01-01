@@ -83,30 +83,37 @@ export function TimelineBoard({
   const currentItemData = items[currentItem];
 
   if (!currentItemData || completed) {
+    const inOrder = items
+      .map((item) => ({ ...item, correct: placements.find((p) => p.itemId === item.id)?.correct }))
+      .sort((a, b) => a.date.localeCompare(b.date));
     return (
       <div>
         <ProgressDots placements={placements} currentItem={currentItem} />
         <LivesDisplay lives={lives} />
 
-        {/* Show final timeline — cascades in once when the game ends */}
-        {placedItems.length > 0 && (
-          <div className="space-y-1 mt-3">
-            {placedItems.map((item, i) => (
-              <div
-                key={item.id}
-                className={`game-rise flex items-center gap-3 px-3 py-2 rounded-lg border text-sm ${
-                  item.correct
+        {/* All of the day's events as they really were, also those that the lives didn't last for.
+            They cascade in once when the game ends */}
+        <ol className="space-y-1 mt-3">
+          {inOrder.map((item, i) => (
+            <li
+              key={item.id}
+              className={`game-rise flex items-center gap-3 px-3 py-2 rounded-lg border text-sm ${
+                item.correct === undefined
+                  ? "border-fab-border"
+                  : item.correct
                     ? "border-fab-win/30 bg-fab-win/5"
                     : "border-fab-loss/30 bg-fab-loss/5"
-                }`}
-                style={{ animationDelay: `${i * 70}ms` }}
-              >
-                <span className="text-[10px] text-fab-dim font-mono shrink-0">{item.date}</span>
-                <span className="text-fab-text">{item.label}</span>
-              </div>
-            ))}
-          </div>
-        )}
+              }`}
+              style={{ animationDelay: `${i * 70}ms` }}
+            >
+              <span className="text-[10px] text-fab-dim font-mono shrink-0">{item.date}</span>
+              <span className={item.correct === undefined ? "text-fab-muted" : "text-fab-text"}>{item.label}</span>
+              {item.correct === undefined && (
+                <span className="ml-auto shrink-0 text-[10px] text-fab-dim">not placed</span>
+              )}
+            </li>
+          ))}
+        </ol>
       </div>
     );
   }

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useRef } from "react";
 import type { ConnectionsPuzzle, ConnectionsGuess } from "@/lib/connections/types";
 import { MAX_MISTAKES } from "@/lib/connections/puzzle-generator";
 import { getHeroByName, getHeroPortraitUrl, resolveHeroName } from "@/lib/heroes";
@@ -91,11 +91,14 @@ function SolvedGroup({
   );
 }
 
-function OneAwayToast({ show }: { show: boolean }) {
-  if (!show) return null;
+/** A word about the last guess, over the words for a moment */
+function Note({ children }: { children: string }) {
   return (
-    <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-fab-surface border border-fab-border rounded-lg px-4 py-2 shadow-lg z-10 game-rise">
-      <p className="text-sm font-medium text-fab-text">One away!</p>
+    <div
+      role="status"
+      className="absolute inset-x-0 top-2 z-10 mx-auto w-fit bg-fab-surface border border-fab-border rounded-lg px-4 py-2 shadow-lg game-rise"
+    >
+      <p className="text-sm font-medium text-fab-text">{children}</p>
     </div>
   );
 }
@@ -118,7 +121,13 @@ export function ConnectionsBoard({
   onGuess: (words: string[]) => void;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [showOneAway, setShowOneAway] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const showNote = useCallback((text: string) => {
+    clearTimeout(noteTimer.current);
+    setNote(text);
+    noteTimer.current = setTimeout(() => setNote(null), 1500);
+  }, []);
   const [shakeWords, setShakeWords] = useState<Set<string>>(new Set());
   // Fresh-solve marker: only the group solved by the LATEST guess animates
   // (reloaded/solved-earlier rows re-mount from persisted state and must stay still).
@@ -176,6 +185,13 @@ export function ConnectionsBoard({
     if (selected.size !== 4 || completed) return;
     const words = [...selected];
 
+    // The same four again can only be a slip: it costs nothing
+    if (guesses.some((guess) => guess.words.every((w) => selected.has(w)))) {
+      showNote("Already guessed");
+      haptic("light");
+      return;
+    }
+
     // Check if 3 of 4 match any unsolved group (one away)
     let isOneAway = false;
     for (let gi = 0; gi < 4; gi++) {
@@ -188,10 +204,7 @@ export function ConnectionsBoard({
       }
     }
 
-    if (isOneAway) {
-      setShowOneAway(true);
-      setTimeout(() => setShowOneAway(false), 1500);
-    }
+    if (isOneAway) showNote("One away!");
 
     // Shake animation for wrong guesses
     const matchedGi = puzzle.groups.findIndex(
@@ -228,8 +241,9 @@ export function ConnectionsBoard({
     }
 
     onGuess(words);
-    setSelected(new Set());
-  }, [selected, completed, solvedGroups, mistakes, puzzle, onGuess, play, haptic]);
+    // After a miss the four stay chosen: mostly only one of them has to be changed
+    if (isCorrect) setSelected(new Set());
+  }, [selected, completed, guesses, solvedGroups, mistakes, puzzle, onGuess, showNote, play, haptic]);
 
   const handleDeselectAll = useCallback(() => {
     setSelected(new Set());
@@ -246,7 +260,7 @@ export function ConnectionsBoard({
 
   return (
     <div className="relative">
-      <OneAwayToast show={showOneAway} />
+      {note && <Note>{note}</Note>}
 
       {/* Solved groups, in the order they were solved. Only the freshly solved
           row pops — reloaded rows render still. */}

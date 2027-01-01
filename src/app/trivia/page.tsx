@@ -18,7 +18,6 @@ import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
 import { useGameFx } from "@/components/games/fx";
 import { dayName } from "@/lib/games/date";
 import type { TriviaGameState, TriviaStats, TriviaAnswer } from "@/lib/trivia/types";
-import type { TriviaQuestion } from "@/lib/trivia/question-bank";
 
 export default function TriviaPage() {
   const { user, profile } = useAuth();
@@ -30,7 +29,8 @@ export default function TriviaPage() {
     return loadGameState(dateStr) || createFreshGameState(dateStr);
   });
   const [stats, setStats] = useState<TriviaStats | null>(null);
-  const [showResult, setShowResult] = useState(gameState.completed);
+  // The question on the page. An answered one stays until the player goes on, though it's saved already.
+  const [at, setAt] = useState(gameState.currentQuestion);
   const [celebrate, setCelebrate] = useState(false);
   const { play, haptic } = useGameFx();
   const [badgeTierUp, setBadgeTierUp] = useState<{ tier: import("@/lib/badge-tiers").BadgeTierInfo; count: number } | null>(null);
@@ -43,14 +43,12 @@ export default function TriviaPage() {
     if (user) loadStats(user.uid).then(setStats);
   }, [user]);
 
-  const handleAnswer = useCallback((questionId: number, selectedIndex: number) => {
-    if (gameState.completed) return;
-
-    const question = questions.find((q) => q.id === questionId);
-    if (!question) return;
+  const handleAnswer = useCallback((selectedIndex: number) => {
+    const question = questions[gameState.currentQuestion];
+    if (gameState.completed || at !== gameState.currentQuestion || !question) return;
 
     const correct = selectedIndex === question.correctIndex;
-    const answer: TriviaAnswer = { questionId, selectedIndex, correct };
+    const answer: TriviaAnswer = { questionId: question.id, selectedIndex, correct };
     const newAnswers = [...gameState.answers, answer];
     const newScore = gameState.score + (correct ? 1 : 0);
     const nextQ = gameState.currentQuestion + 1;
@@ -70,16 +68,6 @@ export default function TriviaPage() {
     saveGameState(newState);
 
     if (completed) {
-      setShowResult(true);
-      if (won) {
-        setCelebrate(true);
-        play("win");
-        haptic("success");
-      } else {
-        play("lose");
-        haptic("error");
-      }
-
       if (user && !completionSaved.current) {
         completionSaved.current = true;
         const result = {
@@ -107,7 +95,20 @@ export default function TriviaPage() {
         }
       }
     }
-  }, [gameState, questions, dateStr, user, profile, play, haptic]);
+  }, [gameState, at, questions, dateStr, user, profile, stats?.gamesPlayed]);
+
+  function handleNext() {
+    setAt(gameState.currentQuestion);
+    if (!gameState.completed) return;
+    if (gameState.won) {
+      setCelebrate(true);
+      play("win");
+      haptic("success");
+    } else {
+      play("lose");
+      haptic("error");
+    }
+  }
 
   function triggerShared() {
     if (sharedDatesRef.current.has(dateStr)) return;
@@ -136,12 +137,12 @@ export default function TriviaPage() {
       <TriviaBoard
         questions={questions}
         answers={gameState.answers}
-        currentQuestion={gameState.currentQuestion}
-        completed={gameState.completed}
+        at={at}
         onAnswer={handleAnswer}
+        onNext={handleNext}
       />
 
-      {showResult && (
+      {at >= QUESTIONS_PER_GAME && (
         <GameOver slug="trivia">
           <TriviaResult
             won={gameState.won}

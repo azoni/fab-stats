@@ -74,7 +74,7 @@ export function MatchupManiaResult({
         <p
           className={`font-black ${won ? "text-fab-win text-2xl" : "text-fab-loss text-lg"} ${
             won && celebrate ? "game-pop" : ""
-          } ${perfect ? "inline-block rounded-lg px-3 game-win-glow" : ""}`}
+          }`}
         >
           {perfect ? "Perfect Run!" : won ? "You Won!" : "Better Luck Tomorrow"}
         </p>

@@ -29,7 +29,7 @@ export function TimelineResult({
         <p
           className={`font-black ${won ? "text-fab-win text-2xl" : "text-fab-loss text-lg"} ${
             won && celebrate ? "game-pop" : ""
-          } ${flawless ? "inline-block rounded-lg px-3 game-win-glow" : ""}`}
+          }`}
         >
           {flawless ? "Flawless Timeline!" : won ? "Timeline Complete!" : "Out of Lives"}
         </p>

@@ -57,6 +57,9 @@ export function ShadowStrikeBoard({
   onFlip: (position: number) => void;
   onHint: () => void;
 }) {
+  const { hintsUsed } = gameState;
+  /** As many as one can take and still win */
+  const allowed = HINT_FAIL_THRESHOLD - 1;
 
   return (
     <div>
@@ -139,19 +142,21 @@ export function ShadowStrikeBoard({
 
       {/* Hint button */}
       {!gameState.completed && (
-        <div className="flex items-center justify-between mt-3">
-          <span className={`text-xs ${gameState.hintsUsed >= HINT_FAIL_THRESHOLD ? "text-red-400" : "text-fab-muted"}`}>
-            Hints: {gameState.hintsUsed}{gameState.hintsUsed >= HINT_FAIL_THRESHOLD && " (fail)"}
+        <div className="flex items-center justify-between gap-3 mt-3">
+          <span className={`text-xs ${hintsUsed >= allowed ? "text-red-400" : "text-fab-muted"}`}>
+            {hintsUsed > allowed
+              ? `${hintsUsed} hints used, too many to win`
+              : `Hints: ${hintsUsed} of ${allowed}${hintsUsed === allowed ? ". One more costs the win" : ""}`}
           </span>
           <button
             onClick={onHint}
             className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-              gameState.hintsUsed >= HINT_FAIL_THRESHOLD
+              hintsUsed >= allowed
                 ? "bg-red-900/30 text-red-400 hover:bg-red-900/50 border border-red-800/40"
                 : "bg-indigo-900/30 text-indigo-300 hover:bg-indigo-900/50 border border-indigo-700/40"
             }`}
           >
-            Hint ({gameState.hintsUsed})
+            Hint
           </button>
         </div>
       )}

@@ -35,7 +35,7 @@ export function ConnectionsResult({
         <p
           className={`font-black ${won ? "text-fab-win text-2xl" : "text-fab-loss text-lg"} ${
             won && celebrate ? "game-pop" : ""
-          } ${perfect ? "inline-block rounded-lg px-3 game-win-glow" : ""}`}
+          }`}
         >
           {won ? (mistakes === 0 ? "Perfect!" : "Well Done!") : "Better Luck Tomorrow"}
         </p>
