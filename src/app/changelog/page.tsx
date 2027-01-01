@@ -36,6 +36,7 @@ const changelog: Entry[] = [
     date: "January 2027",
     id: "january-2027",
     changes: [
+      { type: "new", text: "New here? Type in your GEM ID on the import page and see how many of your matches are on FaB Stats already, because your opponents brought them in." },
       { type: "improved", text: "Your first import starts with one clear step that fits your device: the extension on a computer, a bookmark on a phone or tablet. It used to start with four closed boxes." },
       { type: "improved", text: "On a phone, the bookmarklet page shows only the steps for your own phone and browser." },
       { type: "improved", text: "Buttons that say \"Sign Up\" open the form for a new account. They used to open the one for signing in." },

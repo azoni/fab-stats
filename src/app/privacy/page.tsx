@@ -19,7 +19,7 @@ export default function PrivacyPage() {
         <h1 className="text-lg font-bold text-fab-text leading-tight">Privacy Policy</h1>
       </div>
       <div className="space-y-6 text-sm text-fab-muted leading-relaxed">
-        <p className="text-fab-text">Last updated: December 2026</p>
+        <p className="text-fab-text">Last updated: January 2027</p>
 
         <section>
           <h2 className="text-lg font-semibold text-fab-text mb-2">1. What We Collect</h2>
@@ -74,6 +74,13 @@ export default function PrivacyPage() {
             <Link href="/settings" className="text-fab-gold hover:underline">Settings</Link>.
             Such profiles are not shown on the leaderboard, in the activity feed or in search results.
             Their matches still count in totals that name nobody, such as the number of matches played at a store.
+          </p>
+          <p className="mt-2">
+            On the import page, newcomers can type in their GEM ID and see how many matches against them other players
+            have recorded here. The answer is totals only: matches, wins and losses, events, opponents and years. It
+            names nobody, and it leaves out the records of players whose profile isn&apos;t open to whoever asks. If a
+            GEM ID belongs to such a player, the answer is that we know nothing. We don&apos;t keep which GEM ID was
+            typed in. If you don&apos;t want yours to be answered at all, write to <SupportEmail />.
           </p>
           <p className="mt-2">
             When you open the foil of your Wrapped pack, it gets a link of its own. Whoever you give the link to sees

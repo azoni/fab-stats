@@ -36,6 +36,7 @@ import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
 import { BookmarkletLink } from "@/components/import/BookmarkletLink";
 import { FirstImport } from "@/components/import/FirstImport";
 import { GemAutoSync } from "@/components/import/GemAutoSync";
+import { KnownAlready } from "@/components/import/KnownAlready";
 import { GemImport } from "@/components/gem/GemImport";
 import { GemOffer } from "@/components/gem/GemLine";
 import { FirefoxAccess } from "@/components/gem/FirefoxAccess";
@@ -1803,6 +1804,7 @@ export default function ImportPage({ shareMode = false }: ImportPageProps = {}) 
         ]}
       />
       {!isFirst && <ImportFlowDiagram activeStep={flowStep} />}
+      {isFirst && <KnownAlready />}
 
       {/* Admin-only import sandbox controls */}
       {renderSandboxBar()}
