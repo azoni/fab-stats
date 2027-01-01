@@ -30,7 +30,8 @@ function buildShareText(results: GameResult[], dateStr: string, streak: number):
 export function AllGamesShareCard({ onClose, streak }: { onClose: () => void; streak: number }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"idle" | "copied" | "downloaded">("idle");
-  const dateStr = getTodayDateStr();
+  // The day on which the window was opened, also past midnight UTC
+  const [dateStr] = useState(getTodayDateStr);
   const results = loadResults(dateStr);
 
   const wins = results.filter((r) => r.won).length;

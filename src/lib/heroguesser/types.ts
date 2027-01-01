@@ -13,9 +13,12 @@ export interface Clue {
 /** What's saved of a guess. Its clues follow from the two names. */
 export interface HeroGuess {
   heroName: string;
+  /** Nobody reads them any more, but the version before January 2027 would, if it had to come back */
+  clues?: Record<string, Clue["result"]>;
 }
 
-export interface GuessWithClues extends HeroGuess {
+export interface GuessWithClues {
+  heroName: string;
   clues: Record<Trait, Clue>;
 }
 

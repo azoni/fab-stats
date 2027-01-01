@@ -28,8 +28,10 @@ export default function TimelinePage() {
   const items = useMemo(() => generateDailyTimeline(dateStr), [dateStr]);
 
   const [gameState, setGameState] = useState<TimelineGameState>(() => {
-    if (typeof window === "undefined") return createFreshGameState(dateStr);
-    return loadGameState(dateStr) || createFreshGameState(dateStr);
+    const saved = loadGameState(dateStr);
+    // A tab from before an update may have had other events for this day
+    const fits = saved?.placements.every(({ itemId }) => items.some(({ id }) => id === itemId));
+    return saved && fits ? saved : createFreshGameState(dateStr);
   });
   const [stats, setStats] = useState<TimelineStats | null>(null);
   const [showResult, setShowResult] = useState(gameState.completed);

@@ -17,11 +17,12 @@ export function completedOn(slug: string, day: string): boolean {
   return savedGame(slug, day)?.completed === true;
 }
 
-/** Begun, but not finished. The crossword saves itself before the first letter. */
+/** Begun, but not finished. The crossword saves itself before the first letter, Matchup Mania did before the first pick. */
 export function isUnderWay(slug: string, day: string): boolean {
   const game = savedGame(slug, day);
   if (!game || game.completed) return false;
   if (slug === "crossword") return !!game.cells?.flat().some((cell: { letter: string | null }) => cell.letter);
+  if (slug === "matchupmania") return game.currentRound > 0;
   return true;
 }
 

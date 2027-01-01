@@ -142,6 +142,8 @@ Matchup Mania deals pairs of heroes the same way. Their win rates come from a fi
 
 At midnight UTC, in the middle of the afternoon in America, the puzzles change, and nobody's puzzle may change under their hands. So a game never asks for today's date itself: `useGameDay()` (`src/components/games/GameDay.tsx`, around every game through `GameLayout`) says which day's puzzle the page shows, and the result is saved under that day. `useToday()` is for what is up right now, as on the games page.
 
+So a result can come in late, after one of a newer day: `saveResult()` leaves it out of the game's numbers, or it would end the streak. And a tab from before an update can have saved another puzzle under today's date: a game that can't go on with such a state (Timeline, the crossword) begins anew.
+
 A finished game shows its result inside `<GameOver>`, which leads on to the next one. What the games keep in the browser is read with `src/lib/games/saved.ts` and thrown away after a week. The days on which somebody played stay: `streak.ts` keeps them in the browser, and `activity.ts` brings them together with those on the server. A new game needs its own words for its result in `HOW` (`saved.ts`).
 
 ## Game Data Isolation

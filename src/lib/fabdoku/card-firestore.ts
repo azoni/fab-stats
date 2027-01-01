@@ -52,7 +52,8 @@ export async function saveCardResult(
     ...(raw.hasShared ? { hasShared: true } : {}),
   };
 
-  if (prev.lastPlayedDate === result.date) return;
+  // Counted already, or an older puzzle that was finished late: that one doesn't end the streak
+  if (prev.lastPlayedDate >= result.date) return;
 
   const yesterday = getDateOffset(result.date, -1);
   // Play streak: continues as long as you played yesterday (win OR loss) and

@@ -62,7 +62,8 @@ export async function saveResult(
   };
 
   // Skip stats update if this date was already counted
-  if (prev.lastPlayedDate === result.date) return;
+  // Counted already, or an older puzzle that was finished late: that one doesn't end the streak
+  if (prev.lastPlayedDate >= result.date) return;
 
   // Calculate streak
   const yesterday = getDateOffset(result.date, -1);

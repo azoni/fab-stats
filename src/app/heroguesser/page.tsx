@@ -59,13 +59,17 @@ export default function HeroGuesserPage() {
   const handleGuess = useCallback((heroName: string) => {
     if (gameState.completed || gameState.guesses.length >= gameState.maxGuesses) return;
 
+    const hero = getPoolHero(heroName, dateStr);
+    if (!hero) return;
+    const clues = Object.entries(compareHeroes(hero, answer)).map(([trait, { result }]) => [trait, result]);
+
     const won = heroName === answer.name;
     const isLast = gameState.guesses.length + 1 >= gameState.maxGuesses;
     const completed = won || isLast;
 
     const newState: HeroGuesserGameState = {
       ...gameState,
-      guesses: [...gameState.guesses, { heroName }],
+      guesses: [...gameState.guesses, { heroName, clues: Object.fromEntries(clues) }],
       completed,
       won,
     };

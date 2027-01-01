@@ -41,7 +41,8 @@ export async function saveResult(uid: string, result: MatchupManiaResult): Promi
   const statsSnap = await getDoc(statsRef);
   const prev = statsSnap.exists() ? sanitizeStats(statsSnap.data()) : defaultStats();
 
-  if (prev.lastPlayedDate === result.date) return;
+  // Counted already, or an older puzzle that was finished late: that one doesn't end the streak
+  if (prev.lastPlayedDate >= result.date) return;
 
   const yesterday = getDateOffset(result.date, -1);
   // Play streak: continues as long as you played yesterday (win OR loss) and
