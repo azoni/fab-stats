@@ -42,7 +42,7 @@ export function StreakCalendar({ playedDates }: { playedDates: Set<string> }) {
   return (
     <div className="rounded-xl border border-fab-border/80 bg-fab-surface/85 p-4">
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-xs font-black uppercase tracking-[0.12em] text-fab-text">Play calendar</p>
+        <h2 className="text-sm font-bold text-fab-text">Days played</h2>
         <div className="flex items-center gap-1">
           <button
             onClick={() => setView((v) => (v.month === 0 ? { year: v.year - 1, month: 11 } : { year: v.year, month: v.month - 1 }))}
