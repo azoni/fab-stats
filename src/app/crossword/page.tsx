@@ -163,12 +163,12 @@ export default function CrosswordPage() {
     (row = 0) => {
       if (!gridBox.current || !keysBox.current || getComputedStyle(keysBox.current).position !== "sticky") return;
       const grid = gridBox.current.getBoundingClientRect();
-      const keys = keysBox.current.getBoundingClientRect();
+      const bottom = window.innerHeight - keysBox.current.offsetHeight - 8;
       const toTop = grid.top - 64; // the header's height
-      const covered = grid.bottom + 8 - keys.top;
+      const covered = grid.bottom - bottom;
       // On a very small screen there isn't room for all of it, then at least for this row
-      const rowCovered = grid.top + (grid.height * (row + 1)) / puzzle.height + 8 - keys.top;
-      const by = covered > toTop ? Math.max(toTop, rowCovered) : covered > 0 ? covered : Math.min(toTop, 0);
+      const rowCovered = grid.top + (grid.height * (row + 1)) / puzzle.height - bottom;
+      const by = covered > toTop ? Math.max(toTop, rowCovered) : Math.min(Math.max(covered, 0), toTop);
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
     },
