@@ -22,7 +22,7 @@ export function HeroLine({ hero, isMarked }: { hero: HeroInfo; isMarked: boolean
         loading="lazy"
         className={`${PICTURE} object-top`}
         onError={(e) => {
-          nextHeroPicture(e.currentTarget, portrait, hero.imageUrl);
+          nextHeroPicture(e.currentTarget, portrait, heroThumbUrl(hero.imageUrl));
         }}
       />
       <div className="min-w-0 flex-1">

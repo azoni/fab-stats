@@ -193,7 +193,7 @@ function RoundSide({ hero, winRate, isBetter }: { hero: string; winRate: number;
         alt=""
         className={`h-7 w-7 shrink-0 rounded-full object-cover object-top ${isBetter ? "" : "opacity-60"}`}
         onError={(e) => {
-          nextHeroPicture(e.currentTarget, portrait, getHeroByName(hero)?.imageUrl);
+          nextHeroPicture(e.currentTarget, portrait, heroThumbUrl(getHeroByName(hero)?.imageUrl));
         }}
       />
       <div className={`min-w-0 text-xs leading-4 ${isBetter ? "font-semibold text-fab-text" : "text-fab-muted"}`}>

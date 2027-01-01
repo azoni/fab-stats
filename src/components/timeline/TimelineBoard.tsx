@@ -24,7 +24,8 @@ function LivesDisplay({ lives, losingLife = false }: { lives: number; losingLife
   );
 }
 
-function ProgressDots({ placements, currentItem }: { placements: TimelinePlacement[]; currentItem: number }) {
+/** Without a current item the game is over. */
+function ProgressDots({ placements, currentItem }: { placements: TimelinePlacement[]; currentItem?: number }) {
   return (
     <div className="flex gap-1.5 justify-center mb-4">
       {Array.from({ length: ITEMS_PER_GAME }).map((_, i) => {
@@ -88,7 +89,7 @@ export function TimelineBoard({
       .sort((a, b) => a.date.localeCompare(b.date));
     return (
       <div>
-        <ProgressDots placements={placements} currentItem={currentItem} />
+        <ProgressDots placements={placements} />
         <LivesDisplay lives={lives} />
 
         {/* All of the day's events as they really were, also those that the lives didn't last for.

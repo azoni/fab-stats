@@ -201,7 +201,7 @@ function HeroPicture({ name, className }: { name: string; className: string }) {
       alt=""
       className={`shrink-0 rounded object-cover object-top ${className}`}
       onError={(e) => {
-        nextHeroPicture(e.currentTarget, portrait, card);
+        nextHeroPicture(e.currentTarget, portrait, heroThumbUrl(card));
       }}
     />
   );
