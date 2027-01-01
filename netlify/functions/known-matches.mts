@@ -25,18 +25,35 @@ const MOST = 3000;
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "cache-control": "private, no-store" } });
 
+/** PREVIEW ONLY. Without the index the database can't look through all players at once, so this asks
+ *  them one after another. It comes out before the change goes live. */
+async function recordsAgainst(db: Firestore, gemId: string) {
+  const fields = ["date", "result", "notes"];
+  try {
+    return await db.collectionGroup("matches").where("opponentGemId", "==", gemId).select(...fields).limit(MOST).get();
+  } catch (error) {
+    if ((error as { code?: number }).code !== 9) throw error;
+  }
+  const players = (await db.collection("leaderboard").where("isPublic", "==", true).select().get()).docs;
+  const docs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: 400 }, async () => {
+      while (next < players.length) {
+        const list = db.collection("users").doc(players[next++].id).collection("matches");
+        docs.push(...(await list.where("opponentGemId", "==", gemId).select(...fields).get()).docs);
+      }
+    }),
+  );
+  return { docs, empty: docs.length === 0 };
+}
+
 async function lookUp(db: Firestore, gemId: string, asking: Promise<Viewer | null>): Promise<KnownMatches | null> {
   const [viewer, account, leftOut, found] = await Promise.all([
     asking,
     db.doc(`gemIds/${gemId}`).get(),
     db.doc(`unlistedGemIds/${gemId}`).get(),
-    // Needs the index on opponentGemId over all players (firestore.indexes.json)
-    db
-      .collectionGroup("matches")
-      .where("opponentGemId", "==", gemId)
-      .select("date", "result", "notes")
-      .limit(MOST)
-      .get(),
+    recordsAgainst(db, gemId),
   ]);
   if (leftOut.exists || found.empty) return null;
 
