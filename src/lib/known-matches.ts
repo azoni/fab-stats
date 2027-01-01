@@ -15,7 +15,7 @@ export interface KnownMatches {
   draws: number;
   events: number;
   opponents: number;
-  /** Matches per year, such as { "2026": 11 } */
+  /** Matches per year, such as { "2026": 11 }. Those without a day are in none. */
   years: Record<string, number>;
 }
 
@@ -42,8 +42,9 @@ export function sumUp(records: OpponentsRecord[]): KnownMatches | null {
     known.matches++;
     opponents.add(by);
     events.add(`${date} ${splitNotes(notes).event.toLowerCase()}`);
-    const year = date.slice(0, 4);
-    years[year] = (years[year] ?? 0) + 1;
+    // Old imports saved some matches without a day
+    const year = /^20\d\d/.exec(date)?.[0];
+    if (year) years[year] = (years[year] ?? 0) + 1;
   }
   return known.matches > 0 ? { ...known, events: events.size, opponents: opponents.size, years } : null;
 }
