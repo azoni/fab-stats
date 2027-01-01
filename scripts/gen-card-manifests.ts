@@ -45,7 +45,9 @@ function getHeroImageUrl(card: (typeof cards)[number]): string {
 const heroMap = new Map<string, HeroInfo>();
 for (const card of cards.filter((c) => c.types.includes(Type.Hero))) {
   const existing = heroMap.get(card.name);
+  const year = Number(card.firstReleaseDate.slice(0, 4));
   if (existing) {
+    existing.debut = Math.min(existing.debut ?? year, year);
     for (const f of (card.legalFormats || []).map(String)) {
       if (!existing.legalFormats.includes(f)) existing.legalFormats.push(f);
     }
@@ -59,6 +61,7 @@ for (const card of cards.filter((c) => c.types.includes(Type.Hero))) {
       life: card.life,
       intellect: card.intellect,
       young: card.young,
+      debut: year,
       imageUrl: getHeroImageUrl(card),
     });
   }

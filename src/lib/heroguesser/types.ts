@@ -1,18 +1,22 @@
-export type ClueResult = "correct" | "partial" | "wrong";
-export type NumericClueResult = "correct" | "close" | "wrong";
+/** What a guess is compared by, in the order of the columns */
+export const TRAITS = ["class", "talent", "age", "life", "intellect", "formats", "debut"] as const;
+export type Trait = (typeof TRAITS)[number];
 
-export interface HeroGuessClues {
-  class: ClueResult;
-  talent: ClueResult;
-  age: "correct" | "wrong";
-  life: NumericClueResult;
-  intellect: NumericClueResult;
-  formats: ClueResult;
+export interface Clue {
+  result: "correct" | "close" | "wrong";
+  /** What the guessed hero has */
+  text: string;
+  /** Where the answer is from there, with numbers */
+  arrow?: "up" | "down";
 }
 
+/** What's saved of a guess. Its clues follow from the two names. */
 export interface HeroGuess {
   heroName: string;
-  clues: HeroGuessClues;
+}
+
+export interface GuessWithClues extends HeroGuess {
+  clues: Record<Trait, Clue>;
 }
 
 export interface HeroGuesserGameState {

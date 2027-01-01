@@ -235,14 +235,24 @@ export function buildHeroLabels(heroes: string[]): Map<string, { primary: string
   return out;
 }
 
+/** Letters and digits only, so that nobody has to type the comma in "Bravo, Showstopper" */
+const plain = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/ð/g, "d") // Jarl Vetreiði
+    .replace(/[^a-z0-9 ]/g, "");
+
+/** By name or class. Names that begin with what was typed come first, then those with another word that does. */
 export function searchHeroes(query: string, format?: string): HeroInfo[] {
-  const lower = query.toLowerCase();
+  const typed = plain(query).trim();
   const pool = format ? getHeroesForFormat(format) : allHeroes;
-  return pool.filter(
-    (h) =>
-      h.name.toLowerCase().includes(lower) ||
-      h.classes.some((c) => c.toLowerCase().includes(lower))
-  );
+  const rank = (h: HeroInfo) => {
+    const at = ` ${plain(h.name)}`.indexOf(` ${typed}`);
+    return at === 0 ? 0 : at > 0 ? 1 : 2;
+  };
+  return pool
+    .filter((h) => plain(h.name).includes(typed) || h.classes.some((c) => plain(c).includes(typed)))
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 // Rotating constructed formats where a hero that has since moved to Living

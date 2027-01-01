@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { copyCardImage } from "@/lib/share-image";
 import { WinBurst, CountUp } from "@/components/games/fx";
-import type { HeroGuesserStats, HeroGuess } from "@/lib/heroguesser/types";
+import { TRAITS, type Clue, type GuessWithClues, type HeroGuesserStats } from "@/lib/heroguesser/types";
 import type { HeroInfo } from "@/types";
 
 function CheckIcon({ className }: { className?: string }) {
@@ -21,27 +21,17 @@ function ShareIcon({ className }: { className?: string }) {
   );
 }
 
-const EMOJI: Record<string, string> = {
-  correct: "🟩",
-  partial: "🟨",
-  close: "🟨",
-  wrong: "🟥",
-};
+const EMOJI: Record<Clue["result"], string> = { correct: "🟩", close: "🟨", wrong: "🟥" };
 
-function buildShareText(dateStr: string, won: boolean, guesses: HeroGuess[], maxGuesses: number): string {
+function buildShareText(dateStr: string, won: boolean, guesses: GuessWithClues[], maxGuesses: number): string {
   const header = `Hero Guesser ${dateStr}`;
   const result = won ? `${guesses.length}/${maxGuesses}` : `X/${maxGuesses}`;
-  const grid = guesses.map((g) =>
-    [g.clues.class, g.clues.talent, g.clues.age, g.clues.life, g.clues.intellect, g.clues.formats]
-      .map((c) => EMOJI[c])
-      .join("")
-  ).join("\n");
+  const grid = guesses.map((g) => TRAITS.map((trait) => EMOJI[g.clues[trait].result]).join("")).join("\n");
   return `${header}\n${result}\n\n${grid}\n\nfabstats.net/heroguesser`;
 }
 
-const SQUARE_BG: Record<string, string> = {
+const SQUARE_BG: Record<Clue["result"], string> = {
   correct: "bg-fab-win",
-  partial: "bg-yellow-500",
   close: "bg-yellow-500",
   wrong: "bg-fab-loss/60",
 };
@@ -63,7 +53,7 @@ export function HeroGuesserResult({
   answer: HeroInfo;
   stats: HeroGuesserStats | null;
   dateStr: string;
-  guesses: HeroGuess[];
+  guesses: GuessWithClues[];
   onShared?: () => void;
   celebrate?: boolean;
 }) {
@@ -114,8 +104,11 @@ export function HeroGuesserResult({
         <img src={answer.imageUrl} alt={answer.name} className="w-14 h-14 rounded-lg object-cover object-top border border-fab-border/60" />
         <div>
           <p className="text-sm font-semibold text-fab-text">{answer.name}</p>
-          <p className="text-[10px] text-fab-muted">{answer.classes.join(", ")} · {answer.talents.length > 0 ? answer.talents.join(", ") : "No Talent"}</p>
-          <p className="text-[10px] text-fab-dim">{answer.young ? "Young" : "Adult"} · {answer.life} Life · {answer.intellect} Int</p>
+          <p className="text-xs text-fab-muted">{[...answer.classes, ...answer.talents].join(", ") || "No class"}</p>
+          <p className="text-xs text-fab-muted">
+            {answer.young ? "Young" : "Adult"}, {answer.life} life, {answer.intellect} intellect, first printed in{" "}
+            {answer.debut}
+          </p>
         </div>
       </div>
 
@@ -181,8 +174,8 @@ export function HeroGuesserResult({
           <div className="flex flex-col items-center gap-1">
             {guesses.map((g, i) => (
               <div key={i} className="flex gap-1">
-                {([g.clues.class, g.clues.talent, g.clues.age, g.clues.life, g.clues.intellect, g.clues.formats] as string[]).map((c, j) => (
-                  <div key={j} className={`w-5 h-5 rounded-sm ${SQUARE_BG[c]}`} />
+                {TRAITS.map((trait) => (
+                  <div key={trait} className={`w-5 h-5 rounded-sm ${SQUARE_BG[g.clues[trait].result]}`} />
                 ))}
               </div>
             ))}

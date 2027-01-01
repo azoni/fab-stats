@@ -11,7 +11,7 @@ const TEXT: Record<string, string> = {
   crossword:
     "A daily crossword about Flesh and Blood: its heroes, keywords, sets and lore. Check your letters or reveal a word when you get stuck.",
   heroguesser:
-    "Guess the Flesh and Blood hero of the day in 6 tries. After each guess you see what it has in common with the answer: class, talent, age, life, intellect and formats.",
+    "Guess the Flesh and Blood hero of the day in 6 tries. After each guess you see what it has in common with the answer: class, talent, age, life, intellect, formats and the year of its first printing. Yellow means close: one of several classes, talents or formats is right, life is off by up to 5, or intellect or year by 1. An arrow shows whether the answer's number is higher or lower.",
   matchupmania:
     "Two Flesh and Blood heroes, ten rounds: pick the one with the higher win rate in the matches that FaB Stats players logged.",
   connections: "Sixteen Flesh and Blood words belong to four hidden groups of four. The fourth mistake ends the game.",

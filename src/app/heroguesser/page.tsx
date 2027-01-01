@@ -1,18 +1,18 @@
 "use client";
 import { notifyGameSaveFailure } from "@/lib/games/save-notify";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
 import { GameOver } from "@/components/games/GameOver";
-import { HeroGuesserBoard } from "@/components/heroguesser/HeroGuesserBoard";
+import { CLUE_COLOR, HeroGuesserBoard } from "@/components/heroguesser/HeroGuesserBoard";
 import { HeroGuesserResult } from "@/components/heroguesser/HeroGuesserResult";
 import { generateDailyHero, compareHeroes, getHeroPool, getPoolHero } from "@/lib/heroguesser/puzzle-generator";
 import { createFreshGameState, loadGameState, saveGameState, cleanupOldStates } from "@/lib/heroguesser/game-state";
 import { saveResult, loadStats, markShared } from "@/lib/heroguesser/firestore";
 import { createHeroGuesserFeedEvent } from "@/lib/feed";
 import { logActivity } from "@/lib/activity-log";
-import { getHeroByName } from "@/lib/heroes";
 import { useGameFx } from "@/components/games/fx";
 import { dayName } from "@/lib/games/date";
 import { detectTierUp } from "@/lib/badge-tiers";
@@ -30,6 +30,14 @@ export default function HeroGuesserPage() {
     if (typeof window === "undefined") return createFreshGameState(dateStr);
     return loadGameState(dateStr) || createFreshGameState(dateStr);
   });
+  const guesses = useMemo(
+    () =>
+      gameState.guesses.flatMap(({ heroName }) => {
+        const hero = getPoolHero(heroName, dateStr);
+        return hero ? [{ heroName, clues: compareHeroes(hero, answer) }] : [];
+      }),
+    [gameState.guesses, dateStr, answer],
+  );
   const [stats, setStats] = useState<HeroGuesserStats | null>(null);
   const [showResult, setShowResult] = useState(gameState.completed);
   // Celebrate only on the win that happens this session (not on a reload of a
@@ -51,18 +59,13 @@ export default function HeroGuesserPage() {
   const handleGuess = useCallback((heroName: string) => {
     if (gameState.completed || gameState.guesses.length >= gameState.maxGuesses) return;
 
-    // Resolve against the frozen pool so the guess's attributes match the frozen answer's.
-    const guessHero = getPoolHero(heroName, dateStr) ?? getHeroByName(heroName);
-    if (!guessHero) return;
-
-    const clues = compareHeroes(guessHero, answer);
-    const won = guessHero.name === answer.name;
+    const won = heroName === answer.name;
     const isLast = gameState.guesses.length + 1 >= gameState.maxGuesses;
     const completed = won || isLast;
 
     const newState: HeroGuesserGameState = {
       ...gameState,
-      guesses: [...gameState.guesses, { heroName, clues }],
+      guesses: [...gameState.guesses, { heroName }],
       completed,
       won,
     };
@@ -135,15 +138,22 @@ export default function HeroGuesserPage() {
         <p className="text-xs text-fab-muted">{dayName(dateStr)}</p>
       </div>
 
-      {/* Legend */}
-      <div className="flex items-center gap-3 mb-4 text-[9px] text-fab-dim">
-        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-sm bg-fab-win/40" /> Correct</div>
-        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-sm bg-yellow-500/30" /> Close</div>
-        <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-sm bg-fab-loss/30" /> Wrong</div>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fab-muted">
+        {(["correct", "close", "wrong"] as const).map((result) => (
+          <span key={result} className="flex items-center gap-1.5">
+            <span className={`h-3 w-3 rounded-sm ${CLUE_COLOR[result]}`} />
+            {{ correct: "Right", close: "Close", wrong: "Wrong" }[result]}
+          </span>
+        ))}
+        <span className="flex items-center gap-1">
+          <ArrowUp className="-mr-1.5 h-3 w-3" />
+          <ArrowDown className="h-3 w-3" />
+          Higher or lower
+        </span>
       </div>
 
       <HeroGuesserBoard
-        guesses={gameState.guesses}
+        guesses={guesses}
         maxGuesses={gameState.maxGuesses}
         heroPool={heroPool}
         completed={gameState.completed}
@@ -160,7 +170,7 @@ export default function HeroGuesserPage() {
             stats={stats}
             dateStr={dateStr}
             onShared={triggerShared}
-            guesses={gameState.guesses}
+            guesses={guesses}
             celebrate={celebrate}
           />
         </GameOver>

@@ -150,6 +150,8 @@ export interface HeroInfo {
   life?: number;
   intellect?: number;
   young?: boolean;
+  /** Year of the first printing */
+  debut?: number;
   imageUrl: string;
 }
 

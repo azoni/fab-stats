@@ -3,7 +3,7 @@ import { frozenHeroesFor } from "@/lib/games/frozen-pool";
 import { getTodayDateStr } from "@/lib/fabdoku/puzzle-generator";
 import type { HeroInfo } from "@/types";
 import { mulberry32, dateToSeed } from "@/lib/games/seeded-random";
-import type { HeroGuessClues, ClueResult, NumericClueResult } from "./types";
+import type { Clue, Trait } from "./types";
 
 // Pull from the FROZEN pool for the puzzle's date, not the live hero list — the daily
 // answer is chosen by indexing into this pool, so its size/order must not shift when the
@@ -64,40 +64,41 @@ export function generateDailyHero(dateStr: string): HeroInfo {
   return heroPoolFor(dateStr).byName.get(name)!;
 }
 
-function compareArrays(a: string[], b: string[]): ClueResult {
-  const setA = new Set(a.map((s) => s.toLowerCase()));
-  const setB = new Set(b.map((s) => s.toLowerCase()));
-  // Check exact match (same elements)
-  if (setA.size === setB.size && [...setA].every((x) => setB.has(x))) return "correct";
-  // Check partial overlap
-  if ([...setA].some((x) => setB.has(x))) return "partial";
-  return "wrong";
-}
-
-function compareNumeric(guess: number, answer: number, threshold: number): NumericClueResult {
-  if (guess === answer) return "correct";
-  if (Math.abs(guess - answer) <= threshold) return "close";
-  return "wrong";
-}
-
-// Only compare the main constructed formats that are displayed to the user
-const MAIN_FORMATS = new Set(["classic constructed", "blitz", "living legend"]);
-function mainFormats(formats: string[]): string[] {
-  const f = formats.map((s) => s.toLowerCase()).filter((s) => MAIN_FORMATS.has(s));
-  return f.length > 0 ? f : ["none"];
-}
-
-export function compareHeroes(guess: HeroInfo, answer: HeroInfo): HeroGuessClues {
+/** Close is when one of several is right. */
+function compareLists(guess: string[], answer: string[], between = ", "): Clue {
+  const shared = guess.filter((x) => answer.includes(x)).length;
   return {
-    class: compareArrays(guess.classes, answer.classes),
-    talent: compareArrays(
-      guess.talents.length > 0 ? guess.talents : ["None"],
-      answer.talents.length > 0 ? answer.talents : ["None"]
-    ),
-    age: guess.young === answer.young ? "correct" : "wrong",
-    life: compareNumeric(guess.life ?? 0, answer.life ?? 0, 5),
-    intellect: compareNumeric(guess.intellect ?? 0, answer.intellect ?? 0, 1),
-    formats: compareArrays(mainFormats(guess.legalFormats), mainFormats(answer.legalFormats)),
+    result: shared === guess.length && shared === answer.length ? "correct" : shared > 0 ? "close" : "wrong",
+    text: guess.join(between) || "None",
+  };
+}
+
+/** Close is when it's off by no more than `near`. */
+function compareNumbers(guess = 0, answer = 0, near: number): Clue {
+  if (guess === answer) return { result: "correct", text: String(guess) };
+  return {
+    result: Math.abs(guess - answer) <= near ? "close" : "wrong",
+    text: String(guess),
+    arrow: answer > guess ? "up" : "down",
+  };
+}
+
+const age = (hero: HeroInfo) => (hero.young ? "Young" : "Adult");
+
+/** Of the formats only those that people play with a deck of their own */
+const FORMATS = { "Classic Constructed": "CC", Blitz: "Blitz", "Living Legend": "LL" };
+const formats = (hero: HeroInfo) =>
+  Object.entries(FORMATS).flatMap(([format, short]) => (hero.legalFormats.includes(format) ? [short] : []));
+
+export function compareHeroes(guess: HeroInfo, answer: HeroInfo): Record<Trait, Clue> {
+  return {
+    class: compareLists(guess.classes, answer.classes),
+    talent: compareLists(guess.talents, answer.talents),
+    age: { result: age(guess) === age(answer) ? "correct" : "wrong", text: age(guess) },
+    life: compareNumbers(guess.life, answer.life, 5),
+    intellect: compareNumbers(guess.intellect, answer.intellect, 1),
+    formats: compareLists(formats(guess), formats(answer), "/"),
+    debut: compareNumbers(guess.debut, answer.debut, 1),
   };
 }
 
