@@ -379,6 +379,7 @@ export function CardFaBdokuGame() {
       {showResult && gameState.completed && (
         <GameOver slug="fabdoku-card">
           <FaBdokuResult
+            slug="fabdoku-card"
             gameState={heroGameState}
             stats={stats}
             uniqueness={uniqueness}
@@ -409,6 +410,7 @@ export function CardFaBdokuGame() {
 
       {showYesterdayShare && yesterdayHeroGameState && (
         <FaBdokuShareCard
+          slug="fabdoku-card"
           gameState={yesterdayHeroGameState}
           uniqueness={yesterdayScore}
           onClose={() => setShowYesterdayShare(false)}

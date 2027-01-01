@@ -34,16 +34,19 @@ function DownloadIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+import { GAMES } from "@/lib/games";
 import type { GameState, UniquenessData } from "@/lib/fabdoku/types";
 
 interface FaBdokuShareCardProps {
+  slug: "fabdoku" | "fabdoku-card";
   gameState: GameState;
   uniqueness: UniquenessData | null;
   onClose: () => void;
   onShared?: () => void;
 }
 
-export function FaBdokuShareCard({ gameState, uniqueness, onClose, onShared }: FaBdokuShareCardProps) {
+export function FaBdokuShareCard({ slug, gameState, uniqueness, onClose, onShared }: FaBdokuShareCardProps) {
+  const { label, href } = GAMES.find((game) => game.slug === slug)!;
   const cardRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"idle" | "copying" | "copied" | "downloaded">("idle");
 
@@ -55,10 +58,10 @@ export function FaBdokuShareCard({ gameState, uniqueness, onClose, onShared }: F
     const uniqueLine = uniqueness ? ` · Score: ${uniqueness.score} (${uniqueness.totalPlayers} players)` : "";
     const result = await copyCardImage(cardRef.current, {
       backgroundColor: "#0e0c08",
-      fileName: `fabdoku-${gameState.date}.png`,
-      shareTitle: `FaBdoku ${gameState.date}`,
-      shareText: `FaBdoku ${gameState.date} — ${correctCount}/9${uniqueLine}`,
-      fallbackText: `FaBdoku ${gameState.date}\n${correctCount}/9 in ${gameState.guessesUsed} guesses${uniqueness ? `\nScore: ${uniqueness.score} (${uniqueness.totalPlayers} players as of ${timeStr})` : ""}\nfabstats.net/fabdoku`,
+      fileName: `${slug}-${gameState.date}.png`,
+      shareTitle: `${label} ${gameState.date}`,
+      shareText: `${label} ${gameState.date} — ${correctCount}/9${uniqueLine}`,
+      fallbackText: `${label} ${gameState.date}\n${correctCount}/9 in ${gameState.guessesUsed} guesses${uniqueness ? `\nScore: ${uniqueness.score} (${uniqueness.totalPlayers} players as of ${timeStr})` : ""}\nfabstats.net${href}`,
     });
     setStatus(result === "failed" ? "idle" : "copied");
     if (result !== "failed") {
@@ -70,7 +73,7 @@ export function FaBdokuShareCard({ gameState, uniqueness, onClose, onShared }: F
   async function handleDownload() {
     await downloadCardImage(cardRef.current, {
       backgroundColor: "#0e0c08",
-      fileName: `fabdoku-${gameState.date}.png`,
+      fileName: `${slug}-${gameState.date}.png`,
     });
     onShared?.();
     setStatus("downloaded");
@@ -102,7 +105,7 @@ export function FaBdokuShareCard({ gameState, uniqueness, onClose, onShared }: F
           >
             {/* Title */}
             <div className="text-center mb-3">
-              <h4 className="text-lg font-bold text-fab-gold">FaBdoku</h4>
+              <h4 className="text-lg font-bold text-fab-gold">{label}</h4>
               <p className="text-xs text-fab-muted">{gameState.date}</p>
             </div>
 
@@ -146,7 +149,7 @@ export function FaBdokuShareCard({ gameState, uniqueness, onClose, onShared }: F
 
             {/* Branding */}
             <p className="text-[9px] text-fab-dim text-center mt-3">
-              fabstats.net/fabdoku
+              fabstats.net{href}
             </p>
           </div>
         </div>

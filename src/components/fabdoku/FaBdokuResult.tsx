@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { copyCardImage } from "@/lib/share-image";
 import { WinBurst, CountUp } from "@/components/games/fx";
+import { GAMES } from "@/lib/games";
 import type { GameState, FaBdokuStats, UniquenessData } from "@/lib/fabdoku/types";
 
 function TrophyIcon({ className }: { className?: string }) {
@@ -46,6 +47,7 @@ function ShareIcon({ className }: { className?: string }) {
 }
 
 interface FaBdokuResultProps {
+  slug: "fabdoku" | "fabdoku-card";
   gameState: GameState;
   stats: FaBdokuStats | null;
   uniqueness: UniquenessData | null;
@@ -55,7 +57,8 @@ interface FaBdokuResultProps {
   celebrate?: boolean;
 }
 
-export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrate = false }: FaBdokuResultProps) {
+export function FaBdokuResult({ slug, gameState, stats, uniqueness, onShared, celebrate = false }: FaBdokuResultProps) {
+  const { label, href } = GAMES.find((game) => game.slug === slug)!;
   const [shareStatus, setShareStatus] = useState<"idle" | "sharing" | "shared">("idle");
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -73,7 +76,7 @@ export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrat
     const uniquenessLine = uniqueness
       ? `\nScore: ${uniqueness.score} (${uniqueness.totalPlayers} player${uniqueness.totalPlayers !== 1 ? "s" : ""} as of ${timeStr})`
       : "";
-    return `FaBdoku ${gameState.date}\n${correctCount}/${totalCells}${uniquenessLine}\n\n${grid}\n\nfabstats.net/fabdoku`;
+    return `${label} ${gameState.date}\n${correctCount}/${totalCells}${uniquenessLine}\n\n${grid}\n\nfabstats.net${href}`;
   }
 
   async function handleShare() {
@@ -81,9 +84,9 @@ export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrat
     const uniqueLine = uniqueness ? ` \u00B7 Score: ${uniqueness.score} (${uniqueness.totalPlayers} players)` : "";
     const result = await copyCardImage(cardRef.current, {
       backgroundColor: "#0e0c08",
-      fileName: `fabdoku-${gameState.date}.png`,
-      shareTitle: `FaBdoku ${gameState.date}`,
-      shareText: `FaBdoku ${gameState.date} \u2014 ${correctCount}/9${uniqueLine}`,
+      fileName: `${slug}-${gameState.date}.png`,
+      shareTitle: `${label} ${gameState.date}`,
+      shareText: `${label} ${gameState.date} \u2014 ${correctCount}/9${uniqueLine}`,
       fallbackText: generateShareText(),
     });
     if (result !== "failed") {
@@ -152,7 +155,7 @@ export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrat
             )}
           </div>
           <p className="text-[10px] text-fab-dim text-center mt-1">
-            Lower is better — sum of % who picked same hero per cell
+            Lower is better — sum of % who picked same {slug === "fabdoku" ? "hero" : "card"} per cell
           </p>
           <p className="text-[10px] text-fab-gold/70 text-center mt-1.5">
             Live score — changes as more players complete the puzzle
@@ -168,22 +171,6 @@ export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrat
           </p>
         </div>
       )}
-
-      {/* Mini grid preview */}
-      <div className="grid grid-cols-3 gap-1 w-20 mx-auto mb-4">
-        {gameState.cells.flat().map((cell, i) => (
-          <div
-            key={i}
-            className={`w-6 h-6 rounded-sm ${
-              cell.correct
-                ? "bg-fab-win"
-                : cell.locked
-                ? "bg-fab-loss"
-                : "bg-fab-border"
-            }`}
-          />
-        ))}
-      </div>
 
       {/* Streak info */}
       {stats && (
@@ -223,10 +210,10 @@ export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrat
       )}
 
       {/* Share card preview */}
-      <div className="flex justify-center">
+      <div className="mb-3 flex justify-center">
         <div ref={cardRef} className="bg-[#0e0c08] rounded-lg p-5 border border-fab-border" style={{ width: '320px' }}>
           <div className="text-center mb-3">
-            <h4 className="text-lg font-bold text-fab-gold">FaBdoku</h4>
+            <h4 className="text-lg font-bold text-fab-gold">{label}</h4>
             <p className="text-xs text-fab-muted">{gameState.date}</p>
           </div>
           <div className="grid grid-cols-3 gap-1.5 w-24 mx-auto mb-3">
@@ -243,7 +230,7 @@ export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrat
               </>
             )}
           </div>
-          <p className="text-[9px] text-fab-dim text-center mt-3">fabstats.net/fabdoku</p>
+          <p className="text-[9px] text-fab-dim text-center mt-3">fabstats.net{href}</p>
         </div>
       </div>
 

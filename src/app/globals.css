@@ -906,8 +906,9 @@ html[data-profile-bg="on"] .transparent-cards [class*="bg-fab-surface"][class*="
   background-color: color-mix(in srgb, var(--color-fab-surface) 92%, transparent);
 }
 
-/* Lists that open over the page stay solid: the text under them made names unreadable */
-html .transparent-cards .absolute[class*="bg-fab-surface"][class*="border-fab-border"]:not(nav):not(td):not(tr) {
+/* Lists and windows that open over the page stay solid: the text under them made them hard to read */
+html .transparent-cards .absolute[class*="bg-fab-surface"][class*="border-fab-border"]:not(nav):not(td):not(tr),
+html .transparent-cards .fixed > [class*="bg-fab-surface"][class*="border-fab-border"]:not(nav):not(td):not(tr) {
   background-color: var(--color-fab-surface);
 }
 
