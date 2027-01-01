@@ -1,8 +1,9 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLink, Globe, Monitor, Smartphone, Tablet } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useMatches } from "@/hooks/useMatches";
 import { storeFor, type Device } from "@/lib/device";
 import { STORE_PAGES } from "@/lib/gem-extension";
 import { copyText, hasShareSheet, shareLink } from "@/lib/share-image";
@@ -21,7 +22,18 @@ const LINK = "font-semibold text-fab-gold hover:underline";
  * that's the account, above this.
  */
 export function FirstImport({ device }: { device: Device }) {
+  const { refreshMatches } = useMatches();
   const store = storeFor(device);
+
+  // The matches come in through a new tab. Whoever returns to this one is no newcomer any more.
+  useEffect(() => {
+    const isBack = () => {
+      if (document.visibilityState === "visible") refreshMatches().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", isBack);
+    return () => document.removeEventListener("visibilitychange", isBack);
+  }, [refreshMatches]);
+
   return store ? <WithExtension device={device} store={store} /> : <WithBookmark device={device} />;
 }
 
