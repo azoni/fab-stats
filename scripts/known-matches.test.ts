@@ -16,6 +16,7 @@ test("a GEM ID is found in what people type or paste", () => {
   assert.equal(readGemId(" 1234 5678 "), "12345678");
   assert.equal(readGemId("GEM ID: 12345678"), "12345678");
   assert.equal(readGemId("Example, Sam (12345678)"), "12345678");
+  assert.equal(readGemId("Player 2: Example, Sam (12345678)"), "12345678");
   assert.equal(readGemId("54321"), "54321"); // some early players have a short one
   for (const wrong of ["", "sam", "123", "sam@example.com", "1234567890123456"]) assert.equal(readGemId(wrong), null);
 });
@@ -40,6 +41,24 @@ test("an event counts once, whoever was there, and two on one day are two", () =
     record("sam", "2026-04-01", Win, "Armory Example Town | Round 1"),
   ])!;
   assert.equal(known.events, 3);
+});
+
+test("an event is the same one under its short name", () => {
+  const known = sumUp([
+    record("sam", "2026-03-01", Win, "RtN Example Town | Round 1 | Rating: -3"),
+    record("alex", "2026-03-01", Win, "Road to Nationals Example Town | Round 2"),
+  ])!;
+  assert.deepEqual([known.events, known.matches], [1, 2]);
+});
+
+test("somebody with two accounts counts once", () => {
+  const known = sumUp([
+    record("sam", "2026-03-01", Win),
+    record("sam", "2026-03-01", Win),
+    record("alex", "2026-03-01", Win),
+    record("sam", "2026-03-08", Win),
+  ])!;
+  assert.deepEqual([known.matches, known.losses, known.opponents], [3, 3, 2]);
 });
 
 test("the years are those the matches were played in", () => {

@@ -1,4 +1,5 @@
-import type { MatchRecord } from "@/types";
+import { eventNameKey } from "./event-name";
+import { matchFingerprint } from "./match-dedup";
 import { splitNotes } from "./match-notes";
 
 /**
@@ -22,12 +23,20 @@ export interface KnownMatches {
 /** When Flesh and Blood came out. A few records have an impossible day, or none: they're in no year. */
 const FIRST_YEAR = "2019";
 
-/** A match as the opponent `by` recorded it. */
-export type OpponentsRecord = Pick<MatchRecord, "date" | "result" | "notes"> & { by: string };
+/** A match as the opponent `by` recorded it. Two accounts of one person have the same `by`. */
+export interface OpponentsRecord {
+  by: string;
+  date: string;
+  notes: string;
+  /** "win", "loss", "draw" or "bye", as the opponent sees it */
+  result: string;
+}
 
 /** Most have 8 digits, those of some early players have 5. People paste "GEM ID: 12345678", too. */
 export function readGemId(text: string): string | null {
-  const digits = text.replace(/\D/g, "");
+  const numbers = text.split(/\D+/);
+  // What was pasted can have another number in it: "Player 2: 12345678"
+  const digits = numbers.find((n) => n.length === 8) ?? numbers.join("");
   return /^\d{4,10}$/.test(digits) ? digits : null;
 }
 
@@ -37,14 +46,19 @@ export function sumUp(records: OpponentsRecord[]): KnownMatches | null {
   const events = new Set<string>();
   const opponents = new Set<string>();
   const years: Record<string, number> = {};
+  const seen = new Set<string>();
   for (const { by, date, notes, result } of records) {
-    if ((result as string) === "loss") known.wins++;
-    else if ((result as string) === "win") known.losses++;
-    else if ((result as string) === "draw") known.draws++;
+    // From two accounts of one opponent
+    const match = `${by}|${matchFingerprint({ date, notes, result })}`;
+    if (seen.has(match)) continue;
+    seen.add(match);
+    if (result === "loss") known.wins++;
+    else if (result === "win") known.losses++;
+    else if (result === "draw") known.draws++;
     else continue;
     known.matches++;
     opponents.add(by);
-    events.add(`${date} ${splitNotes(notes).event.toLowerCase()}`);
+    events.add(`${date} ${eventNameKey(splitNotes(notes).event)}`);
     const year = /^20\d\d/.exec(date)?.[0];
     if (year && year >= FIRST_YEAR) years[year] = (years[year] ?? 0) + 1;
   }
