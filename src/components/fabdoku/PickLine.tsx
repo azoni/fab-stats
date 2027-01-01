@@ -4,11 +4,12 @@ import type { CardInfo, HeroInfo } from "@/types";
 
 const PICTURE = "h-8 w-8 shrink-0 rounded object-cover";
 
-const PITCH_DOT: Record<number, string> = {
-  1: "bg-red-500",
-  2: "bg-yellow-400",
-  3: "bg-blue-500",
-  4: "bg-purple-500",
+/** The color of a card by what it pitches for */
+export const PITCH: Record<number, { name: string; dot: string }> = {
+  1: { name: "Red", dot: "bg-red-500" },
+  2: { name: "Yellow", dot: "bg-yellow-400" },
+  3: { name: "Blue", dot: "bg-blue-500" },
+  4: { name: "Purple", dot: "bg-purple-500" },
 };
 
 /** A hero in a list of FaBdoku: picture, name and what it is. */
@@ -58,7 +59,12 @@ export function CardLine({ card, pitches, isMarked }: { card: CardInfo; pitches:
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           {pitches.map((pitch) => (
-            <div key={pitch} className={`h-2.5 w-2.5 shrink-0 rounded-full ${PITCH_DOT[pitch]}`} />
+            <div
+              key={pitch}
+              role="img"
+              aria-label={PITCH[pitch]?.name}
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${PITCH[pitch]?.dot}`}
+            />
           ))}
           <p className={`truncate text-sm font-medium ${isMarked ? "text-fab-gold" : "text-fab-text"}`}>{card.name}</p>
         </div>

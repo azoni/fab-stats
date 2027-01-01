@@ -4,6 +4,7 @@ import { useState } from "react";
 import { getCardById } from "@/lib/cards";
 import { cdnImageUrl, swapToOriginalOnce } from "@/lib/image-cdn";
 import { PctOverlay } from "./PctOverlay";
+import { PITCH } from "./PickLine";
 
 function PlusIcon({ className }: { className?: string }) {
   return (
@@ -28,13 +29,6 @@ function XIcon({ className }: { className?: string }) {
     </svg>
   );
 }
-
-const PITCH_DOT: Record<number, string> = {
-  1: "bg-red-500",
-  2: "bg-yellow-400",
-  3: "bg-blue-500",
-  4: "bg-purple-500",
-};
 
 interface CardCellProps {
   cardId: string | null;
@@ -93,12 +87,13 @@ export function CardCell({
     : "border-fab-loss ring-1 ring-fab-loss/30";
 
   const shortName = card?.name.split(",")[0] ?? cardId;
+  const color = card?.pitch ? PITCH[card.pitch] : undefined;
 
   return (
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${shortName}. ${finished ? "What else fits" : "Replace it:"} ${label}${finished ? "?" : ""}`}
+      aria-label={`${color ? `${color.name} ` : ""}${shortName}, ${correct ? "right" : "wrong"}. ${finished ? "What else fits" : "Replace it:"} ${label}${finished ? "?" : ""}`}
       onClick={onClick}
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
@@ -136,8 +131,8 @@ export function CardCell({
         )}
       </div>
       {/* Pitch dot */}
-      {card?.pitch && (
-        <div className={`absolute top-0.5 left-0.5 sm:top-1 sm:left-1 w-3 h-3 rounded-full ${PITCH_DOT[card.pitch]} ring-1 ring-black/30`} />
+      {color && (
+        <div className={`absolute top-0.5 left-0.5 sm:top-1 sm:left-1 w-3 h-3 rounded-full ${color.dot} ring-1 ring-black/30`} />
       )}
       {pct !== undefined && <PctOverlay pct={pct} delayMs={revealDelayMs} />}
       {/* Card name overlay */}

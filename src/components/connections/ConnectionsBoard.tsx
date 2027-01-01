@@ -187,6 +187,8 @@ export function ConnectionsBoard({
 
     // The same four again can only be a slip: it costs nothing
     if (guesses.some((guess) => guess.words.every((w) => selected.has(w)))) {
+      // The second click of a double click doesn't take "One away!" off the page
+      if (note || justMissed) return;
       showNote("Already guessed");
       haptic("light");
       return;
@@ -243,7 +245,7 @@ export function ConnectionsBoard({
     onGuess(words);
     // After a miss the four stay chosen: mostly only one of them has to be changed
     if (isCorrect) setSelected(new Set());
-  }, [selected, completed, guesses, solvedGroups, mistakes, puzzle, onGuess, showNote, play, haptic]);
+  }, [selected, completed, guesses, note, justMissed, solvedGroups, mistakes, puzzle, onGuess, showNote, play, haptic]);
 
   const handleDeselectAll = useCallback(() => {
     setSelected(new Set());

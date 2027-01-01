@@ -31,6 +31,7 @@ export function TriviaBoard({
   const { play, haptic } = useGameFx();
   const text = useRef<HTMLParagraphElement>(null);
   const next = useRef<HTMLButtonElement>(null);
+  const wentOnAt = useRef(0);
   const question: TriviaQuestion | undefined = questions[at];
   const answer: TriviaAnswer | undefined = answers[at];
 
@@ -84,7 +85,10 @@ export function TriviaBoard({
         {question.options.map((option, i) => (
           <button
             key={i}
-            onClick={() => pick(i)}
+            onClick={(e) => {
+              // The second tap of a double tap on "Next question" isn't an answer
+              if (e.timeStamp - wentOnAt.current > 400) pick(i);
+            }}
             disabled={!!answer}
             className={`w-full rounded-lg border px-4 py-3 text-left text-sm text-fab-text transition-all ${
               answer
@@ -101,7 +105,8 @@ export function TriviaBoard({
       {answer && (
         <button
           ref={next}
-          onClick={() => {
+          onClick={(e) => {
+            wentOnAt.current = e.timeStamp;
             onNext();
             text.current?.focus({ preventScroll: true });
           }}

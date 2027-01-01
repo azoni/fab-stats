@@ -96,7 +96,7 @@ export function FaBdokuCell({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${shortName}. ${finished ? "What else fits" : "Replace it:"} ${label}${finished ? "?" : ""}`}
+      aria-label={`${shortName}, ${correct ? "right" : "wrong"}. ${finished ? "What else fits" : "Replace it:"} ${label}${finished ? "?" : ""}`}
       onClick={onClick}
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
