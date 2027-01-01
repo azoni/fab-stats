@@ -35,6 +35,7 @@ export function MissingEvents({ uid, count }: { uid: string; count: number }) {
   return (
     <section
       aria-label="Events that aren't here yet"
+      data-missing-events="" // so the pack below doesn't ask the same again
       className="flex items-start gap-3 rounded-lg border border-fab-gold/40 bg-fab-surface px-4 py-3"
     >
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 gap-y-3">

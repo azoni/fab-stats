@@ -98,7 +98,12 @@ export function PackTeaser({
         <div className={`min-w-0 py-5 sm:pr-0 ${afterImport ? "pr-4" : "pr-10"}`}>
           <h2 className={`${css.title} text-[1.4rem] sm:text-[1.75rem]`}>{title}</h2>
           <p className={`${css.text} mt-1.5`}>{text}</p>
-          {contents && !afterImport && <NewerMatchesHint matches={pack.yearMatches} className="mt-1.5" />}
+          {contents && !afterImport && (
+            <NewerMatchesHint
+              matches={pack.yearMatches}
+              className="mt-1.5 group-has-[[data-missing-events]]/home:hidden"
+            />
+          )}
         </div>
         <div
           className={`col-span-2 flex flex-wrap gap-2.5 px-4 pb-4 sm:col-span-1 sm:p-0 ${afterImport ? "" : "sm:pr-5"}`}
