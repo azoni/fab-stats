@@ -1,8 +1,10 @@
 "use client";
 import { notifyGameSaveFailure } from "@/lib/games/save-notify";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
+import { GameOver } from "@/components/games/GameOver";
 import { ConnectionsBoard } from "@/components/connections/ConnectionsBoard";
 import { ConnectionsResult } from "@/components/connections/ConnectionsResult";
 import { ConnectionsShareCard } from "@/components/connections/ConnectionsShareCard";
@@ -15,18 +17,14 @@ import { detectTierUp } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
 import { useGameFx } from "@/components/games/fx";
+import { dayName } from "@/lib/games/date";
 import type { ConnectionsGameState, ConnectionsStats, ConnectionsGuess } from "@/lib/connections/types";
-
-function getTodayDateStr(): string {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
-}
 
 export default function ConnectionsPage() {
   const { user, profile } = useAuth();
-  const dateStr = getTodayDateStr();
-  const puzzle = generateDailyPuzzle(dateStr);
-  const shuffledWords = getShuffledWords(puzzle, dateStr);
+  const { day: dateStr } = useGameDay();
+  const puzzle = useMemo(() => generateDailyPuzzle(dateStr), [dateStr]);
+  const shuffledWords = useMemo(() => getShuffledWords(puzzle, dateStr), [puzzle, dateStr]);
 
   const [gameState, setGameState] = useState<ConnectionsGameState>(() => {
     if (typeof window === "undefined") return createFreshGameState(dateStr);
@@ -166,15 +164,15 @@ export default function ConnectionsPage() {
   const solveOrder = gameState.solvedGroups.map((gi) => puzzle.groups[gi].difficulty);
 
   return (
-    <div className="max-w-lg mx-auto py-4 px-4">
+    <div className="mx-auto max-w-lg sm:p-4">
       <GameNav current="connections" />
 
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-lg font-bold text-fab-text">FaB Connections</h1>
-          <p className="text-[10px] text-fab-dim">Find four groups of four</p>
+          <p className="text-xs text-fab-muted">Find four groups of four</p>
         </div>
-        <p className="text-[10px] text-fab-dim">{dateStr}</p>
+        <p className="text-xs text-fab-muted">{dayName(dateStr)}</p>
       </div>
 
       <ConnectionsBoard
@@ -188,7 +186,7 @@ export default function ConnectionsPage() {
       />
 
       {showResult && (
-        <div className="mt-4">
+        <GameOver slug="connections">
           <ConnectionsResult
             won={gameState.won}
             mistakes={gameState.mistakes}
@@ -198,7 +196,7 @@ export default function ConnectionsPage() {
             onShare={() => setShowShare(true)}
             celebrate={celebrate}
           />
-        </div>
+        </GameOver>
       )}
 
       {showShare && (

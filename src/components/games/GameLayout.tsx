@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { GameDay } from "@/components/games/GameDay";
 import { PageWithText } from "@/components/layout/PageWithText";
 import { GAMES } from "@/lib/games";
 
@@ -21,11 +22,13 @@ const TEXT: Record<string, string> = {
     "A memory game with Flesh and Blood cards: turn the cards over and find the 8 pairs in a 4x4 grid of ninja cards.",
 };
 
-/** For the layout.tsx of a game: the game, and a text about it that's in the HTML. */
+/** For the layout.tsx of a game: the game with the day it's played for, and a text about it that's in the HTML. */
 export function GameLayout({ slug, children }: { slug: string; children: ReactNode }) {
-  const { label } = GAMES.find((g) => g.slug === slug)!;
+  const { label, href } = GAMES.find((g) => g.slug === slug)!;
+  // FaBdoku's page has two games
+  const slugs = GAMES.filter((g) => g.href.split("?")[0] === href).map((g) => g.slug);
   return (
-    <PageWithText page={children} title={`About ${label}`}>
+    <PageWithText page={<GameDay slugs={slugs}>{children}</GameDay>} title={`About ${label}`}>
       <p>{TEXT[slug]}</p>
       <p>
         There is a new puzzle every day at midnight UTC, the same one for everybody. It&apos;s free, and you don&apos;t

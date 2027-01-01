@@ -1,19 +1,9 @@
 "use client";
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState } from "react";
 import { copyCardImage } from "@/lib/share-image";
 import { WinBurst, CountUp } from "@/components/games/fx";
 import type { HeroGuesserStats, HeroGuess } from "@/lib/heroguesser/types";
 import type { HeroInfo } from "@/types";
-
-function getNextPuzzleCountdown(): string {
-  const now = new Date();
-  const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  const diff = tomorrow.getTime() - now.getTime();
-  const h = Math.floor(diff / 3600000);
-  const m = Math.floor((diff % 3600000) / 60000);
-  const s = Math.floor((diff % 60000) / 1000);
-  return `${h}h ${m}m ${s}s`;
-}
 
 function CheckIcon({ className }: { className?: string }) {
   return (
@@ -77,14 +67,8 @@ export function HeroGuesserResult({
   onShared?: () => void;
   celebrate?: boolean;
 }) {
-  const [countdown, setCountdown] = useState(getNextPuzzleCountdown());
   const cardRef = useRef<HTMLDivElement>(null);
   const [shareStatus, setShareStatus] = useState<"idle" | "shared">("idle");
-
-  useEffect(() => {
-    const id = setInterval(() => setCountdown(getNextPuzzleCountdown()), 1000);
-    return () => clearInterval(id);
-  }, []);
 
   async function handleShare() {
     const text = buildShareText(dateStr, won, guesses, maxGuesses);
@@ -211,13 +195,10 @@ export function HeroGuesserResult({
       {/* Share button */}
       <button
         onClick={handleShare}
-        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-fab-gold text-fab-bg rounded-lg text-sm font-semibold hover:brightness-110 transition-all"
+        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-fab-gold/15 text-fab-gold rounded-lg text-sm font-semibold hover:bg-fab-gold/25 transition-colors"
       >
         {shareStatus === "shared" ? (<><CheckIcon className="w-3.5 h-3.5" /> Shared!</>) : (<><ShareIcon className="w-3.5 h-3.5" /> Share</>)}
       </button>
-
-      {/* Countdown */}
-      <p className="text-center text-[10px] text-fab-dim">Next puzzle in {countdown}</p>
     </div>
   );
 }

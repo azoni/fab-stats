@@ -1,49 +1,72 @@
 /**
- * Overall daily-play streak helpers, shared by the games hub and the daily
- * share card. localStorage-based: consecutive days on which at least one
- * visible game was completed. Free + client-side — no Firestore reads.
+ * The days on which at least one daily game was finished, and how many of them in a row. Here it's what
+ * this browser knows; signed-in players have their days on the server too (activity.ts).
  */
-import { VISIBLE_GAMES } from "@/lib/games";
+import { GAMES } from "@/lib/games";
+import { getDateOffset, getTodayDateStr } from "@/lib/games/date";
+import { completedOn } from "@/lib/games/saved";
 
-export function getTodayDateStr(): string {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
+const KEY = "games-played-days";
+
+interface Note {
+  /** Whose days they are, null as long as nobody has signed in here */
+  uid: string | null;
+  days: string[];
 }
 
-export function dateOffsetStr(dateStr: string, days: number): string {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + days));
-  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
-}
-
-export function completedOn(slug: string, dateStr: string): boolean {
+function readNote(): Note {
   try {
-    const raw = localStorage.getItem(`${slug}-${dateStr}`);
-    // Games persist state on the first move, so key-existence over-counts
-    // abandoned games as "done". Require an explicit completion flag.
-    return raw ? JSON.parse(raw).completed === true : false;
+    const note = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    if (Array.isArray(note?.days)) return { uid: note.uid ?? null, days: note.days };
   } catch {
-    return false;
+    // Storage blocked or not ours
+  }
+  return { uid: null, days: [] };
+}
+
+/** Finished games of the last week, the results are still there */
+function daysWithResults(): string[] {
+  try {
+    return Object.keys(localStorage).flatMap((key) => {
+      const day = key.slice(-10);
+      return GAMES.some(({ slug }) => key === `${slug}-${day}` && completedOn(slug, day)) ? [day] : [];
+    });
+  } catch {
+    return [];
   }
 }
 
-export function playedAnyOn(dateStr: string): boolean {
-  return VISIBLE_GAMES.some((g) => completedOn(g.slug, dateStr));
+/**
+ * All days on which a daily game was finished in this browser, oldest first. `uid` is null for a guest.
+ * What a guest has played goes to the first account that signs in, but never one account's days to another.
+ */
+export function playedDays(uid: string | null): string[] {
+  const note = readNote();
+  const isSomebodyElses = !!uid && !!note.uid && note.uid !== uid;
+  return [...new Set([...(isSomebodyElses ? [] : note.days), ...daysWithResults()])].sort();
+}
+
+/** Writes days down for good. The games throw their results away after a week, and no streak got past that. */
+export function rememberDays(days: string[], uid: string | null): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ uid: uid ?? readNote().uid, days } satisfies Note));
+  } catch {
+    // Storage full or blocked
+  }
 }
 
 /**
- * Consecutive days with at least one game completed. Counts today if done,
- * and doesn't break until a full day is actually missed (an as-yet-unplayed
- * today still shows the streak earned through yesterday).
+ * Days in a row up to now. Today counts if it's among them, and if it isn't yet, nothing is lost:
+ * the streak only breaks when a whole day was missed.
  */
-export function computeOverallStreak(): number {
-  if (typeof window === "undefined") return 0;
+export function computeStreakFromDates(dates: Iterable<string>): number {
+  const days = new Set(dates);
   const today = getTodayDateStr();
-  let cursor = playedAnyOn(today) ? today : dateOffsetStr(today, -1);
+  let day = days.has(today) ? today : getDateOffset(today, -1);
   let streak = 0;
-  for (let i = 0; i < 400 && playedAnyOn(cursor); i++) {
+  while (days.has(day)) {
     streak++;
-    cursor = dateOffsetStr(cursor, -1);
+    day = getDateOffset(day, -1);
   }
   return streak;
 }

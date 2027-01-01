@@ -1,8 +1,10 @@
 "use client";
 import { notifyGameSaveFailure } from "@/lib/games/save-notify";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
+import { GameOver } from "@/components/games/GameOver";
 import { TimelineBoard } from "@/components/timeline/TimelineBoard";
 import { TimelineResult } from "@/components/timeline/TimelineResult";
 import { TimelineShareCard } from "@/components/timeline/TimelineShareCard";
@@ -16,18 +18,14 @@ import { detectTierUp } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
 import { useGameFx } from "@/components/games/fx";
+import { dayName } from "@/lib/games/date";
 import type { TimelineGameState, TimelineStats, TimelinePlacement } from "@/lib/timeline/types";
 import type { TimelineItem } from "@/lib/timeline/types";
 
-function getTodayDateStr(): string {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
-}
-
 export default function TimelinePage() {
   const { user, profile } = useAuth();
-  const dateStr = getTodayDateStr();
-  const items = generateDailyTimeline(dateStr);
+  const { day: dateStr } = useGameDay();
+  const items = useMemo(() => generateDailyTimeline(dateStr), [dateStr]);
 
   const [gameState, setGameState] = useState<TimelineGameState>(() => {
     if (typeof window === "undefined") return createFreshGameState(dateStr);
@@ -147,15 +145,15 @@ export default function TimelinePage() {
   const correctCount = gameState.placements.filter((p) => p.correct).length;
 
   return (
-    <div className="max-w-lg mx-auto py-4 px-4">
+    <div className="mx-auto max-w-lg sm:p-4">
       <GameNav current="timeline" />
 
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-lg font-bold text-fab-text">FaB Timeline</h1>
-          <p className="text-[10px] text-fab-dim">{ITEMS_PER_GAME} events · {STARTING_LIVES} lives</p>
+          <p className="text-xs text-fab-muted">{ITEMS_PER_GAME} events · {STARTING_LIVES} lives</p>
         </div>
-        <p className="text-[10px] text-fab-dim">{dateStr}</p>
+        <p className="text-xs text-fab-muted">{dayName(dateStr)}</p>
       </div>
 
       <TimelineBoard
@@ -168,7 +166,7 @@ export default function TimelinePage() {
       />
 
       {showResult && (
-        <div className="mt-4">
+        <GameOver slug="timeline">
           <TimelineResult
             won={gameState.won}
             correctPlacements={correctCount}
@@ -178,7 +176,7 @@ export default function TimelinePage() {
             onShare={() => setShowShare(true)}
             celebrate={celebrate}
           />
-        </div>
+        </GameOver>
       )}
 
       {showShare && (

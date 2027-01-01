@@ -4,7 +4,9 @@ import { notifyGameSaveFailure } from "@/lib/games/save-notify";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
+import { GameOver } from "@/components/games/GameOver";
 import { CardFaBdokuGame } from "@/components/fabdoku/CardFaBdokuGame";
 
 function GridIcon({ className }: { className?: string }) {
@@ -28,11 +30,8 @@ import { FaBdokuResult } from "@/components/fabdoku/FaBdokuResult";
 import { FaBdokuShareCard } from "@/components/fabdoku/FaBdokuShareCard";
 import { FaBdokuRecap } from "@/components/fabdoku/FaBdokuRecap";
 import { AdminPicksViewer } from "@/components/fabdoku/AdminPicksViewer";
-import {
-  generateDailyPuzzle,
-  getTodayDateStr,
-  getYesterdayDateStr,
-} from "@/lib/fabdoku/puzzle-generator";
+import { generateDailyPuzzle } from "@/lib/fabdoku/puzzle-generator";
+import { dayName, getDateOffset } from "@/lib/games/date";
 import {
   loadGameState,
   saveGameState,
@@ -71,8 +70,8 @@ export default function FaBdokuPage() {
   const { user, profile, isAdmin } = useAuth();
   const searchParams = useSearchParams();
   const mode = searchParams.get("mode") === "cards" ? "cards" : "heroes";
-  const dateStr = useMemo(() => getTodayDateStr(), []);
-  const yesterdayStr = useMemo(() => getYesterdayDateStr(), []);
+  const { day: dateStr } = useGameDay();
+  const yesterdayStr = getDateOffset(dateStr, -1);
   const puzzle = useMemo(() => generateDailyPuzzle(dateStr), [dateStr]);
   const yesterdayPuzzle = useMemo(() => generateDailyPuzzle(yesterdayStr), [yesterdayStr]);
 
@@ -331,8 +330,8 @@ export default function FaBdokuPage() {
   // Card mode renders a separate component entirely
   if (mode === "cards") {
     return (
-      <div className="max-w-lg mx-auto px-3 sm:px-4 py-4 sm:py-6">
-        <GameNav current="fabdoku" />
+      <div className="mx-auto max-w-lg sm:p-4">
+        <GameNav current="fabdoku-card" />
 
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
@@ -400,7 +399,7 @@ export default function FaBdokuPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-3 sm:px-4 py-4 sm:py-6">
+    <div className="mx-auto max-w-lg sm:p-4">
       <GameNav current="fabdoku" />
 
       {/* Header */}
@@ -466,9 +465,7 @@ export default function FaBdokuPage() {
 
       {/* Guesses remaining */}
       <div className="flex items-center justify-between mb-3 px-1">
-        <p className="text-xs text-fab-muted">
-          {gameState.date}
-        </p>
+        <p className="text-xs text-fab-muted">{dayName(gameState.date)}</p>
         <div className="flex items-center gap-2">
           <div className="flex gap-0.5">
             {Array.from({ length: gameState.maxGuesses }, (_, i) => (
@@ -563,13 +560,15 @@ export default function FaBdokuPage() {
 
       {/* Result panel (shown when game is over) */}
       {showResult && gameState.completed && (
-        <FaBdokuResult
-          gameState={gameState}
-          stats={stats}
-          uniqueness={uniqueness}
-          onShared={() => triggerShared(gameState, dateStr, uniqueness)}
-          celebrate={celebrate}
-        />
+        <GameOver slug="fabdoku">
+          <FaBdokuResult
+            gameState={gameState}
+            stats={stats}
+            uniqueness={uniqueness}
+            onShared={() => triggerShared(gameState, dateStr, uniqueness)}
+            celebrate={celebrate}
+          />
+        </GameOver>
       )}
 
       {/* Admin buttons */}

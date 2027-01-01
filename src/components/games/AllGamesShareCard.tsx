@@ -2,97 +2,22 @@
 import { useRef, useState } from "react";
 import { VISIBLE_GAMES as GAMES } from "@/lib/games";
 import { copyCardImage, downloadCardImage } from "@/lib/share-image";
-import { computeOverallStreak, getTodayDateStr } from "@/lib/games/streak";
-
-function formatMs(ms: number): string {
-  const totalSecs = Math.floor((ms || 0) / 1000);
-  const m = Math.floor(totalSecs / 60);
-  return `${m}:${String(totalSecs % 60).padStart(2, "0")}`;
-}
+import { getTodayDateStr } from "@/lib/games/date";
+import { resultOf } from "@/lib/games/saved";
 
 interface GameResult {
   slug: string;
   label: string;
   color: string;
-  completed: boolean;
   won: boolean;
-  detail: string; // e.g. "7/10", "5/5", "3 lives"
+  detail: string; // e.g. "7/10", "1 mistake", "3 lives left"
 }
 
-function loadTodayResults(): GameResult[] {
-  if (typeof window === "undefined") return [];
-  const today = getTodayDateStr();
-  const results: GameResult[] = [];
-
-  for (const game of GAMES) {
-    const key = `${game.slug}-${today}`;
-    try {
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-      const state = JSON.parse(raw);
-      if (!state.completed) continue;
-
-      let detail = "";
-      switch (game.slug) {
-        case "fabdoku":
-          detail = `${state.score ?? 9}/9`;
-          break;
-        case "crossword":
-          detail = state.won ? (state.elapsedSeconds ? `${Math.floor(state.elapsedSeconds / 60)}:${String(state.elapsedSeconds % 60).padStart(2, "0")}` : "Solved") : "DNF";
-          break;
-        case "heroguesser":
-          detail = state.won ? `${(state.guesses?.length ?? 0)}/6` : "X/6";
-          break;
-        case "matchupmania":
-          detail = `${state.score ?? 0}/10`;
-          break;
-        case "trivia":
-          detail = `${state.score ?? 0}/5`;
-          break;
-        case "timeline":
-          detail = state.won ? `${state.lives ?? 0} lives` : "0 lives";
-          break;
-        case "connections":
-          detail = state.won ? `${state.mistakesRemaining ?? 0}/4 left` : `${4 - (state.mistakesRemaining ?? 0)} mistakes`;
-          break;
-        case "rhinarsrampage":
-          detail = `${state.score ?? 0}/${state.currentTargetHP ?? "?"} dmg`;
-          break;
-        case "kayosknockout":
-          detail = `${state.score ?? state.totalDamage ?? 0}/${state.targetHP ?? "?"} dmg`;
-          break;
-        case "brutebrawl":
-          detail = `${state.totalDamage ?? 0}/${state.targetDamage ?? "?"} dmg`;
-          break;
-        case "fabdoku-card": {
-          const cells: { correct?: boolean }[] = Array.isArray(state.cells) ? state.cells.flat() : [];
-          detail = `${cells.filter((c) => c && c.correct).length}/9`;
-          break;
-        }
-        case "shadowstrike":
-          detail = `${state.flips ?? 0} flips · ${formatMs(state.elapsedMs)}`;
-          break;
-        case "ninjacombo":
-          detail = `${state.totalDamage ?? 0}/${state.targetDamage ?? "?"} dmg`;
-          break;
-        case "bladedash":
-          detail = state.won ? formatMs(state.elapsedMs) : "DNF";
-          break;
-      }
-
-      results.push({
-        slug: game.slug,
-        label: game.label,
-        color: game.color,
-        completed: true,
-        won: state.won,
-        detail,
-      });
-    } catch {
-      // skip
-    }
-  }
-  return results;
+function loadResults(day: string): GameResult[] {
+  return GAMES.flatMap(({ slug, label, color }) => {
+    const result = resultOf(slug, day);
+    return result ? [{ slug, label, color, won: result.won, detail: result.text }] : [];
+  });
 }
 
 function buildShareText(results: GameResult[], dateStr: string, streak: number): string {
@@ -102,14 +27,11 @@ function buildShareText(results: GameResult[], dateStr: string, streak: number):
   return `FaB Stats Daily Games ${dateStr}\n${wins}/${results.length} won${streakLine}\n\n${lines.join("\n")}\n\nfabstats.net/games`;
 }
 
-export function AllGamesShareCard({ onClose, streak: streakProp }: { onClose: () => void; streak?: number }) {
+export function AllGamesShareCard({ onClose, streak }: { onClose: () => void; streak: number }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<"idle" | "copied" | "downloaded">("idle");
   const dateStr = getTodayDateStr();
-  const results = loadTodayResults();
-  // Prefer the hub's server-merged streak (survives device switches); fall
-  // back to the local computation when no prop is passed.
-  const streak = streakProp ?? computeOverallStreak();
+  const results = loadResults(dateStr);
 
   const wins = results.filter((r) => r.won).length;
   const allWon = wins === results.length && results.length > 0;

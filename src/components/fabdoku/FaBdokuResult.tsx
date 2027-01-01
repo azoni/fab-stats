@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState } from "react";
 import { copyCardImage } from "@/lib/share-image";
 import { WinBurst, CountUp } from "@/components/games/fx";
 import type { GameState, FaBdokuStats, UniquenessData } from "@/lib/fabdoku/types";
@@ -57,32 +57,10 @@ interface FaBdokuResultProps {
 
 export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrate = false }: FaBdokuResultProps) {
   const [shareStatus, setShareStatus] = useState<"idle" | "sharing" | "shared">("idle");
-  const [countdown, setCountdown] = useState("");
   const cardRef = useRef<HTMLDivElement>(null);
 
   const correctCount = gameState.cells.flat().filter((c) => c.correct).length;
   const totalCells = 9;
-
-  // Countdown to next puzzle (UTC midnight, matching puzzle reset)
-  useEffect(() => {
-    function updateCountdown() {
-      const now = new Date();
-      const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-      const diff = tomorrow.getTime() - now.getTime();
-
-      const h = Math.floor(diff / (1000 * 60 * 60));
-      const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const s = Math.floor((diff % (1000 * 60)) / 1000);
-
-      setCountdown(
-        `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
-      );
-    }
-
-    updateCountdown();
-    const interval = setInterval(updateCountdown, 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   function generateShareText() {
     const grid = gameState.cells
@@ -121,7 +99,7 @@ export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrat
   const flawless = gameState.won && gameState.guessesUsed === totalCells;
 
   return (
-    <div className="relative overflow-hidden bg-fab-surface border border-fab-border rounded-xl p-5 mt-4 max-w-[400px] mx-auto">
+    <div className="relative overflow-hidden bg-fab-surface border border-fab-border rounded-lg p-4">
       {gameState.won && celebrate && <WinBurst count={flawless ? 40 : 26} />}
       {/* Header */}
       <div className="relative text-center mb-4">
@@ -272,7 +250,7 @@ export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrat
       {/* Actions */}
       <button
         onClick={handleShare}
-        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-fab-gold text-fab-bg rounded-lg text-sm font-semibold hover:brightness-110 transition-all"
+        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-fab-gold/15 text-fab-gold rounded-lg text-sm font-semibold hover:bg-fab-gold/25 transition-colors"
       >
         {shareStatus === "shared" ? (
           <>
@@ -286,16 +264,6 @@ export function FaBdokuResult({ gameState, stats, uniqueness, onShared, celebrat
           </>
         )}
       </button>
-
-      {/* Next puzzle countdown */}
-      <div className="mt-4 pt-3 border-t border-fab-border text-center">
-        <p className="text-[10px] text-fab-dim uppercase tracking-wider mb-0.5">
-          Next puzzle in
-        </p>
-        <p className="text-lg font-bold text-fab-text font-mono">
-          {countdown}
-        </p>
-      </div>
     </div>
   );
 }

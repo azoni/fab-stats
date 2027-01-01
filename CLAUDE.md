@@ -136,6 +136,12 @@ Connections, Trivia, Timeline, Hero Guesser and the crossword deal their puzzles
 
 New puzzles go to the END of their bank and into a new era with a first day in the future. Put into an existing era, or moved, removed or renumbered, they change days that people have played. `scripts/daily-deal.test.ts` notices, and also if something new has no era and so never comes up.
 
+## The Day of a Game
+
+At midnight UTC, in the middle of the afternoon in America, the puzzles change, and nobody's puzzle may change under their hands. So a game never asks for today's date itself: `useGameDay()` (`src/components/games/GameDay.tsx`, around every game through `GameLayout`) says which day's puzzle the page shows, and the result is saved under that day. `useToday()` is for what is up right now, as on the games page.
+
+A finished game shows its result inside `<GameOver>`, which leads on to the next one. What the games keep in the browser is read with `src/lib/games/saved.ts` and thrown away after a week. The days on which somebody played stay: `streak.ts` keeps them in the browser, and `activity.ts` brings them together with those on the server. A new game needs its own words for its result in `HOW` (`saved.ts`).
+
 ## Game Data Isolation
 
 Each game has isolated: Firestore collections, localStorage prefixes, feed event types, activity actions, achievements, and profile badges. When adding a new game mode, create ALL layers.

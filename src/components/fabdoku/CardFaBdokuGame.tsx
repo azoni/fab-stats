@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGameDay } from "@/components/games/GameDay";
+import { GameOver } from "@/components/games/GameOver";
 import { CardFaBdokuBoard } from "./CardFaBdokuBoard";
 import { CardSearchModal } from "./CardSearchModal";
 import { FaBdokuResult } from "./FaBdokuResult";
@@ -13,7 +15,8 @@ import {
   generateDailyCardPuzzle,
   type CardDailyPuzzle,
 } from "@/lib/fabdoku/card-puzzle-generator";
-import { getTodayDateStr, getYesterdayDateStr } from "@/lib/fabdoku/puzzle-generator";
+import { dayName, getDateOffset } from "@/lib/games/date";
+import { notifyGameSaveFailure } from "@/lib/games/save-notify";
 import {
   loadCardGameState,
   saveCardGameState,
@@ -33,6 +36,7 @@ import {
   buildLocalCardPicks,
   markCardShared,
 } from "@/lib/fabdoku/card-firestore";
+import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
 import { logActivity } from "@/lib/activity-log";
 import { detectTierUp } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
@@ -62,8 +66,8 @@ function toHeroGameState(state: CardGameState): GameState {
 
 export function CardFaBdokuGame() {
   const { user, profile, isAdmin } = useAuth();
-  const dateStr = useMemo(() => getTodayDateStr(), []);
-  const yesterdayStr = useMemo(() => getYesterdayDateStr(), []);
+  const { day: dateStr } = useGameDay();
+  const yesterdayStr = getDateOffset(dateStr, -1);
   const puzzle = useMemo(() => generateDailyCardPuzzle(dateStr), [dateStr]);
   const yesterdayPuzzle = useMemo(() => generateDailyCardPuzzle(yesterdayStr), [yesterdayStr]);
 
@@ -234,13 +238,16 @@ export function CardFaBdokuGame() {
           try {
             const result = buildCardResult(newState);
             await saveCardResult(user.uid, result);
-          } catch {}
+          } catch (e) {
+            notifyGameSaveFailure(e);
+          }
           try {
             const updatedStats = await loadCardStats(user.uid);
             if (updatedStats) {
               setStats(updatedStats);
               const tierUp = detectTierUp("fabdoku-card-player", oldGamesPlayed, updatedStats.gamesPlayed);
               if (tierUp) setBadgeTierUp({ tier: tierUp, count: updatedStats.gamesPlayed });
+              syncAchievementsAfterGame(user.uid).catch(() => {});
             }
           } catch {}
         }
@@ -286,7 +293,7 @@ export function CardFaBdokuGame() {
     <>
       {/* Guesses remaining */}
       <div className="flex items-center justify-between mb-3 px-1">
-        <p className="text-xs text-fab-muted">{gameState.date}</p>
+        <p className="text-xs text-fab-muted">{dayName(gameState.date)}</p>
         <div className="flex items-center gap-2">
           <div className="flex gap-0.5">
             {Array.from({ length: gameState.maxGuesses }, (_, i) => (
@@ -370,13 +377,15 @@ export function CardFaBdokuGame() {
 
       {/* Result panel */}
       {showResult && gameState.completed && (
-        <FaBdokuResult
-          gameState={heroGameState}
-          stats={stats}
-          uniqueness={uniqueness}
-          onShared={() => triggerShared(gameState, dateStr, uniqueness)}
-          celebrate={celebrate}
-        />
+        <GameOver slug="fabdoku-card">
+          <FaBdokuResult
+            gameState={heroGameState}
+            stats={stats}
+            uniqueness={uniqueness}
+            onShared={() => triggerShared(gameState, dateStr, uniqueness)}
+            celebrate={celebrate}
+          />
+        </GameOver>
       )}
 
       {isAdmin && (

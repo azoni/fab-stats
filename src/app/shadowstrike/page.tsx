@@ -1,8 +1,10 @@
 "use client";
 import { notifyGameSaveFailure } from "@/lib/games/save-notify";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
+import { GameOver } from "@/components/games/GameOver";
 import { ShadowStrikeBoard } from "@/components/shadowstrike/ShadowStrikeBoard";
 import { ShadowStrikeResult } from "@/components/shadowstrike/ShadowStrikeResult";
 
@@ -11,7 +13,7 @@ import { createFreshGameState, loadGameState, saveGameState, cleanupOldStates } 
 import { saveResult, loadStats, markShared } from "@/lib/shadowstrike/firestore";
 import { createShadowStrikeFeedEvent } from "@/lib/feed";
 import { logActivity } from "@/lib/activity-log";
-import { getTodayDateStr } from "@/lib/games/date";
+import { dayName } from "@/lib/games/date";
 import { detectTierUp, type BadgeTierInfo } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
@@ -20,8 +22,8 @@ import type { ShadowStrikeGameState, ShadowStrikeStats } from "@/lib/shadowstrik
 
 export default function ShadowStrikePage() {
   const { user, profile } = useAuth();
-  const dateStr = getTodayDateStr();
-  const puzzle = generateDailyPuzzle(dateStr);
+  const { day: dateStr } = useGameDay();
+  const puzzle = useMemo(() => generateDailyPuzzle(dateStr), [dateStr]);
 
   const [gameState, setGameState] = useState<ShadowStrikeGameState>(() => {
     if (typeof window === "undefined") return createFreshGameState(dateStr);
@@ -261,15 +263,15 @@ export default function ShadowStrikePage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto py-4 px-4">
+    <div className="mx-auto max-w-lg sm:p-4">
       <GameNav current="shadowstrike" />
 
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-lg font-bold text-fab-text">Shadow Strike</h1>
-          <p className="text-[10px] text-fab-dim">Find all {TOTAL_PAIRS} matching pairs</p>
+          <p className="text-xs text-fab-muted">Find all {TOTAL_PAIRS} matching pairs</p>
         </div>
-        <p className="text-[10px] text-fab-dim">{dateStr}</p>
+        <p className="text-xs text-fab-muted">{dayName(dateStr)}</p>
       </div>
 
       <ShadowStrikeBoard
@@ -280,7 +282,7 @@ export default function ShadowStrikePage() {
       />
 
       {showResult && (
-        <div className="mt-4">
+        <GameOver slug="shadowstrike">
           <ShadowStrikeResult
             won={gameState.won}
             flips={gameState.flips}
@@ -291,7 +293,7 @@ export default function ShadowStrikePage() {
             dateStr={dateStr}
             celebrate={celebrate}
           />
-        </div>
+        </GameOver>
       )}
 
       {badgeTierUp && (

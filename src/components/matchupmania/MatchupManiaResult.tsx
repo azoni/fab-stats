@@ -1,14 +1,9 @@
 "use client";
-import { NextPuzzleCountdown } from "@/components/games/NextPuzzleCountdown";
 import { useRef, useState } from "react";
 import { copyCardImage } from "@/lib/share-image";
 import { WinBurst, CountUp } from "@/components/games/fx";
 import { TOTAL_ROUNDS, WIN_THRESHOLD } from "@/lib/matchupmania/puzzle-generator";
 import type { MatchupManiaStats, MatchupRound } from "@/lib/matchupmania/types";
-
-function CountdownToMidnight() {
-  return <NextPuzzleCountdown label="Next puzzle in" />;
-}
 
 function CheckIcon({ className }: { className?: string }) {
   return (
@@ -141,12 +136,10 @@ export function MatchupManiaResult({
       {/* Actions */}
       <button
         onClick={handleShare}
-        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-fab-gold text-fab-bg rounded-lg text-sm font-semibold hover:brightness-110 transition-all"
+        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-fab-gold/15 text-fab-gold rounded-lg text-sm font-semibold hover:bg-fab-gold/25 transition-colors"
       >
         {shareStatus === "shared" ? (<><CheckIcon className="w-3.5 h-3.5" /> Shared!</>) : (<><ShareIcon className="w-3.5 h-3.5" /> Share</>)}
       </button>
-
-      <CountdownToMidnight />
     </div>
   );
 }

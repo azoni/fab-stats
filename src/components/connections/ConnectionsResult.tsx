@@ -1,5 +1,4 @@
 "use client";
-import { NextPuzzleCountdown } from "@/components/games/NextPuzzleCountdown";
 import { WinBurst, CountUp } from "@/components/games/fx";
 import type { ConnectionsStats } from "@/lib/connections/types";
 import { MAX_MISTAKES } from "@/lib/connections/puzzle-generator";
@@ -10,10 +9,6 @@ const DIFFICULTY_COLORS: Record<number, string> = {
   3: "bg-blue-500",
   4: "bg-purple-500",
 };
-
-function CountdownToMidnight() {
-  return <NextPuzzleCountdown label="Next puzzle in" />;
-}
 
 export function ConnectionsResult({
   won,
@@ -82,11 +77,10 @@ export function ConnectionsResult({
 
       <button
         onClick={onShare}
-        className="w-full px-3 py-2 bg-fab-gold/15 text-fab-gold text-xs font-medium rounded-lg hover:bg-fab-gold/25 transition-colors"
+        className="w-full px-3 py-2 bg-fab-gold/15 text-fab-gold text-sm font-semibold rounded-lg hover:bg-fab-gold/25 transition-colors"
       >
         Share Result
       </button>
-      <CountdownToMidnight />
     </div>
   );
 }

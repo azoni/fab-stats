@@ -2,7 +2,9 @@
 import { notifyGameSaveFailure } from "@/lib/games/save-notify";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
+import { GameOver } from "@/components/games/GameOver";
 import { MatchupCard, RoundProgress } from "@/components/matchupmania/MatchupCard";
 import { MatchupManiaResult } from "@/components/matchupmania/MatchupManiaResult";
 import { generateDailyMatchups, TOTAL_ROUNDS, WIN_THRESHOLD } from "@/lib/matchupmania/puzzle-generator";
@@ -15,20 +17,16 @@ import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
 import { getCommunityHeroMatchups, getMonthsForPreset } from "@/lib/hero-matchups";
 import { useGameFx } from "@/components/games/fx";
+import { dayName } from "@/lib/games/date";
 import type { MatchupManiaGameState, MatchupManiaStats, MatchupRound } from "@/lib/matchupmania/types";
 import type { CommunityMatchupCell } from "@/lib/hero-matchups";
-
-function getTodayDateStr(): string {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
-}
 
 /** How long a picked round stays on screen showing the real win rates. */
 const REVEAL_MS = 1300;
 
 export default function MatchupManiaPage() {
   const { user, profile } = useAuth();
-  const dateStr = getTodayDateStr();
+  const { day: dateStr } = useGameDay();
 
   const [gameState, setGameState] = useState<MatchupManiaGameState>(() => {
     if (typeof window === "undefined") return createFreshGameState(dateStr);
@@ -192,15 +190,15 @@ export default function MatchupManiaPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto py-4 px-4">
+    <div className="mx-auto max-w-lg sm:p-4">
       <GameNav current="matchupmania" />
 
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-lg font-bold text-fab-text">Matchup Mania</h1>
-          <p className="text-[10px] text-fab-dim">Pick the hero with the higher win rate</p>
+          <p className="text-xs text-fab-muted">Pick the hero with the higher win rate</p>
         </div>
-        <p className="text-[10px] text-fab-dim">{dateStr}</p>
+        <p className="text-xs text-fab-muted">{dayName(dateStr)}</p>
       </div>
 
       {loading ? (
@@ -235,7 +233,7 @@ export default function MatchupManiaPage() {
           )}
 
           {showResult && (
-            <div className="mt-4">
+            <GameOver slug="matchupmania">
               <MatchupManiaResult
                 won={gameState.won}
                 score={gameState.score}
@@ -245,7 +243,7 @@ export default function MatchupManiaPage() {
                 rounds={rounds}
                 celebrate={celebrate}
               />
-            </div>
+            </GameOver>
           )}
 
           {badgeTierUp && (

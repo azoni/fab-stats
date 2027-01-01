@@ -1,8 +1,10 @@
 "use client";
 import { notifyGameSaveFailure } from "@/lib/games/save-notify";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
+import { GameOver } from "@/components/games/GameOver";
 import { HeroGuesserBoard } from "@/components/heroguesser/HeroGuesserBoard";
 import { HeroGuesserResult } from "@/components/heroguesser/HeroGuesserResult";
 import { generateDailyHero, compareHeroes, getHeroPool, getPoolHero } from "@/lib/heroguesser/puzzle-generator";
@@ -12,21 +14,17 @@ import { createHeroGuesserFeedEvent } from "@/lib/feed";
 import { logActivity } from "@/lib/activity-log";
 import { getHeroByName } from "@/lib/heroes";
 import { useGameFx } from "@/components/games/fx";
+import { dayName } from "@/lib/games/date";
 import { detectTierUp } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
 import type { HeroGuesserGameState, HeroGuesserStats } from "@/lib/heroguesser/types";
 
-function getTodayDateStr(): string {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
-}
-
 export default function HeroGuesserPage() {
   const { user, profile } = useAuth();
-  const dateStr = getTodayDateStr();
-  const answer = generateDailyHero(dateStr);
-  const heroPool = getHeroPool();
+  const { day: dateStr } = useGameDay();
+  const answer = useMemo(() => generateDailyHero(dateStr), [dateStr]);
+  const heroPool = getHeroPool(dateStr);
 
   const [gameState, setGameState] = useState<HeroGuesserGameState>(() => {
     if (typeof window === "undefined") return createFreshGameState(dateStr);
@@ -54,7 +52,7 @@ export default function HeroGuesserPage() {
     if (gameState.completed || gameState.guesses.length >= gameState.maxGuesses) return;
 
     // Resolve against the frozen pool so the guess's attributes match the frozen answer's.
-    const guessHero = getPoolHero(heroName) ?? getHeroByName(heroName);
+    const guessHero = getPoolHero(heroName, dateStr) ?? getHeroByName(heroName);
     if (!guessHero) return;
 
     const clues = compareHeroes(guessHero, answer);
@@ -126,15 +124,15 @@ export default function HeroGuesserPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto py-4 px-4">
+    <div className="mx-auto max-w-lg sm:p-4">
       <GameNav current="heroguesser" />
 
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-lg font-bold text-fab-text">Hero Guesser</h1>
-          <p className="text-[10px] text-fab-dim">Guess the hero in {gameState.maxGuesses} tries</p>
+          <p className="text-xs text-fab-muted">Guess the hero in {gameState.maxGuesses} tries</p>
         </div>
-        <p className="text-[10px] text-fab-dim">{dateStr}</p>
+        <p className="text-xs text-fab-muted">{dayName(dateStr)}</p>
       </div>
 
       {/* Legend */}
@@ -153,7 +151,7 @@ export default function HeroGuesserPage() {
       />
 
       {showResult && (
-        <div className="mt-4">
+        <GameOver slug="heroguesser">
           <HeroGuesserResult
             won={gameState.won}
             guessCount={gameState.guesses.length}
@@ -165,7 +163,7 @@ export default function HeroGuesserPage() {
             guesses={gameState.guesses}
             celebrate={celebrate}
           />
-        </div>
+        </GameOver>
       )}
 
       {badgeTierUp && (

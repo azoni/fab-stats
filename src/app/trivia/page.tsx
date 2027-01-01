@@ -1,8 +1,10 @@
 "use client";
 import { notifyGameSaveFailure } from "@/lib/games/save-notify";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
+import { GameOver } from "@/components/games/GameOver";
 import { TriviaBoard } from "@/components/trivia/TriviaBoard";
 import { TriviaResult } from "@/components/trivia/TriviaResult";
 import { generateDailyQuestions, QUESTIONS_PER_GAME, WIN_THRESHOLD } from "@/lib/trivia/puzzle-generator";
@@ -14,18 +16,14 @@ import { detectTierUp } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
 import { useGameFx } from "@/components/games/fx";
+import { dayName } from "@/lib/games/date";
 import type { TriviaGameState, TriviaStats, TriviaAnswer } from "@/lib/trivia/types";
 import type { TriviaQuestion } from "@/lib/trivia/question-bank";
 
-function getTodayDateStr(): string {
-  const now = new Date();
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
-}
-
 export default function TriviaPage() {
   const { user, profile } = useAuth();
-  const dateStr = getTodayDateStr();
-  const questions = generateDailyQuestions(dateStr);
+  const { day: dateStr } = useGameDay();
+  const questions = useMemo(() => generateDailyQuestions(dateStr), [dateStr]);
 
   const [gameState, setGameState] = useState<TriviaGameState>(() => {
     if (typeof window === "undefined") return createFreshGameState(dateStr);
@@ -124,15 +122,15 @@ export default function TriviaPage() {
   }
 
   return (
-    <div className="max-w-lg mx-auto py-4 px-4">
+    <div className="mx-auto max-w-lg sm:p-4">
       <GameNav current="trivia" />
 
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-lg font-bold text-fab-text">FaB Trivia</h1>
-          <p className="text-[10px] text-fab-dim">{QUESTIONS_PER_GAME} daily questions · Need {WIN_THRESHOLD} to win</p>
+          <p className="text-xs text-fab-muted">{QUESTIONS_PER_GAME} daily questions · Need {WIN_THRESHOLD} to win</p>
         </div>
-        <p className="text-[10px] text-fab-dim">{dateStr}</p>
+        <p className="text-xs text-fab-muted">{dayName(dateStr)}</p>
       </div>
 
       <TriviaBoard
@@ -144,7 +142,7 @@ export default function TriviaPage() {
       />
 
       {showResult && (
-        <div className="mt-4">
+        <GameOver slug="trivia">
           <TriviaResult
             won={gameState.won}
             score={gameState.score}
@@ -154,7 +152,7 @@ export default function TriviaPage() {
             answers={gameState.answers}
             celebrate={celebrate}
           />
-        </div>
+        </GameOver>
       )}
 
       {badgeTierUp && (

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import { countCrosswordSolvedWords } from "@/lib/crossword/solved-words";
 import { WinBurst, CountUp } from "@/components/games/fx";
 import type { CrosswordGameState, CrosswordPuzzle, CrosswordStats } from "@/lib/crossword/types";
@@ -20,31 +19,14 @@ function formatTime(seconds: number): string {
 }
 
 export function CrosswordResult({ gameState, puzzle, stats, onShare, celebrate = false }: CrosswordResultProps) {
-  const [countdown, setCountdown] = useState("");
-
   const totalWords = puzzle.words.length;
   const wordsFound = countCrosswordSolvedWords(gameState.solvedWords, puzzle);
-
-  useEffect(() => {
-    function updateCountdown() {
-      const now = new Date();
-      const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-      const diff = tomorrow.getTime() - now.getTime();
-      const h = Math.floor(diff / (1000 * 60 * 60));
-      const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-      const s = Math.floor((diff % (1000 * 60)) / 1000);
-      setCountdown(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`);
-    }
-    updateCountdown();
-    const interval = setInterval(updateCountdown, 1000);
-    return () => clearInterval(interval);
-  }, []);
 
   // No checks, no reveals — a clean solve.
   const cleanSolve = gameState.won && gameState.checksUsed + gameState.revealsUsed === 0;
 
   return (
-    <div className="relative overflow-hidden bg-fab-surface border border-fab-border rounded-xl p-5 mt-4 max-w-[400px] mx-auto">
+    <div className="relative overflow-hidden bg-fab-surface border border-fab-border rounded-lg p-4">
       {gameState.won && celebrate && <WinBurst count={cleanSolve ? 40 : 26} />}
       <div className="relative text-center mb-4">
         {gameState.won ? (
@@ -129,19 +111,13 @@ export function CrosswordResult({ gameState, puzzle, stats, onShare, celebrate =
       <div className="flex gap-2">
         <button
           onClick={onShare}
-          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-fab-gold text-fab-bg rounded-lg text-sm font-semibold hover:brightness-110 transition-all"
+          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 bg-fab-gold/15 text-fab-gold rounded-lg text-sm font-semibold hover:bg-fab-gold/25 transition-colors"
         >
           <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" />
           </svg>
           Share
         </button>
-      </div>
-
-      {/* Countdown */}
-      <div className="mt-4 pt-3 border-t border-fab-border text-center">
-        <p className="text-[10px] text-fab-dim uppercase tracking-wider mb-0.5">Next puzzle in</p>
-        <p className="text-lg font-bold text-fab-text font-mono">{countdown}</p>
       </div>
     </div>
   );

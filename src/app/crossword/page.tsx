@@ -3,7 +3,9 @@
 import { notifyGameSaveFailure } from "@/lib/games/save-notify";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
+import { GameOver } from "@/components/games/GameOver";
 import { CrosswordGrid } from "@/components/crossword/CrosswordGrid";
 import { CrosswordClues } from "@/components/crossword/CrosswordClues";
 import { CrosswordResult } from "@/components/crossword/CrosswordResult";
@@ -24,7 +26,8 @@ import {
   cellsOf,
   type Cursor,
 } from "@/lib/crossword/cursor";
-import { generateDailyPuzzle, getTodayDateStr } from "@/lib/crossword/puzzle-generator";
+import { generateDailyPuzzle } from "@/lib/crossword/puzzle-generator";
+import { dayName } from "@/lib/games/date";
 import {
   createFreshGameState,
   loadGameState,
@@ -58,7 +61,7 @@ const ARROWS: Record<string, [number, number]> = {
 
 export default function CrosswordPage() {
   const { user, profile, isAdmin } = useAuth();
-  const dateStr = useMemo(() => getTodayDateStr(), []);
+  const { day: dateStr } = useGameDay();
   const puzzle = useMemo(() => generateDailyPuzzle(dateStr), [dateStr]);
 
   const [gameState, setGameState] = useState<CrosswordGameState | null>(null);
@@ -427,7 +430,7 @@ export default function CrosswordPage() {
 
   if (!gameState) {
     return (
-      <div className="max-w-lg mx-auto px-3 sm:px-4 py-4 sm:py-6">
+      <div className="mx-auto max-w-lg sm:p-4">
         <div className="animate-pulse bg-fab-surface border border-fab-border rounded-lg h-80" />
       </div>
     );
@@ -457,7 +460,7 @@ export default function CrosswordPage() {
   );
 
   return (
-    <div className="max-w-lg mx-auto px-3 sm:px-4 py-4 sm:py-6">
+    <div className="mx-auto max-w-lg sm:p-4">
       <GameNav current="crossword" />
 
       {/* Header */}
@@ -467,7 +470,7 @@ export default function CrosswordPage() {
             <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
           </svg>
           <h1 className="text-lg font-bold text-fab-text">FaB Crossword</h1>
-          <span className="text-xs text-fab-dim">{dateStr}</span>
+          <span className="text-xs text-fab-muted">{dayName(dateStr)}</span>
         </div>
         <div className="flex items-center gap-2">
           {!gameState.completed && (
@@ -517,13 +520,15 @@ export default function CrosswordPage() {
 
       {/* Result */}
       {showResult && gameState.completed && (
-        <CrosswordResult
-          gameState={gameState}
-          puzzle={puzzle}
-          stats={stats}
-          onShare={() => setShowShare(true)}
-          celebrate={celebrate}
-        />
+        <GameOver slug="crossword">
+          <CrosswordResult
+            gameState={gameState}
+            puzzle={puzzle}
+            stats={stats}
+            onShare={() => setShowShare(true)}
+            celebrate={celebrate}
+          />
+        </GameOver>
       )}
 
       {/* Clues */}

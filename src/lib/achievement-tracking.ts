@@ -15,7 +15,8 @@ import { loadStats as loadBrawlStats } from "./brutebrawl/firestore";
 import { loadStats as loadNinjaComboStats } from "./ninjacombo/firestore";
 import { loadStats as loadShadowStrikeStats } from "./shadowstrike/firestore";
 import { loadStats as loadBladeDashStats } from "./bladedash/firestore";
-import { mergeLocalDatesToServer, computeStreakFromDates } from "./games/activity";
+import { mergeLocalDatesToServer } from "./games/activity";
+import { computeStreakFromDates } from "./games/streak";
 import { loadKudosGivenCounts } from "./kudos";
 import type { Achievement, OverallStats } from "@/types";
 

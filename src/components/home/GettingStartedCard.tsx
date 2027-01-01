@@ -5,10 +5,10 @@
  * home used to be all they saw after signup — a dead end (see /setup's
  * redirect comment). Every state here is already client-side: no extra reads.
  */
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronRight, Rocket } from "lucide-react";
-import { playedAnyOn, getTodayDateStr } from "@/lib/games/streak";
+import { useAuth } from "@/contexts/AuthContext";
+import { playedDays } from "@/lib/games/streak";
 import type { UserProfile } from "@/types";
 
 interface StepDef {
@@ -20,11 +20,8 @@ interface StepDef {
 }
 
 export function GettingStartedCard({ profile }: { profile: UserProfile | null }) {
-  // localStorage-backed check runs post-mount (static export hydration guard).
-  const [playedGame, setPlayedGame] = useState(false);
-  useEffect(() => {
-    setPlayedGame(playedAnyOn(getTodayDateStr()));
-  }, []);
+  const { user } = useAuth();
+  const playedGame = playedDays(user?.uid ?? null).length > 0;
 
   const steps: StepDef[] = [
     {

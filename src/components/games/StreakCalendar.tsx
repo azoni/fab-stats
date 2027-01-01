@@ -7,7 +7,7 @@
  */
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { getTodayDateStr } from "@/lib/games/streak";
+import { getTodayDateStr } from "@/lib/games/date";
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
 
