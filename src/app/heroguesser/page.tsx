@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
 import { GameOver } from "@/components/games/GameOver";
-import { CLUE_COLOR, HeroGuesserBoard } from "@/components/heroguesser/HeroGuesserBoard";
+import { HeroGuesserBoard } from "@/components/heroguesser/HeroGuesserBoard";
 import { HeroGuesserResult } from "@/components/heroguesser/HeroGuesserResult";
 import { generateDailyHero, compareHeroes, getHeroPool, getPoolHero } from "@/lib/heroguesser/puzzle-generator";
 import { createFreshGameState, loadGameState, saveGameState, cleanupOldStates } from "@/lib/heroguesser/game-state";
@@ -139,10 +139,14 @@ export default function HeroGuesserPage() {
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fab-muted">
-        {(["correct", "close", "wrong"] as const).map((result) => (
-          <span key={result} className="flex items-center gap-1.5">
-            <span className={`h-3 w-3 rounded-sm ${CLUE_COLOR[result]}`} />
-            {{ correct: "Right", close: "Close", wrong: "Wrong" }[result]}
+        {[
+          ["bg-fab-win", "Right"],
+          ["bg-yellow-400", "Close"],
+          ["bg-fab-loss", "Wrong"],
+        ].map(([color, label]) => (
+          <span key={label} className="flex items-center gap-1.5">
+            <span className={`h-3 w-3 rounded-sm ${color}`} />
+            {label}
           </span>
         ))}
         <span className="flex items-center gap-1">

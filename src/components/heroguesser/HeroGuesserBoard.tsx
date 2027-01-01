@@ -20,7 +20,7 @@ const COLUMNS: { trait: Trait; label: string; width: number }[] = [
 ];
 const GRID = { gridTemplateColumns: COLUMNS.map(({ width }) => `minmax(0, ${width}fr)`).join(" ") };
 
-export const CLUE_COLOR: Record<Clue["result"], string> = {
+const CLUE_COLOR: Record<Clue["result"], string> = {
   correct: "bg-fab-win font-bold text-fab-bg",
   close: "bg-yellow-500/20 font-semibold text-yellow-400",
   wrong: "bg-fab-loss/15 font-semibold text-fab-loss",
