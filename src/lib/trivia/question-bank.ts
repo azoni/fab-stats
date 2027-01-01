@@ -415,7 +415,7 @@ export const TRIVIA_QUESTIONS: TriviaQuestion[] = [
   },
   {
     id: 53,
-    question: "How many copies of a card (by name) can you have in a Classic Constructed deck?",
+    question: "How many copies of the same card (same name and color) can you have in a Classic Constructed deck?",
     options: ["4", "3", "2", "No limit"],
     correctIndex: 1,
     category: "mechanics",
@@ -610,7 +610,7 @@ export const TRIVIA_QUESTIONS: TriviaQuestion[] = [
     options: [
       "Attack with double power",
       "Pay extra resources to play an attack from the bottom of the deck",
-      "If the card is in hand at end of turn, you may pay its cost to activate an effect",
+      "At the end of your turn, pay to put the card from your hand face up into your arsenal and create Seismic Surges",
       "Draw cards equal to the card's defense value",
     ],
     correctIndex: 2,
@@ -633,7 +633,7 @@ export const TRIVIA_QUESTIONS: TriviaQuestion[] = [
     question: "How does 'Blood Debt' work for Levia?",
     options: [
       "You gain life equal to damage dealt",
-      "At end of turn, if you have cards with Blood Debt in the banished zone, you lose life if you haven't banished enough cards",
+      "At the end of your turn, you lose 1 life for each of these cards in your banished zone, unless you banished a card with 6 or more power",
       "You pay life to increase your attack power",
       "Your opponent loses life whenever you pitch a card",
     ],
@@ -668,7 +668,7 @@ export const TRIVIA_QUESTIONS: TriviaQuestion[] = [
     id: 76,
     question: "What does 'Spellvoid' do on an equipment card?",
     options: [
-      "Provides Arcane Barrier that destroys the equipment after use",
+      "You may destroy the equipment to prevent arcane damage",
       "Prevents physical damage",
       "Makes the equipment immune to destruction",
       "Allows the equipment to block attacks twice",
@@ -922,7 +922,7 @@ export const TRIVIA_QUESTIONS: TriviaQuestion[] = [
   },
   {
     id: 102,
-    question: "In tournament play, can you look at your own pitch zone (bottom of your deck)?",
+    question: "In tournament play, can you look at the cards you pitched on earlier turns, now at the bottom of your deck?",
     options: [
       "Yes, at any time",
       "Only during your turn",
@@ -1097,7 +1097,7 @@ export const TRIVIA_QUESTIONS: TriviaQuestion[] = [
       "Aggressive combo attacks",
       "Arcane damage wizardry",
       "Ninja combo chains",
-      "Defensive Guardian gameplay with powerful equipment and Phantasm poppers",
+      "Big Guardian attacks that gain dominate and go again",
     ],
     correctIndex: 3,
     category: "tournament",
