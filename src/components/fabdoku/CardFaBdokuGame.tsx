@@ -6,6 +6,7 @@ import { useGameDay } from "@/components/games/GameDay";
 import { GameOver } from "@/components/games/GameOver";
 import { CardFaBdokuBoard } from "./CardFaBdokuBoard";
 import { CardSearchModal } from "./CardSearchModal";
+import { FitsHere } from "./FitsHere";
 import { FaBdokuResult } from "./FaBdokuResult";
 import { FaBdokuShareCard } from "./FaBdokuShareCard";
 import { FaBdokuRecap } from "./FaBdokuRecap";
@@ -176,7 +177,7 @@ export function CardFaBdokuGame() {
 
   const handleCellClick = useCallback(
     (row: number, col: number) => {
-      if (!gameState || gameState.completed) return;
+      if (!gameState) return;
       play("click");
       haptic("light");
       setSelectedCell([row, col]);
@@ -312,12 +313,11 @@ export function CardFaBdokuGame() {
       </div>
 
       {/* Yesterday's recap */}
-      {showYesterday && yesterdayScore && yesterdayHeroGameState && (
+      {showYesterday && yesterdayScore && yesterdayGameState && (
         showRecap && yesterdayPickData ? (
           <FaBdokuRecap
             dateStr={yesterdayStr}
-            gameState={yesterdayHeroGameState}
-            puzzle={yesterdayPuzzle as unknown as Parameters<typeof FaBdokuRecap>[0]["puzzle"]}
+            played={{ kind: "cards", gameState: yesterdayGameState, puzzle: yesterdayPuzzle }}
             uniqueness={yesterdayScore}
             pickData={yesterdayPickData}
             onCollapse={() => setShowRecap(false)}
@@ -368,12 +368,15 @@ export function CardFaBdokuGame() {
         rows={puzzle.rows}
         cols={puzzle.cols}
         cells={gameState.cells}
-        disabled={gameState.completed}
+        finished={gameState.completed}
         onCellClick={handleCellClick}
         cellPcts={gameState.completed && uniqueness ? uniqueness.cellPcts : undefined}
         lastPlaced={lastPlaced}
         placeSeq={placeSeq}
       />
+      {gameState.completed && (
+        <p className="mt-2 text-center text-xs text-fab-muted">Tap a cell to see what fits there.</p>
+      )}
 
       {/* Result panel */}
       {showResult && gameState.completed && (
@@ -398,12 +401,21 @@ export function CardFaBdokuGame() {
         />
       )}
 
-      {/* Card search modal */}
-      {selectedCell && (
+      {/* Card search modal, and after the game what would have fitted */}
+      {selectedCell && !gameState.completed && (
         <CardSearchModal
           date={puzzle.date}
           usedCards={usedCards}
           onSelect={handleCardSelect}
+          onClose={() => setSelectedCell(null)}
+        />
+      )}
+      {selectedCell && gameState.completed && (
+        <FitsHere
+          kind="card"
+          title={`${puzzle.rows[selectedCell[0]].label} × ${puzzle.cols[selectedCell[1]].label}`}
+          answers={puzzle.validAnswers[selectedCell[0]][selectedCell[1]]}
+          yours={gameState.cells[selectedCell[0]][selectedCell[1]].cardId}
           onClose={() => setSelectedCell(null)}
         />
       )}

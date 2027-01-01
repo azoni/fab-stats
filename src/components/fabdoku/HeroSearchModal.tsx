@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { allHeroes, searchHeroes } from "@/lib/heroes";
-import { HeroImg } from "@/components/heroes/HeroImg";
+import { HeroLine } from "./PickLine";
 import { Search, X } from "lucide-react";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { motion, AnimatePresence } from "framer-motion";
@@ -133,31 +133,7 @@ export function HeroSearchModal({
                             : "hover:bg-fab-surface-hover"
                         }`}
                       >
-                        {hero.imageUrl ? (
-                          <img
-                            src={hero.imageUrl}
-                            alt=""
-                            className="w-8 h-8 rounded object-cover object-top shrink-0"
-                          />
-                        ) : (
-                          <HeroImg name={hero.name} size="sm" />
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <p
-                            className={`text-sm font-medium truncate ${
-                              isHighlighted ? "text-fab-gold" : "text-fab-text"
-                            }`}
-                          >
-                            {hero.name}
-                          </p>
-                          <p className="text-[11px] text-fab-dim truncate">
-                            {hero.classes.join(" / ")}
-                            {hero.talents.length > 0
-                              ? ` · ${hero.talents.join(", ")}`
-                              : ""}
-                            {hero.young ? " · Young" : ""}
-                          </p>
-                        </div>
+                        <HeroLine hero={hero} isMarked={isHighlighted} />
                         {isUsed && (
                           <span className="text-[10px] text-fab-dim font-medium">
                             Used

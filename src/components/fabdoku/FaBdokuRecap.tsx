@@ -1,8 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { CardFaBdokuBoard } from "./CardFaBdokuBoard";
 import { FaBdokuBoard } from "./FaBdokuBoard";
-import { getHeroByName } from "@/lib/heroes";
+import { getCardById } from "@/lib/cards";
+import { getHeroByName, getHeroPortraitUrl } from "@/lib/heroes";
+import { heroThumbUrl } from "@/lib/image-cdn";
+import type { CardGameState } from "@/lib/fabdoku/card-game-state";
+import type { CardDailyPuzzle } from "@/lib/fabdoku/card-puzzle-generator";
 import type { GameState, DailyPuzzle, UniquenessData, PickData } from "@/lib/fabdoku/types";
 
 function getPctColor(pct: number): string {
@@ -21,10 +26,22 @@ function getPctBarColor(pct: number): string {
   return "bg-fab-dim/25";
 }
 
+type Played =
+  | { kind: "heroes"; gameState: GameState; puzzle: DailyPuzzle }
+  | { kind: "cards"; gameState: CardGameState; puzzle: CardDailyPuzzle };
+
+/** Name and picture of what somebody put into a cell: a hero's name or a card's id */
+function describe(kind: Played["kind"], pick: string): { name: string; picture: string } {
+  if (kind === "heroes")
+    return { name: pick.split(",")[0], picture: heroThumbUrl(getHeroPortraitUrl(pick) || getHeroByName(pick)?.imageUrl) };
+  const card = getCardById(pick);
+  const color = { 1: " (red)", 2: " (yellow)", 3: " (blue)" }[card?.pitch ?? 0] ?? "";
+  return { name: (card?.name ?? pick) + color, picture: heroThumbUrl(card?.imageUrl) };
+}
+
 interface FaBdokuRecapProps {
   dateStr: string;
-  gameState: GameState;
-  puzzle: DailyPuzzle;
+  played: Played;
   uniqueness: UniquenessData;
   pickData: PickData;
   onCollapse: () => void;
@@ -33,8 +50,7 @@ interface FaBdokuRecapProps {
 
 export function FaBdokuRecap({
   dateStr,
-  gameState,
-  puzzle,
+  played,
   uniqueness,
   pickData,
   onCollapse,
@@ -42,7 +58,7 @@ export function FaBdokuRecap({
 }: FaBdokuRecapProps) {
   const [selectedCell, setSelectedCell] = useState<[number, number] | null>([0, 0]);
 
-  const correctCount = gameState.cells.flat().filter((c) => c.correct).length;
+  const correctCount = played.gameState.cells.flat().filter((c) => c.correct).length;
 
   // Build cell breakdown for selected cell
   const breakdown = selectedCell ? (() => {
@@ -50,13 +66,15 @@ export function FaBdokuRecap({
     const key = `${r}-${c}`;
     const cellPicks = pickData.cells[key] ?? {};
     const total = pickData.totalPlayers;
-    const userPick = gameState.cells[r][c].heroName;
-    const rowCat = puzzle.rows[r];
-    const colCat = puzzle.cols[c];
+    const cell = played.gameState.cells[r][c];
+    const userPick = "cardId" in cell ? cell.cardId : cell.heroName;
+    const rowCat = played.puzzle.rows[r];
+    const colCat = played.puzzle.cols[c];
 
     const entries = Object.entries(cellPicks)
-      .map(([hero, count]) => ({
-        hero,
+      .map(([pick, count]) => ({
+        pick,
+        ...describe(played.kind, pick),
         count,
         pct: total > 0 ? Math.round((count / total) * 100) : 0,
       }))
@@ -69,6 +87,14 @@ export function FaBdokuRecap({
 
     return { rowCat, colCat, top, otherCount: rest.length, otherPct, userPick, total };
   })() : null;
+
+  const board = {
+    finished: true,
+    onCellClick: (r: number, c: number) =>
+      setSelectedCell(selectedCell?.[0] === r && selectedCell?.[1] === c ? null : [r, c]),
+    cellPcts: uniqueness.cellPcts,
+    selectedCell,
+  };
 
   return (
     <div className="bg-fab-surface border border-fab-border rounded-xl mb-3 overflow-hidden">
@@ -110,17 +136,21 @@ export function FaBdokuRecap({
 
       {/* Board */}
       <div className="px-4 py-3">
-        <FaBdokuBoard
-          rows={puzzle.rows}
-          cols={puzzle.cols}
-          cells={gameState.cells}
-          disabled={false}
-          onCellClick={(r, c) => setSelectedCell(
-            selectedCell?.[0] === r && selectedCell?.[1] === c ? null : [r, c]
-          )}
-          cellPcts={uniqueness.cellPcts}
-          selectedCell={selectedCell}
-        />
+        {played.kind === "cards" ? (
+          <CardFaBdokuBoard
+            rows={played.puzzle.rows}
+            cols={played.puzzle.cols}
+            cells={played.gameState.cells}
+            {...board}
+          />
+        ) : (
+          <FaBdokuBoard
+            rows={played.puzzle.rows}
+            cols={played.puzzle.cols}
+            cells={played.gameState.cells}
+            {...board}
+          />
+        )}
       </div>
 
       {/* Cell breakdown */}
@@ -138,26 +168,25 @@ export function FaBdokuRecap({
 
             {/* Hero entries */}
             <div className="space-y-1.5">
-              {breakdown.top.map(({ hero, pct }) => {
-                const heroInfo = getHeroByName(hero);
-                const isUserPick = hero === breakdown.userPick;
+              {breakdown.top.map(({ pick, name, picture, pct }) => {
+                const isUserPick = pick === breakdown.userPick;
                 return (
-                  <div key={hero} className="flex items-center gap-2">
-                    {/* Hero thumbnail */}
-                    {heroInfo?.imageUrl ? (
+                  <div key={pick} className="flex items-center gap-2">
+                    {/* Thumbnail */}
+                    {picture ? (
                       <img
-                        src={heroInfo.imageUrl}
+                        src={picture}
                         alt=""
                         className="w-6 h-6 rounded-full object-cover object-top shrink-0 border border-fab-border"
                       />
                     ) : (
                       <div className="w-6 h-6 rounded-full bg-fab-surface-hover border border-fab-border shrink-0 flex items-center justify-center">
-                        <span className="text-[8px] text-fab-dim">{hero.charAt(0)}</span>
+                        <span className="text-[8px] text-fab-dim">{name.charAt(0)}</span>
                       </div>
                     )}
                     {/* Name */}
                     <span className={`text-xs truncate min-w-0 flex-1 ${isUserPick ? "text-fab-gold font-semibold" : "text-fab-text"}`}>
-                      {hero.split(",")[0]}
+                      {name}
                       {isUserPick && <span className="text-[9px] text-fab-gold/70 ml-1">★</span>}
                     </span>
                     {/* Percentage */}

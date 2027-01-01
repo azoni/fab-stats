@@ -25,6 +25,7 @@ function HelpIcon({ className }: { className?: string }) {
   );
 }
 import { FaBdokuBoard } from "@/components/fabdoku/FaBdokuBoard";
+import { FitsHere } from "@/components/fabdoku/FitsHere";
 import { HeroSearchModal } from "@/components/fabdoku/HeroSearchModal";
 import { FaBdokuResult } from "@/components/fabdoku/FaBdokuResult";
 import { FaBdokuShareCard } from "@/components/fabdoku/FaBdokuShareCard";
@@ -211,7 +212,7 @@ export default function FaBdokuPage() {
 
   const handleCellClick = useCallback(
     (row: number, col: number) => {
-      if (!gameState || gameState.completed) return;
+      if (!gameState) return;
       play("click");
       haptic("light");
       setSelectedCell([row, col]);
@@ -490,8 +491,7 @@ export default function FaBdokuPage() {
         showRecap && yesterdayPickData ? (
           <FaBdokuRecap
             dateStr={yesterdayStr}
-            gameState={yesterdayGameState}
-            puzzle={yesterdayPuzzle}
+            played={{ kind: "heroes", gameState: yesterdayGameState, puzzle: yesterdayPuzzle }}
             uniqueness={yesterdayScore}
             pickData={yesterdayPickData}
             onCollapse={() => setShowRecap(false)}
@@ -551,12 +551,15 @@ export default function FaBdokuPage() {
         rows={puzzle.rows}
         cols={puzzle.cols}
         cells={gameState.cells}
-        disabled={gameState.completed}
+        finished={gameState.completed}
         onCellClick={handleCellClick}
         cellPcts={gameState.completed && uniqueness ? uniqueness.cellPcts : undefined}
         lastPlaced={lastPlaced}
         placeSeq={placeSeq}
       />
+      {gameState.completed && (
+        <p className="mt-2 text-center text-xs text-fab-muted">Tap a cell to see what fits there.</p>
+      )}
 
       {/* Result panel (shown when game is over) */}
       {showResult && gameState.completed && (
@@ -686,11 +689,20 @@ export default function FaBdokuPage() {
         />
       )}
 
-      {/* Hero search modal */}
-      {selectedCell && (
+      {/* Hero search modal, and after the game what would have fitted */}
+      {selectedCell && !gameState.completed && (
         <HeroSearchModal
           usedHeroes={usedHeroes}
           onSelect={handleHeroSelect}
+          onClose={() => setSelectedCell(null)}
+        />
+      )}
+      {selectedCell && gameState.completed && (
+        <FitsHere
+          kind="hero"
+          title={`${puzzle.rows[selectedCell[0]].label} × ${puzzle.cols[selectedCell[1]].label}`}
+          answers={puzzle.validAnswers[selectedCell[0]][selectedCell[1]]}
+          yours={gameState.cells[selectedCell[0]][selectedCell[1]].heroName}
           onClose={() => setSelectedCell(null)}
         />
       )}

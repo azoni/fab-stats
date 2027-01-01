@@ -33,7 +33,10 @@ interface FaBdokuCellProps {
   heroName: string | null;
   correct: boolean;
   locked: boolean;
-  disabled: boolean;
+  /** "Guardian and Young" */
+  label: string;
+  /** The game is over: pressing the cell shows what fits there */
+  finished: boolean;
   onClick: () => void;
   /** Uniqueness percentage (0–100) shown after game completion */
   pct?: number;
@@ -57,8 +60,8 @@ function getPctColor(pct: number): string {
 export function FaBdokuCell({
   heroName,
   correct,
-  locked,
-  disabled,
+  label,
+  finished,
   onClick,
   pct,
   selected,
@@ -74,10 +77,16 @@ export function FaBdokuCell({
     return (
       <button
         onClick={onClick}
-        disabled={disabled}
-        className="relative aspect-square bg-fab-surface border border-fab-border rounded-lg flex items-center justify-center transition-all hover:border-fab-gold/50 hover:bg-fab-surface-hover disabled:opacity-40 disabled:cursor-not-allowed group"
+        aria-label={finished ? `What fits ${label}?` : `Choose a hero: ${label}`}
+        className={`relative aspect-square bg-fab-surface border rounded-lg flex items-center justify-center transition-all hover:border-fab-gold/50 hover:bg-fab-surface-hover group ${
+          selected ? "border-fab-gold ring-2 ring-fab-gold/50" : "border-fab-border"
+        }`}
       >
-        <PlusIcon className="w-5 h-5 sm:w-6 sm:h-6 text-fab-dim group-hover:text-fab-gold transition-colors" />
+        {finished ? (
+          <span className="text-xl font-bold text-fab-dim group-hover:text-fab-gold transition-colors">?</span>
+        ) : (
+          <PlusIcon className="w-5 h-5 sm:w-6 sm:h-6 text-fab-dim group-hover:text-fab-gold transition-colors" />
+        )}
       </button>
     );
   }
@@ -90,17 +99,19 @@ export function FaBdokuCell({
     : "border-fab-loss ring-1 ring-fab-loss/30";
 
   const shortName = heroName.split(",")[0];
-  const canReplace = !disabled;
 
   return (
     <div
-      role={canReplace ? "button" : undefined}
-      tabIndex={canReplace ? 0 : undefined}
-      onClick={canReplace ? onClick : undefined}
-      onKeyDown={canReplace ? (e) => { if (e.key === "Enter" || e.key === " ") onClick(); } : undefined}
-      className={`relative aspect-square rounded-lg overflow-hidden border-2 ${borderColor} transition-all ${
-        canReplace ? "cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-fab-gold/40" : ""
-      } ${justPlaced ? (correct ? "game-pop" : "game-shake") : ""}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${shortName}. ${finished ? "What else fits" : "Replace it:"} ${label}${finished ? "?" : ""}`}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault(); // or the space bar scrolls the page
+        onClick();
+      }}
+      className={`relative aspect-square rounded-lg overflow-hidden border-2 ${borderColor} transition-all cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-fab-gold/40 ${justPlaced ? (correct ? "game-pop" : "game-shake") : ""}`}
     >
       {showImg ? (
         <img

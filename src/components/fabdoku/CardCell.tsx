@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getCardById } from "@/lib/cards";
+import { cdnImageUrl, swapToOriginalOnce } from "@/lib/image-cdn";
 import { CountUp } from "@/components/games/fx";
 
 function PlusIcon({ className }: { className?: string }) {
@@ -47,7 +48,10 @@ interface CardCellProps {
   cardId: string | null;
   correct: boolean;
   locked: boolean;
-  disabled: boolean;
+  /** "Guardian and Young" */
+  label: string;
+  /** The game is over: pressing the cell shows what fits there */
+  finished: boolean;
   onClick: () => void;
   pct?: number;
   selected?: boolean;
@@ -60,8 +64,8 @@ interface CardCellProps {
 export function CardCell({
   cardId,
   correct,
-  locked,
-  disabled,
+  label,
+  finished,
   onClick,
   pct,
   selected,
@@ -76,10 +80,16 @@ export function CardCell({
     return (
       <button
         onClick={onClick}
-        disabled={disabled}
-        className="relative aspect-square bg-fab-surface border border-fab-border rounded-lg flex items-center justify-center transition-all hover:border-fab-gold/50 hover:bg-fab-surface-hover disabled:opacity-40 disabled:cursor-not-allowed group"
+        aria-label={finished ? `What fits ${label}?` : `Choose a card: ${label}`}
+        className={`relative aspect-square bg-fab-surface border rounded-lg flex items-center justify-center transition-all hover:border-fab-gold/50 hover:bg-fab-surface-hover group ${
+          selected ? "border-fab-gold ring-2 ring-fab-gold/50" : "border-fab-border"
+        }`}
       >
-        <PlusIcon className="w-5 h-5 sm:w-6 sm:h-6 text-fab-dim group-hover:text-fab-gold transition-colors" />
+        {finished ? (
+          <span className="text-xl font-bold text-fab-dim group-hover:text-fab-gold transition-colors">?</span>
+        ) : (
+          <PlusIcon className="w-5 h-5 sm:w-6 sm:h-6 text-fab-dim group-hover:text-fab-gold transition-colors" />
+        )}
       </button>
     );
   }
@@ -91,24 +101,28 @@ export function CardCell({
     : "border-fab-loss ring-1 ring-fab-loss/30";
 
   const shortName = card?.name.split(",")[0] ?? cardId;
-  const canReplace = !disabled;
 
   return (
     <div
-      role={canReplace ? "button" : undefined}
-      tabIndex={canReplace ? 0 : undefined}
-      onClick={canReplace ? onClick : undefined}
-      onKeyDown={canReplace ? (e) => { if (e.key === "Enter" || e.key === " ") onClick(); } : undefined}
-      className={`relative aspect-square rounded-lg overflow-hidden border-2 ${borderColor} transition-all ${
-        canReplace ? "cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-fab-gold/40" : ""
-      } ${justPlaced ? (correct ? "game-pop" : "game-shake") : ""}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`${shortName}. ${finished ? "What else fits" : "Replace it:"} ${label}${finished ? "?" : ""}`}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault(); // or the space bar scrolls the page
+        onClick();
+      }}
+      className={`relative aspect-square rounded-lg overflow-hidden border-2 ${borderColor} transition-all cursor-pointer hover:brightness-110 hover:ring-2 hover:ring-fab-gold/40 ${justPlaced ? (correct ? "game-pop" : "game-shake") : ""}`}
     >
       {showImg ? (
         <img
-          src={card.imageUrl}
+          src={cdnImageUrl(card.imageUrl, { w: 240, q: 72 })}
           alt={card.name}
           className="w-full h-full object-cover object-[center_25%]"
-          onError={() => setImgError(true)}
+          onError={(e) => {
+            if (!swapToOriginalOnce(e.currentTarget, card.imageUrl)) setImgError(true);
+          }}
         />
       ) : (
         <div className="w-full h-full bg-fab-surface flex items-center justify-center p-1">

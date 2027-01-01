@@ -7,13 +7,7 @@ import { Search, X } from "lucide-react";
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { motion, AnimatePresence } from "framer-motion";
 import type { CardInfo } from "@/types";
-
-const PITCH_DOT: Record<number, string> = {
-  1: "bg-red-500",
-  2: "bg-yellow-400",
-  3: "bg-blue-500",
-  4: "bg-purple-500",
-};
+import { CardLine } from "./PickLine";
 
 interface CardSearchModalProps {
   /** Puzzle date. Only cards in that day's pool are offered: any other card would
@@ -149,38 +143,7 @@ export function CardSearchModal({
                             : "hover:bg-fab-surface-hover"
                         }`}
                       >
-                        {card.imageUrl ? (
-                          <img
-                            src={card.imageUrl}
-                            alt=""
-                            className="w-8 h-8 rounded object-cover object-[center_25%] shrink-0"
-                          />
-                        ) : (
-                          <div className="w-8 h-8 rounded bg-fab-surface-hover flex items-center justify-center shrink-0">
-                            <span className="text-[8px] text-fab-dim">{card.name.charAt(0)}</span>
-                          </div>
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            {card.pitch && (
-                              <div className={`w-2.5 h-2.5 rounded-full ${PITCH_DOT[card.pitch]} shrink-0`} />
-                            )}
-                            <p
-                              className={`text-sm font-medium truncate ${
-                                isHighlighted ? "text-fab-gold" : "text-fab-text"
-                              }`}
-                            >
-                              {card.name}
-                            </p>
-                          </div>
-                          <p className="text-[11px] text-fab-dim truncate">
-                            {card.types[0]}
-                            {card.classes.length > 0 && card.classes[0] !== "Generic"
-                              ? ` · ${card.classes.join(" / ")}`
-                              : ""}
-                            {card.cost != null ? ` · Cost ${card.cost}` : ""}
-                          </p>
-                        </div>
+                        <CardLine card={card} pitches={card.pitch ? [card.pitch] : []} isMarked={isHighlighted} />
                         {isUsed && (
                           <span className="text-[10px] text-fab-dim font-medium">
                             Used

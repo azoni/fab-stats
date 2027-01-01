@@ -64,7 +64,8 @@ interface FaBdokuBoardProps {
   rows: CategoryDef[];
   cols: CategoryDef[];
   cells: CellState[][];
-  disabled: boolean;
+  /** The game is over, and pressing a cell shows more about it */
+  finished: boolean;
   onCellClick: (row: number, col: number) => void;
   /** Per-cell uniqueness percentages (shown after game completion) */
   cellPcts?: number[][];
@@ -80,7 +81,7 @@ export function FaBdokuBoard({
   rows,
   cols,
   cells,
-  disabled,
+  finished,
   onCellClick,
   cellPcts,
   selectedCell,
@@ -104,7 +105,7 @@ export function FaBdokuBoard({
           <CategoryHeader cat={row} orientation="row" />
 
           {/* Cells */}
-          {cols.map((_, ci) => {
+          {cols.map((col, ci) => {
             const cell = cells[ri][ci];
             const justPlaced = lastPlaced?.[0] === ri && lastPlaced?.[1] === ci;
             return (
@@ -115,7 +116,8 @@ export function FaBdokuBoard({
                 heroName={cell.heroName}
                 correct={cell.correct}
                 locked={cell.locked}
-                disabled={disabled}
+                label={`${row.label} and ${col.label}`}
+                finished={finished}
                 onClick={() => onCellClick(ri, ci)}
                 pct={cellPcts?.[ri]?.[ci]}
                 selected={selectedCell?.[0] === ri && selectedCell?.[1] === ci}

@@ -68,7 +68,8 @@ interface CardFaBdokuBoardProps {
   rows: CardCategoryDef[];
   cols: CardCategoryDef[];
   cells: CardCellState[][];
-  disabled: boolean;
+  /** The game is over, and pressing a cell shows more about it */
+  finished: boolean;
   onCellClick: (row: number, col: number) => void;
   cellPcts?: number[][];
   selectedCell?: [number, number] | null;
@@ -82,7 +83,7 @@ export function CardFaBdokuBoard({
   rows,
   cols,
   cells,
-  disabled,
+  finished,
   onCellClick,
   cellPcts,
   selectedCell,
@@ -101,7 +102,7 @@ export function CardFaBdokuBoard({
         <Fragment key={row.id}>
           <CategoryHeader cat={row} orientation="row" />
 
-          {cols.map((_, ci) => {
+          {cols.map((col, ci) => {
             const cell = cells[ri][ci];
             const justPlaced = lastPlaced?.[0] === ri && lastPlaced?.[1] === ci;
             return (
@@ -110,7 +111,8 @@ export function CardFaBdokuBoard({
                 cardId={cell.cardId}
                 correct={cell.correct}
                 locked={cell.locked}
-                disabled={disabled}
+                label={`${row.label} and ${col.label}`}
+                finished={finished}
                 onClick={() => onCellClick(ri, ci)}
                 pct={cellPcts?.[ri]?.[ci]}
                 selected={selectedCell?.[0] === ri && selectedCell?.[1] === ci}
