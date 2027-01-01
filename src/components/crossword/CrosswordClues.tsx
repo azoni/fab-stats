@@ -27,7 +27,7 @@ export function CrosswordClues({
     .sort((a, b) => a.number - b.number);
 
   return (
-    <div className="grid grid-cols-2 gap-3 mt-3 text-[11px] sm:text-xs">
+    <div className="grid grid-cols-2 gap-3 mt-4 text-xs sm:text-[13px]">
       <div>
         <h4 className="text-[10px] uppercase tracking-wider font-semibold text-fab-gold mb-1.5">
           Across

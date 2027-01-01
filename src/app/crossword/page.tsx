@@ -8,6 +8,22 @@ import { CrosswordGrid } from "@/components/crossword/CrosswordGrid";
 import { CrosswordClues } from "@/components/crossword/CrosswordClues";
 import { CrosswordResult } from "@/components/crossword/CrosswordResult";
 import { CrosswordShareCard } from "@/components/crossword/CrosswordShareCard";
+import { CurrentClue } from "@/components/crossword/CurrentClue";
+import { LetterKeys } from "@/components/crossword/LetterKeys";
+import {
+  erased,
+  intoWord,
+  isFull,
+  moved,
+  solvedWords,
+  start,
+  tapped,
+  toNextClue,
+  typed,
+  wordAt,
+  cellsOf,
+  type Cursor,
+} from "@/lib/crossword/cursor";
 import { generateDailyPuzzle, getTodayDateStr } from "@/lib/crossword/puzzle-generator";
 import {
   createFreshGameState,
@@ -15,7 +31,7 @@ import {
   saveGameState,
   cleanupOldStates,
 } from "@/lib/crossword/game-state";
-import { countCrosswordSolvedWords, crosswordWordKey, isCrosswordWordSolved } from "@/lib/crossword/solved-words";
+import { countCrosswordSolvedWords, isCrosswordWordSolved } from "@/lib/crossword/solved-words";
 import { saveResult, loadStats, markShared } from "@/lib/crossword/firestore";
 import { useGameFx } from "@/components/games/fx";
 import { createCrosswordFeedEvent } from "@/lib/feed";
@@ -23,7 +39,8 @@ import { logActivity } from "@/lib/activity-log";
 import { detectTierUp } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
-import type { CrosswordGameState, CrosswordStats, Direction, CrosswordPuzzle, SolvedWordId } from "@/lib/crossword/types";
+import { useTouchScreen } from "@/hooks/useTouchScreen";
+import type { CrosswordGameState, CrosswordStats, Direction } from "@/lib/crossword/types";
 
 function formatTime(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -31,38 +48,13 @@ function formatTime(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-/** Find which word the cell belongs to in the given direction. */
-function findWordAt(puzzle: CrosswordPuzzle, row: number, col: number, dir: Direction) {
-  for (const w of puzzle.words) {
-    if (w.direction !== dir) continue;
-    const dr = dir === "down" ? 1 : 0;
-    const dc = dir === "across" ? 1 : 0;
-    for (let i = 0; i < w.word.length; i++) {
-      if (w.row + dr * i === row && w.col + dc * i === col) return w;
-    }
-  }
-  return null;
-}
-
-/** Check which words are fully and correctly solved. */
-function checkSolvedWords(puzzle: CrosswordPuzzle, cells: CrosswordGameState["cells"]): SolvedWordId[] {
-  const solved: SolvedWordId[] = [];
-  for (const w of puzzle.words) {
-    const dr = w.direction === "down" ? 1 : 0;
-    const dc = w.direction === "across" ? 1 : 0;
-    let allCorrect = true;
-    for (let i = 0; i < w.word.length; i++) {
-      const r = w.row + dr * i;
-      const c = w.col + dc * i;
-      if (cells[r]?.[c]?.letter !== w.word[i]) {
-        allCorrect = false;
-        break;
-      }
-    }
-    if (allCorrect) solved.push(crosswordWordKey(w));
-  }
-  return solved;
-}
+/** Down and right */
+const ARROWS: Record<string, [number, number]> = {
+  ArrowUp: [-1, 0],
+  ArrowDown: [1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+};
 
 export default function CrosswordPage() {
   const { user, profile, isAdmin } = useAuth();
@@ -70,8 +62,12 @@ export default function CrosswordPage() {
   const puzzle = useMemo(() => generateDailyPuzzle(dateStr), [dateStr]);
 
   const [gameState, setGameState] = useState<CrosswordGameState | null>(null);
-  const [activeCell, setActiveCell] = useState<[number, number] | null>(null);
-  const [activeDirection, setActiveDirection] = useState<Direction>("across");
+  const [cursor, setCursor] = useState<Cursor | null>(null);
+  // Takes the place of the clue until the next key or tap
+  const [note, setNote] = useState<string | null>(null);
+  const isTouch = useTouchScreen();
+  const gridBox = useRef<HTMLDivElement>(null);
+  const keysBox = useRef<HTMLDivElement>(null);
   const [showResult, setShowResult] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [stats, setStats] = useState<CrosswordStats | null>(null);
@@ -150,6 +146,7 @@ export default function CrosswordPage() {
     const state = saved ?? createFreshGameState(dateStr, puzzle);
     setGameState(state);
     if (state.completed) setShowResult(true);
+    else setCursor(start(puzzle, state.cells));
     cleanupOldStates();
   }, [dateStr, puzzle]);
 
@@ -159,41 +156,43 @@ export default function CrosswordPage() {
     loadStats(user.uid).then(setStats).catch(() => {});
   }, [user?.uid]);
 
-  // Active clue number
-  const activeClueNumber = useMemo(() => {
-    if (!activeCell) return null;
-    const w = findWordAt(puzzle, activeCell[0], activeCell[1], activeDirection);
-    return w?.number ?? null;
-  }, [activeCell, activeDirection, puzzle]);
+  const word = useMemo(() => (cursor ? wordAt(puzzle, cursor) : undefined), [cursor, puzzle]);
 
-  // Active clue text (shown above grid)
-  const activeClueText = useMemo(() => {
-    if (!activeCell) return null;
-    const w = findWordAt(puzzle, activeCell[0], activeCell[1], activeDirection);
-    if (!w) return null;
-    return `${w.number} ${w.direction === "across" ? "Across" : "Down"}: ${w.clue}`;
-  }, [activeCell, activeDirection, puzzle]);
+  /** On a phone the keys cover the lower part of the page: brings the puzzle to where it can be seen. */
+  const showGrid = useCallback(() => {
+    const grid = gridBox.current?.getBoundingClientRect();
+    const keys = keysBox.current?.getBoundingClientRect();
+    if (!grid || !keys) return;
+    const toTop = grid.top - 64; // the header's height
+    const covered = grid.bottom + 8 - keys.top;
+    const by = covered > 0 ? Math.min(covered, toTop) : Math.min(toTop, 0);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
+  }, []);
+
+  const go = useCallback(
+    (to: Cursor) => {
+      setCursor(to);
+      setNote(null);
+      showGrid();
+    },
+    [showGrid],
+  );
 
   const handleCellClick = useCallback(
     (row: number, col: number) => {
       if (!gameState || gameState.completed) return;
-      if (activeCell && activeCell[0] === row && activeCell[1] === col) {
-        // Toggle direction
-        const newDir = activeDirection === "across" ? "down" : "across";
-        // Only toggle if there's a word in this cell for the new direction
-        const w = findWordAt(puzzle, row, col, newDir);
-        if (w) setActiveDirection(newDir);
-      } else {
-        setActiveCell([row, col]);
-        // If no word in current direction for this cell, switch direction
-        const w = findWordAt(puzzle, row, col, activeDirection);
-        if (!w) {
-          const alt = activeDirection === "across" ? "down" : "across";
-          if (findWordAt(puzzle, row, col, alt)) setActiveDirection(alt);
-        }
-      }
+      go(tapped(puzzle, cursor, row, col));
     },
-    [gameState, activeCell, activeDirection, puzzle]
+    [gameState, cursor, puzzle, go]
+  );
+
+  const handleNextClue = useCallback(
+    (back = false) => {
+      if (!gameState || gameState.completed || !cursor) return;
+      go(toNextClue(puzzle, gameState.cells, cursor, back));
+    },
+    [gameState, cursor, puzzle, go]
   );
 
   const completeGame = useCallback(
@@ -252,25 +251,13 @@ export default function CrosswordPage() {
 
   const handleLetterInput = useCallback(
     (letter: string) => {
-      if (!gameState || gameState.completed || !activeCell) return;
-      const [r, c] = activeCell;
-      if (puzzle.solution[r][c] === null) return;
+      if (!gameState || gameState.completed || !cursor) return;
+      const { cells: newCells, cursor: next } = typed(puzzle, gameState.cells, cursor, letter);
+      go(next);
+      if (newCells === gameState.cells) return;
 
-      const newCells = gameState.cells.map((row) => row.map((cell) => ({ ...cell })));
-      newCells[r][c] = { letter, revealed: false };
-
-      const newSolved = checkSolvedWords(puzzle, newCells);
-
-      // Check if all letter cells are correctly filled
-      let allCorrect = true;
-      for (let row = 0; row < puzzle.height; row++) {
-        for (let col = 0; col < puzzle.width; col++) {
-          if (puzzle.solution[row][col] !== null && newCells[row][col].letter !== puzzle.solution[row][col]) {
-            allCorrect = false;
-          }
-        }
-      }
-
+      const newSolved = solvedWords(puzzle, newCells);
+      const allCorrect = newSolved.length === puzzle.words.length;
       const newState: CrosswordGameState = {
         ...gameState,
         cells: newCells,
@@ -282,7 +269,8 @@ export default function CrosswordPage() {
       setGameState(newState);
       saveGameState(newState);
       setCheckedCells(new Set()); // Clear checks on new input
-      setLastTypedKey(`${r},${c}`);
+      setLastTypedKey(`${cursor.row},${cursor.col}`);
+      if (!allCorrect && isFull(puzzle, newCells)) setNote("Not everything is right yet. Check shows what isn't.");
 
       // Word-solve moment: diff via isCrosswordWordSolved (handles legacy numeric
       // IDs in old saves). On full completion completeGame owns the win chord.
@@ -293,13 +281,7 @@ export default function CrosswordPage() {
         if (newlySolved.length > 0) {
           play("correct");
           haptic("success");
-          const keys = new Set<string>();
-          for (const w of newlySolved) {
-            const wdr = w.direction === "down" ? 1 : 0;
-            const wdc = w.direction === "across" ? 1 : 0;
-            for (let i = 0; i < w.word.length; i++) keys.add(`${w.row + wdr * i},${w.col + wdc * i}`);
-          }
-          setJustSolvedCells(keys);
+          setJustSolvedCells(new Set(newlySolved.flatMap(cellsOf).map(([r, c]) => `${r},${c}`)));
           // Token guard: a second word solved inside the window must not have its
           // pulse truncated by the first word's clear timer.
           const token = ++solvedFxSeq.current;
@@ -311,109 +293,57 @@ export default function CrosswordPage() {
         }
       }
 
-      if (allCorrect) {
-        completeGame(newState);
-      } else {
-        // Advance to next cell in word
-        const dr = activeDirection === "down" ? 1 : 0;
-        const dc = activeDirection === "across" ? 1 : 0;
-        const nr = r + dr;
-        const nc = c + dc;
-        if (nr < puzzle.height && nc < puzzle.width && puzzle.solution[nr][nc] !== null) {
-          setActiveCell([nr, nc]);
-        }
-      }
+      if (allCorrect) completeGame(newState);
     },
-    [gameState, activeCell, activeDirection, puzzle, completeGame, play, haptic]
+    [gameState, cursor, puzzle, go, completeGame, play, haptic]
   );
 
   const handleBackspace = useCallback(() => {
-    if (!gameState || gameState.completed || !activeCell) return;
-    const [r, c] = activeCell;
-    const cell = gameState.cells[r]?.[c];
-
-    if (cell?.letter) {
-      // Clear current cell
-      const newCells = gameState.cells.map((row) => row.map((cl) => ({ ...cl })));
-      newCells[r][c] = { letter: null, revealed: false };
-      const newState = { ...gameState, cells: newCells, solvedWords: checkSolvedWords(puzzle, newCells) };
-      setGameState(newState);
-      saveGameState(newState);
-    } else {
-      // Move back to previous cell
-      const dr = activeDirection === "down" ? -1 : 0;
-      const dc = activeDirection === "across" ? -1 : 0;
-      const nr = r + dr;
-      const nc = c + dc;
-      if (nr >= 0 && nc >= 0 && puzzle.solution[nr]?.[nc] !== null) {
-        setActiveCell([nr, nc]);
-      }
-    }
-  }, [gameState, activeCell, activeDirection, puzzle]);
-
-  const handleArrowKey = useCallback(
-    (dir: "up" | "down" | "left" | "right") => {
-      if (!activeCell) return;
-      const [r, c] = activeCell;
-      const dr = dir === "up" ? -1 : dir === "down" ? 1 : 0;
-      const dc = dir === "left" ? -1 : dir === "right" ? 1 : 0;
-
-      // Find next non-black cell
-      let nr = r + dr;
-      let nc = c + dc;
-      while (nr >= 0 && nr < puzzle.height && nc >= 0 && nc < puzzle.width) {
-        if (puzzle.solution[nr][nc] !== null) {
-          setActiveCell([nr, nc]);
-          // Also update direction to match movement
-          if (dr !== 0) setActiveDirection("down");
-          if (dc !== 0) setActiveDirection("across");
-          return;
-        }
-        nr += dr;
-        nc += dc;
-      }
-    },
-    [activeCell, puzzle]
-  );
-
-  const handleTab = useCallback(
-    (shift: boolean) => {
-      const words = puzzle.words
-        .filter((w) => w.direction === activeDirection)
-        .sort((a, b) => a.number - b.number);
-      if (words.length === 0) return;
-
-      const currentIdx = words.findIndex((w) => w.number === activeClueNumber);
-      const nextIdx = shift
-        ? (currentIdx - 1 + words.length) % words.length
-        : (currentIdx + 1) % words.length;
-
-      // If we wrap around direction, switch
-      if (nextIdx === 0 && !shift) {
-        const altDir = activeDirection === "across" ? "down" : "across";
-        const altWords = puzzle.words.filter((w) => w.direction === altDir).sort((a, b) => a.number - b.number);
-        if (altWords.length > 0) {
-          setActiveDirection(altDir);
-          setActiveCell([altWords[0].row, altWords[0].col]);
-          return;
-        }
-      }
-
-      const nextWord = words[nextIdx];
-      setActiveCell([nextWord.row, nextWord.col]);
-    },
-    [puzzle, activeDirection, activeClueNumber]
-  );
+    if (!gameState || gameState.completed || !cursor) return;
+    const { cells: newCells, cursor: next } = erased(puzzle, gameState.cells, cursor);
+    go(next);
+    if (newCells === gameState.cells) return;
+    const newState = { ...gameState, cells: newCells, solvedWords: solvedWords(puzzle, newCells) };
+    setGameState(newState);
+    saveGameState(newState);
+  }, [gameState, cursor, puzzle, go]);
 
   const handleClueClick = useCallback(
     (number: number, direction: Direction) => {
       const w = puzzle.words.find((pw) => pw.number === number && pw.direction === direction);
-      if (!w) return;
-      setActiveCell([w.row, w.col]);
-      setActiveDirection(direction);
+      if (w && gameState && !gameState.completed) go(intoWord(w, gameState.cells));
     },
-    [puzzle]
+    [puzzle, gameState, go]
   );
+
+  // Letters count wherever the focus is. Tab and the arrow keys only in the puzzle: elsewhere they lead through the page.
+  const handleKey = (e: KeyboardEvent) => {
+    if (!gameState || gameState.completed || !cursor || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target instanceof Element ? e.target : document.body;
+    if (target.closest("input, textarea, select, [contenteditable]")) return;
+    const isLetter = /^[a-z]$/i.test(e.key);
+    if (isLetter || e.key === "Backspace") {
+      e.preventDefault();
+      if (!isLetter) handleBackspace();
+      else if (!e.repeat) handleLetterInput(e.key.toUpperCase());
+      gridBox.current?.querySelector<HTMLElement>("[tabindex='0']")?.focus({ preventScroll: true });
+    } else if (gridBox.current?.contains(target)) {
+      if (ARROWS[e.key]) go(moved(puzzle, cursor, ...ARROWS[e.key]));
+      else if (e.key === "Tab") handleNextClue(e.shiftKey);
+      else if (e.key === "Escape") (target as HTMLElement).blur();
+      else return;
+      e.preventDefault();
+    }
+  };
+  const handleKeyRef = useRef(handleKey);
+  useEffect(() => {
+    handleKeyRef.current = handleKey;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => handleKeyRef.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const handleCheck = useCallback(() => {
     if (!gameState || gameState.completed) return;
@@ -432,8 +362,10 @@ export default function CrosswordPage() {
       play("wrong");
       haptic("error");
       setCheckSeq((s) => s + 1); // retriggers the shake on repeat Checks
+      setNote(wrong.size === 1 ? "1 letter isn't right." : `${wrong.size} letters aren't right.`);
     } else {
       play("correct"); // all clear so far
+      setNote("Everything is right so far.");
     }
     const newState = { ...gameState, checksUsed: gameState.checksUsed + 1 };
     setGameState(newState);
@@ -441,29 +373,13 @@ export default function CrosswordPage() {
   }, [gameState, puzzle, play, haptic]);
 
   const handleRevealWord = useCallback(() => {
-    if (!gameState || gameState.completed || !activeCell) return;
-    const w = findWordAt(puzzle, activeCell[0], activeCell[1], activeDirection);
-    if (!w) return;
-
+    if (!gameState || gameState.completed || !cursor || !word) return;
+    const cells = cellsOf(word);
     const newCells = gameState.cells.map((row) => row.map((cl) => ({ ...cl })));
-    const dr = w.direction === "down" ? 1 : 0;
-    const dc = w.direction === "across" ? 1 : 0;
-    for (let i = 0; i < w.word.length; i++) {
-      const r = w.row + dr * i;
-      const c = w.col + dc * i;
-      newCells[r][c] = { letter: w.word[i], revealed: true };
-    }
+    cells.forEach(([r, c], i) => (newCells[r][c] = { letter: word.word[i], revealed: true }));
 
-    const newSolved = checkSolvedWords(puzzle, newCells);
-
-    let allCorrect = true;
-    for (let r = 0; r < puzzle.height; r++) {
-      for (let c = 0; c < puzzle.width; c++) {
-        if (puzzle.solution[r][c] !== null && newCells[r][c].letter !== puzzle.solution[r][c]) {
-          allCorrect = false;
-        }
-      }
-    }
+    const newSolved = solvedWords(puzzle, newCells);
+    const allCorrect = newSolved.length === puzzle.words.length;
 
     const newState: CrosswordGameState = {
       ...gameState,
@@ -478,6 +394,7 @@ export default function CrosswordPage() {
     saveGameState(newState);
     // Reveal overwrites any letters Check flagged — clear the stale red marks.
     setCheckedCells(new Set());
+    setNote(null);
 
     // Reveal cascade: the word's letters flip in one by one. When the reveal
     // finishes the puzzle, completeGame plays the win chord instead — don't stack.
@@ -485,16 +402,16 @@ export default function CrosswordPage() {
       play("reveal");
       haptic("flip");
     }
-    const flipMap = new Map<string, number>();
-    for (let i = 0; i < w.word.length; i++) flipMap.set(`${w.row + dr * i},${w.col + dc * i}`, i);
-    setRevealCells(flipMap);
+    setRevealCells(new Map(cells.map(([r, c], i) => [`${r},${c}`, i])));
     const token = ++revealFxSeq.current;
     setTimeout(() => {
       if (revealFxSeq.current === token) setRevealCells(null);
+      // On to the next word, unless the player has gone somewhere already
+      setCursor((at) => (at === cursor ? toNextClue(puzzle, newCells, cursor) : at));
     }, 900);
 
     if (allCorrect) completeGame(newState);
-  }, [gameState, activeCell, activeDirection, puzzle, completeGame, play, haptic]);
+  }, [gameState, cursor, word, puzzle, completeGame, play, haptic]);
 
   if (!gameState) {
     return (
@@ -503,6 +420,29 @@ export default function CrosswordPage() {
       </div>
     );
   }
+
+  const isRunning = !gameState.completed;
+  const clue = (
+    <CurrentClue word={word} note={note} onNext={() => handleNextClue()} onPrevious={() => handleNextClue(true)} />
+  );
+  const hints = (
+    <div className="flex gap-2">
+      <button
+        onClick={handleCheck}
+        disabled={!gameState.cells.some((row) => row.some((cell) => cell.letter))}
+        className="flex-1 px-3 py-2 text-xs font-medium rounded-lg bg-fab-surface border border-fab-border text-fab-muted hover:text-fab-text hover:border-fab-gold/50 transition-colors disabled:opacity-40"
+      >
+        Check
+      </button>
+      <button
+        onClick={handleRevealWord}
+        disabled={!word || isCrosswordWordSolved(gameState.solvedWords, word)}
+        className="flex-1 px-3 py-2 text-xs font-medium rounded-lg bg-fab-surface border border-fab-border text-fab-muted hover:text-fab-text hover:border-fab-gold/50 transition-colors disabled:opacity-40"
+      >
+        Reveal Word
+      </button>
+    </div>
+  );
 
   return (
     <div className="max-w-lg mx-auto px-3 sm:px-4 py-4 sm:py-6">
@@ -529,62 +469,39 @@ export default function CrosswordPage() {
         </div>
       </div>
 
-      {/* Active clue display */}
-      <div className="bg-fab-surface border border-fab-border rounded-lg px-3 py-2 mb-3 min-h-[36px]">
-        {activeClueText ? (
-          <p className="text-xs text-fab-text">{activeClueText}</p>
-        ) : (
-          <p className="text-xs text-fab-dim">Tap a cell to begin</p>
-        )}
-      </div>
+      {isRunning && (isTouch ? hints : <div className="rounded-lg border border-fab-border bg-fab-surface">{clue}</div>)}
 
       {/* Grid */}
-      <CrosswordGrid
-        puzzle={puzzle}
-        gameState={gameState}
-        activeCell={activeCell}
-        activeDirection={activeDirection}
-        onCellClick={handleCellClick}
-        onLetterInput={handleLetterInput}
-        onBackspace={handleBackspace}
-        onArrowKey={handleArrowKey}
-        onTab={handleTab}
-        showErrors={gameState.completed && !gameState.won}
-        checkedCells={checkedCells}
-        justSolvedCells={justSolvedCells}
-        revealCells={revealCells}
-        checkSeq={checkSeq}
-        celebrateWave={celebrate}
-        lastTypedKey={lastTypedKey}
-      />
+      <div className="my-3">
+        <CrosswordGrid
+          puzzle={puzzle}
+          gameState={gameState}
+          cursor={isRunning ? cursor : null}
+          onCellClick={handleCellClick}
+          box={gridBox}
+          maxHeight={isRunning && isTouch ? "100svh - 16rem" : undefined}
+          checkedCells={checkedCells}
+          justSolvedCells={justSolvedCells}
+          revealCells={revealCells}
+          checkSeq={checkSeq}
+          celebrateWave={celebrate}
+          lastTypedKey={lastTypedKey}
+        />
+      </div>
 
-      {/* Action buttons */}
-      {!gameState.completed && (
-        <div className="flex gap-2 mt-3">
-          <button
-            onClick={handleCheck}
-            className="flex-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-fab-surface border border-fab-border text-fab-muted hover:text-fab-text hover:border-fab-gold/50 transition-colors"
-          >
-            Check
-          </button>
-          <button
-            onClick={handleRevealWord}
-            disabled={!activeCell}
-            className="flex-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-fab-surface border border-fab-border text-fab-muted hover:text-fab-text hover:border-fab-gold/50 transition-colors disabled:opacity-30"
-          >
-            Reveal Word
-          </button>
+      {isRunning && !isTouch && hints}
+
+      {/* In the place of a phone's own keys: at the bottom of the screen, over the tab bar. Not on a phone
+          that lies on its side, there they would leave no room for the puzzle. */}
+      {isRunning && isTouch && (
+        <div
+          ref={keysBox}
+          className="z-[55] mx-[calc(50%-50vw)] border-t border-fab-border bg-fab-bg px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:mx-0 md:rounded-t-xl md:border-x [@media(min-height:520px)]:sticky [@media(min-height:520px)]:bottom-0"
+        >
+          {clue}
+          <LetterKeys onLetter={handleLetterInput} onErase={handleBackspace} />
         </div>
       )}
-
-      {/* Clues */}
-      <CrosswordClues
-        puzzle={puzzle}
-        solvedWords={gameState.solvedWords}
-        activeClueNumber={activeClueNumber}
-        activeDirection={activeDirection}
-        onClueClick={handleClueClick}
-      />
 
       {/* Result */}
       {showResult && gameState.completed && (
@@ -596,6 +513,15 @@ export default function CrosswordPage() {
           celebrate={celebrate}
         />
       )}
+
+      {/* Clues */}
+      <CrosswordClues
+        puzzle={puzzle}
+        solvedWords={gameState.solvedWords}
+        activeClueNumber={(isRunning && word?.number) || null}
+        activeDirection={word?.direction ?? "across"}
+        onClueClick={handleClueClick}
+      />
 
       {/* Share modal */}
       {showShare && (
@@ -623,7 +549,8 @@ export default function CrosswordPage() {
               setGameState(fresh);
               setShowResult(false);
               setShowShare(false);
-              setActiveCell(null);
+              setCursor(start(puzzle, fresh.cells));
+              setNote(null);
               setCheckedCells(new Set());
               setCelebrate(false);
               setJustSolvedCells(new Set());
