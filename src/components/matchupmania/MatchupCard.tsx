@@ -1,4 +1,6 @@
 "use client";
+import Link from "next/link";
+import { Check, X } from "lucide-react";
 import { getHeroByName, getHeroPortraitUrl } from "@/lib/heroes";
 import { heroThumbUrl, nextHeroPicture } from "@/lib/image-cdn";
 import { CountUp } from "@/components/games/fx";
@@ -140,6 +142,66 @@ export function RoundProgress({
           />
         );
       })}
+    </div>
+  );
+}
+
+/** The rounds once they are over, to look at the numbers without a hurry. */
+export function AllRounds({ rounds }: { rounds: MatchupRound[] }) {
+  return (
+    <div>
+      <ol className="divide-y divide-fab-border/60 rounded-lg border border-fab-border">
+        {rounds.map((round) => (
+          <li key={`${round.hero1}/${round.hero2}`} className="flex items-center gap-2 px-2.5 py-2">
+            {round.correct ? (
+              <Check className="h-4 w-4 shrink-0 text-fab-win" strokeWidth={3} aria-label="Right" />
+            ) : (
+              <X className="h-4 w-4 shrink-0 text-fab-loss" strokeWidth={3} aria-label="Wrong" />
+            )}
+            <RoundSide
+              hero={round.hero1}
+              winRate={round.hero1WinRate}
+              isBetter={round.hero1WinRate >= round.hero2WinRate}
+            />
+            <RoundSide
+              hero={round.hero2}
+              winRate={round.hero2WinRate}
+              isBetter={round.hero2WinRate > round.hero1WinRate}
+            />
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-xs text-fab-muted">
+        From the matches that FaB Stats players logged.{" "}
+        <Link
+          href="/matchups?scope=community"
+          className="font-semibold text-fab-gold transition-colors hover:text-fab-gold-light"
+        >
+          See all matchups
+        </Link>
+      </p>
+    </div>
+  );
+}
+
+function RoundSide({ hero, winRate, isBetter }: { hero: string; winRate: number; isBetter: boolean }) {
+  const portrait = getHeroPortraitUrl(hero);
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <img
+        src={heroThumbUrl(portrait)}
+        alt=""
+        className={`h-7 w-7 shrink-0 rounded-full object-cover object-top ${isBetter ? "" : "opacity-60"}`}
+        onError={(e) => {
+          nextHeroPicture(e.currentTarget, portrait, getHeroByName(hero)?.imageUrl);
+        }}
+      />
+      <div className={`min-w-0 text-xs leading-4 ${isBetter ? "font-semibold text-fab-text" : "text-fab-muted"}`}>
+        <p className="truncate" title={hero}>
+          {hero}
+        </p>
+        <p className={`tabular-nums ${isBetter ? "text-fab-win" : ""}`}>{winRate.toFixed(1)}%</p>
+      </div>
     </div>
   );
 }

@@ -136,6 +136,8 @@ Connections, Trivia, Timeline, Hero Guesser and the crossword deal their puzzles
 
 New puzzles go to the END of their bank and into a new era with a first day in the future. Put into an existing era, or moved, removed or renumbered, they change days that people have played. `scripts/daily-deal.test.ts` notices, and also if something new has no era and so never comes up.
 
+Matchup Mania deals pairs of heroes the same way. Their win rates come from a file (`src/lib/matchupmania/pairs-<month>.json`), not from the database, where they change with every import and two players got different rounds. Newer numbers: `npm run numbers && npx tsx scripts/gen-matchup-pairs.ts` writes a new file, which needs a line in `ERAS` (`src/lib/matchupmania/puzzle-generator.ts`) with a first day in the future. Once people have played with a file, it stays as it is.
+
 ## The Day of a Game
 
 At midnight UTC, in the middle of the afternoon in America, the puzzles change, and nobody's puzzle may change under their hands. So a game never asks for today's date itself: `useGameDay()` (`src/components/games/GameDay.tsx`, around every game through `GameLayout`) says which day's puzzle the page shows, and the result is saved under that day. `useToday()` is for what is up right now, as on the games page.

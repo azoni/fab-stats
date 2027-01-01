@@ -13,7 +13,7 @@ const TEXT: Record<string, string> = {
   heroguesser:
     "Guess the Flesh and Blood hero of the day in 6 tries. After each guess you see what it has in common with the answer: class, talent, age, life, intellect, formats and the year of its first printing. Yellow means close: one of several classes, talents or formats is right, life is off by up to 5, or intellect or year by 1. An arrow shows whether the answer's number is higher or lower.",
   matchupmania:
-    "Two Flesh and Blood heroes, ten rounds: pick the one with the higher win rate in the matches that FaB Stats players logged.",
+    "Two Flesh and Blood heroes, ten rounds: pick the one with the higher win rate in the matches that FaB Stats players logged. The first round is the clearest, the last one the closest. Seven right answers win.",
   connections: "Sixteen Flesh and Blood words belong to four hidden groups of four. The fourth mistake ends the game.",
   timeline:
     "Put five moments of Flesh and Blood history, such as set releases, new heroes and tournaments, in the right order. You have three lives.",

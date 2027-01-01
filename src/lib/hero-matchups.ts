@@ -169,8 +169,7 @@ async function readMatchupSnapshot(months: string[]): Promise<HeroMatchupDoc[] |
     ),
   ]);
   if (shards.some((docs) => !docs)) return null; // caught in the middle of a publish
-  // In the order Firestore returns the docs themselves: Matchup Mania picks its
-  // rounds by position, and all players should get the same ones.
+  // In the order Firestore returns the docs themselves
   const id = (d: HeroMatchupDoc) => getHeroMatchupDocId(d.hero1, d.hero2, d.month);
   return [...shards.flatMap((docs) => docs ?? []), ...live]
     .map((d) => ({ d, id: id(d) }))

@@ -88,7 +88,6 @@ describe("a saved game", () => {
     const save = (slug: string, game: object) => localStorage.setItem(`${slug}-${today}`, JSON.stringify(game));
     save("trivia", { completed: false, answers: [{}] });
     save("crossword", { completed: false, cells: [[{ letter: null }, { letter: null }]], elapsedSeconds: 9 });
-    save("matchupmania", { completed: false, currentRound: 0, rounds: [{}] });
     assert.deepEqual(
       ["trivia", "crossword", "matchupmania", "timeline"].map((slug) => isUnderWay(slug, today)),
       [true, false, false, false],

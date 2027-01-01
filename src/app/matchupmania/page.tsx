@@ -5,7 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useGameDay } from "@/components/games/GameDay";
 import { GameNav } from "@/components/games/GameNav";
 import { GameOver } from "@/components/games/GameOver";
-import { MatchupCard, RoundProgress } from "@/components/matchupmania/MatchupCard";
+import { AllRounds, MatchupCard, RoundProgress } from "@/components/matchupmania/MatchupCard";
 import { MatchupManiaResult } from "@/components/matchupmania/MatchupManiaResult";
 import { generateDailyMatchups, TOTAL_ROUNDS, WIN_THRESHOLD } from "@/lib/matchupmania/puzzle-generator";
 import { createFreshGameState, loadGameState, saveGameState, cleanupOldStates } from "@/lib/matchupmania/game-state";
@@ -15,11 +15,9 @@ import { logActivity } from "@/lib/activity-log";
 import { detectTierUp } from "@/lib/badge-tiers";
 import { BadgeTierUpPopup } from "@/components/profile/BadgeTierUpPopup";
 import { syncAchievementsAfterGame } from "@/lib/achievement-tracking";
-import { getCommunityHeroMatchups, getMonthsForPreset } from "@/lib/hero-matchups";
 import { useGameFx } from "@/components/games/fx";
 import { dayName } from "@/lib/games/date";
 import type { MatchupManiaGameState, MatchupManiaStats, MatchupRound } from "@/lib/matchupmania/types";
-import type { CommunityMatchupCell } from "@/lib/hero-matchups";
 
 /** How long a picked round stays on screen showing the real win rates. */
 const REVEAL_MS = 1300;
@@ -29,12 +27,13 @@ export default function MatchupManiaPage() {
   const { day: dateStr } = useGameDay();
 
   const [gameState, setGameState] = useState<MatchupManiaGameState>(() => {
-    if (typeof window === "undefined") return createFreshGameState(dateStr);
-    return loadGameState(dateStr) || createFreshGameState(dateStr);
+    const saved = loadGameState(dateStr);
+    // A game that has begun keeps the rounds it began with
+    if (saved && saved.currentRound > 0) return saved;
+    return { ...createFreshGameState(dateStr), rounds: generateDailyMatchups(dateStr) };
   });
+  const { rounds } = gameState;
   const [stats, setStats] = useState<MatchupManiaStats | null>(null);
-  const [matchupData, setMatchupData] = useState<CommunityMatchupCell[] | null>(null);
-  const [rounds, setRounds] = useState<MatchupRound[]>(gameState.rounds);
   const [showResult, setShowResult] = useState(gameState.completed);
   // The reveal hold: while non-null, the just-picked round stays on screen with its
   // win rates showing, even though the persisted state has already advanced (so a
@@ -44,7 +43,6 @@ export default function MatchupManiaPage() {
   const [celebrate, setCelebrate] = useState(false);
   const { play, haptic } = useGameFx();
   const [badgeTierUp, setBadgeTierUp] = useState<{ tier: import("@/lib/badge-tiers").BadgeTierInfo; count: number } | null>(null);
-  const [loading, setLoading] = useState(true);
   const completionSaved = useRef(false);
   const sharedDatesRef = useRef(new Set<string>());
   // Reveal-hold timer — cleared on unmount so a queued flip/win sound can't fire
@@ -55,25 +53,6 @@ export default function MatchupManiaPage() {
   }, []);
 
   useEffect(() => { cleanupOldStates(); }, []);
-
-  // Load matchup data
-  useEffect(() => {
-    const months = getMonthsForPreset("90d");
-    getCommunityHeroMatchups(months)
-      .then((data) => {
-        setMatchupData(data);
-        // Generate rounds if game hasn't started yet
-        if (gameState.rounds.length === 0) {
-          const generated = generateDailyMatchups(dateStr, data);
-          setRounds(generated);
-          const newState = { ...gameState, rounds: generated };
-          setGameState(newState);
-          saveGameState(newState);
-        }
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
-  }, [dateStr]);
 
   // Load stats
   useEffect(() => {
@@ -95,7 +74,6 @@ export default function MatchupManiaPage() {
     const updatedRound: MatchupRound = { ...round, picked: heroName, correct };
     const updatedRounds = [...rounds];
     updatedRounds[gameState.currentRound] = updatedRound;
-    setRounds(updatedRounds);
 
     const newScore = gameState.score + (correct ? 1 : 0);
     const nextRound = gameState.currentRound + 1;
@@ -196,16 +174,12 @@ export default function MatchupManiaPage() {
       <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-lg font-bold text-fab-text">Matchup Mania</h1>
-          <p className="text-xs text-fab-muted">Pick the hero with the higher win rate</p>
+          <p className="text-xs text-fab-muted">Who wins more often? It gets closer every round.</p>
         </div>
         <p className="text-xs text-fab-muted">{dayName(dateStr)}</p>
       </div>
 
-      {loading ? (
-        <div className="text-center py-8 text-fab-dim text-sm">Loading matchup data...</div>
-      ) : matchupData && matchupData.length === 0 ? (
-        <div className="text-center py-8 text-fab-dim text-sm">Not enough matchup data yet. Check back soon!</div>
-      ) : (
+      {showCard ? (
         <>
           {/* Round progress */}
           <div className="mb-4">
@@ -216,9 +190,9 @@ export default function MatchupManiaPage() {
               justResolved={displayIndex}
             />
             <p className="text-center text-[10px] text-fab-dim mt-1">
-              Round {Math.min(displayedIdx + 1, TOTAL_ROUNDS)}/{TOTAL_ROUNDS}
+              Round {displayedIdx + 1}/{TOTAL_ROUNDS}
               {" · "}Score: {gameState.score}
-              {streak >= 3 && showCard && (
+              {streak >= 3 && (
                 <span key={streak} className="game-pop ml-1.5 inline-block rounded-full bg-orange-500/15 px-1.5 font-bold text-orange-300">
                   🔥 ×{streak}
                 </span>
@@ -228,28 +202,28 @@ export default function MatchupManiaPage() {
 
           {/* Current round — keyed by index so each new matchup plays its entrance;
               held on the revealed round for REVEAL_MS after a pick. */}
-          {showCard && (
-            <MatchupCard key={displayedIdx} round={displayedRound} onPick={handlePick} />
-          )}
-
-          {showResult && (
-            <GameOver slug="matchupmania">
-              <MatchupManiaResult
-                won={gameState.won}
-                score={gameState.score}
-                stats={stats}
-                dateStr={dateStr}
-                onShared={triggerShared}
-                rounds={rounds}
-                celebrate={celebrate}
-              />
-            </GameOver>
-          )}
-
-          {badgeTierUp && (
-            <BadgeTierUpPopup badgeId="matchupmania-player" badgeName="Matchup Maniac" tier={badgeTierUp.tier} count={badgeTierUp.count} onClose={() => setBadgeTierUp(null)} />
-          )}
+          <MatchupCard key={displayedIdx} round={displayedRound} onPick={handlePick} />
         </>
+      ) : (
+        <AllRounds rounds={rounds} />
+      )}
+
+      {showResult && (
+        <GameOver slug="matchupmania">
+          <MatchupManiaResult
+            won={gameState.won}
+            score={gameState.score}
+            stats={stats}
+            dateStr={dateStr}
+            onShared={triggerShared}
+            rounds={rounds}
+            celebrate={celebrate}
+          />
+        </GameOver>
+      )}
+
+      {badgeTierUp && (
+        <BadgeTierUpPopup badgeId="matchupmania-player" badgeName="Matchup Maniac" tier={badgeTierUp.tier} count={badgeTierUp.count} onClose={() => setBadgeTierUp(null)} />
       )}
     </div>
   );

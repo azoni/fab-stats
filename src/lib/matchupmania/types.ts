@@ -1,3 +1,6 @@
+/** What the community's matches say about two heroes */
+export type Pair = [hero1: string, hero2: string, wins1: number, wins2: number, draws: number];
+
 export interface MatchupRound {
   hero1: string;
   hero2: string;
