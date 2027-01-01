@@ -119,12 +119,13 @@ export function CrosswordGrid({
                 e.currentTarget.focus({ preventScroll: true });
                 onCellClick(r, c);
               }}
-              className={`relative flex aspect-square touch-manipulation select-none items-center justify-center rounded ring-inset outline-none ${fill} ${
+              className={`relative flex aspect-square touch-manipulation select-none items-center justify-center rounded ring-inset ${fill} ${
                 isActive ? "z-10 ring-2 ring-fab-gold" : `ring-1 ${edge}`
               } ${justSolvedCells?.has(key) ? "game-match-pop" : ""} ${isCheckedWrong ? "game-shake" : ""} ${
                 waveDelay !== undefined ? "game-flip-in" : ""
               }`}
-              style={waveDelay !== undefined ? { animationDelay: `${waveDelay}ms` } : undefined}
+              // The cursor shows where the focus is
+              style={{ outline: "none", animationDelay: waveDelay === undefined ? undefined : `${waveDelay}ms` }}
             >
               {/* Clue number */}
               {number !== null && (

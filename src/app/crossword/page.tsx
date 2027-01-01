@@ -158,26 +158,34 @@ export default function CrosswordPage() {
 
   const word = useMemo(() => (cursor ? wordAt(puzzle, cursor) : undefined), [cursor, puzzle]);
 
-  /** On a phone the keys cover the lower part of the page: brings the puzzle to where it can be seen. */
-  const showGrid = useCallback(() => {
-    const grid = gridBox.current?.getBoundingClientRect();
-    const keys = keysBox.current?.getBoundingClientRect();
-    if (!grid || !keys) return;
-    const toTop = grid.top - 64; // the header's height
-    const covered = grid.bottom + 8 - keys.top;
-    const by = covered > 0 ? Math.min(covered, toTop) : Math.min(toTop, 0);
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
-  }, []);
+  /** Keys at the bottom of the screen cover that part of the page: brings the puzzle to where it can be seen. */
+  const showGrid = useCallback(
+    (row = 0) => {
+      if (!gridBox.current || !keysBox.current || getComputedStyle(keysBox.current).position !== "sticky") return;
+      const grid = gridBox.current.getBoundingClientRect();
+      const keys = keysBox.current.getBoundingClientRect();
+      const toTop = grid.top - 64; // the header's height
+      const covered = grid.bottom + 8 - keys.top;
+      // On a very small screen there isn't room for all of it, then at least for this row
+      const rowCovered = grid.top + (grid.height * (row + 1)) / puzzle.height + 8 - keys.top;
+      const by = covered > toTop ? Math.max(toTop, rowCovered) : covered > 0 ? covered : Math.min(toTop, 0);
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: still ? "auto" : "smooth" });
+    },
+    [puzzle],
+  );
 
   const go = useCallback(
     (to: Cursor) => {
       setCursor(to);
       setNote(null);
-      showGrid();
+      showGrid(to.row);
     },
     [showGrid],
   );
+
+  const focusPuzzle = () =>
+    gridBox.current?.querySelector<HTMLElement>("[tabindex='0']")?.focus({ preventScroll: true });
 
   const handleCellClick = useCallback(
     (row: number, col: number) => {
@@ -311,7 +319,9 @@ export default function CrosswordPage() {
   const handleClueClick = useCallback(
     (number: number, direction: Direction) => {
       const w = puzzle.words.find((pw) => pw.number === number && pw.direction === direction);
-      if (w && gameState && !gameState.completed) go(intoWord(w, gameState.cells));
+      if (!w || !gameState || gameState.completed) return;
+      go(intoWord(w, gameState.cells));
+      focusPuzzle();
     },
     [puzzle, gameState, go]
   );
@@ -326,7 +336,7 @@ export default function CrosswordPage() {
       e.preventDefault();
       if (!isLetter) handleBackspace();
       else if (!e.repeat) handleLetterInput(e.key.toUpperCase());
-      gridBox.current?.querySelector<HTMLElement>("[tabindex='0']")?.focus({ preventScroll: true });
+      focusPuzzle();
     } else if (gridBox.current?.contains(target)) {
       if (ARROWS[e.key]) go(moved(puzzle, cursor, ...ARROWS[e.key]));
       else if (e.key === "Tab") handleNextClue(e.shiftKey);
@@ -370,7 +380,8 @@ export default function CrosswordPage() {
     const newState = { ...gameState, checksUsed: gameState.checksUsed + 1 };
     setGameState(newState);
     saveGameState(newState);
-  }, [gameState, puzzle, play, haptic]);
+    showGrid();
+  }, [gameState, puzzle, play, haptic, showGrid]);
 
   const handleRevealWord = useCallback(() => {
     if (!gameState || gameState.completed || !cursor || !word) return;
@@ -395,6 +406,7 @@ export default function CrosswordPage() {
     // Reveal overwrites any letters Check flagged — clear the stale red marks.
     setCheckedCells(new Set());
     setNote(null);
+    showGrid(word.row);
 
     // Reveal cascade: the word's letters flip in one by one. When the reveal
     // finishes the puzzle, completeGame plays the win chord instead — don't stack.
@@ -411,7 +423,7 @@ export default function CrosswordPage() {
     }, 900);
 
     if (allCorrect) completeGame(newState);
-  }, [gameState, cursor, word, puzzle, completeGame, play, haptic]);
+  }, [gameState, cursor, word, puzzle, completeGame, play, haptic, showGrid]);
 
   if (!gameState) {
     return (
@@ -496,7 +508,7 @@ export default function CrosswordPage() {
       {isRunning && isTouch && (
         <div
           ref={keysBox}
-          className="z-[55] mx-[calc(50%-50vw)] border-t border-fab-border bg-fab-bg px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:mx-0 md:rounded-t-xl md:border-x [@media(min-height:520px)]:sticky [@media(min-height:520px)]:bottom-0"
+          className="z-[55] mx-[calc(50%-50vw)] border-t border-fab-border bg-fab-bg px-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:mx-0 md:rounded-t-xl md:border-x [@media(min-height:440px)]:sticky [@media(min-height:440px)]:bottom-0"
         >
           {clue}
           <LetterKeys onLetter={handleLetterInput} onErase={handleBackspace} />
