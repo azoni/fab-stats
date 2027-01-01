@@ -51,10 +51,15 @@ test("the years are those the matches were played in", () => {
   assert.deepEqual(known.years, { "2024": 1, "2026": 2 });
 });
 
-test("a match without a day counts, but is in no year", () => {
+test("a match without a day, or from before the game came out, counts but is in no year", () => {
   const without = { by: "alex", result: Loss, notes: "Armory Example Town | Round 2" } as unknown as OpponentsRecord;
-  const known = sumUp([record("sam", "", Win), without, record("robin", "2026-05-01", Loss)])!;
-  assert.equal(known.matches, 3);
+  const known = sumUp([
+    record("sam", "", Win),
+    without,
+    record("kim", "2006-05-01", Win),
+    record("robin", "2026-05-01", Loss),
+  ])!;
+  assert.equal(known.matches, 4);
   assert.deepEqual(known.years, { "2026": 1 });
   assert.deepEqual(sumUp([record("sam", "", Win)])!.years, {});
 });
