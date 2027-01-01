@@ -167,7 +167,7 @@ export function FaBdokuCell({
       )}
       {/* Hero name overlay */}
       <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 to-transparent px-1 pb-0.5 pt-2 sm:px-1.5 sm:pb-1 sm:pt-3">
-        <p className="text-[8px] sm:text-[9px] font-bold text-white leading-tight truncate">
+        <p className="line-clamp-2 text-[10px] font-bold leading-tight text-white">
           {shortName}
         </p>
       </div>

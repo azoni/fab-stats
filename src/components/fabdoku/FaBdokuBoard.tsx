@@ -32,16 +32,12 @@ function getCategoryColors(cat: CategoryDef): { bg: string; text: string } {
   return GROUP_COLORS[cat.group] ?? { bg: "bg-fab-gold/10", text: "text-fab-gold" };
 }
 
-function CategoryHeader({ cat, orientation }: { cat: CategoryDef; orientation: "row" | "col" }) {
+function CategoryHeader({ cat }: { cat: CategoryDef }) {
   const isClass = cat.group === "class";
   const colors = getCategoryColors(cat);
 
   return (
-    <div
-      className={`flex items-center justify-center gap-1 sm:gap-1.5 px-1 sm:px-1.5 py-1.5 sm:py-2 min-w-0 ${
-        orientation === "col" ? "flex-col" : "flex-row"
-      }`}
-    >
+    <div className="flex min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 sm:py-2">
       {isClass && cat.icon ? (
         <HeroClassIcon heroClass={cat.icon} size="sm" />
       ) : (
@@ -53,7 +49,7 @@ function CategoryHeader({ cat, orientation }: { cat: CategoryDef; orientation: "
           </span>
         </div>
       )}
-      <span className={`text-[9px] sm:text-[10px] font-semibold leading-tight text-center ${isClass ? "" : colors.text}`}>
+      <span className={`text-[11px] font-semibold leading-tight text-center ${isClass ? "" : colors.text}`}>
         {cat.label}
       </span>
     </div>
@@ -95,14 +91,14 @@ export function FaBdokuBoard({
 
       {/* Column headers */}
       {cols.map((col) => (
-        <CategoryHeader key={col.id} cat={col} orientation="col" />
+        <CategoryHeader key={col.id} cat={col} />
       ))}
 
       {/* Rows */}
       {rows.map((row, ri) => (
         <Fragment key={row.id}>
           {/* Row header */}
-          <CategoryHeader cat={row} orientation="row" />
+          <CategoryHeader cat={row} />
 
           {/* Cells */}
           {cols.map((col, ci) => {

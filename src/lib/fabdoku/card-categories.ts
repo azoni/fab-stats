@@ -21,7 +21,7 @@ export const CARD_CLASS_CATEGORIES: CardCategoryDef[] = CARD_CLASSES.map((cls) =
   label: cls,
   group: "class" as const,
   test: (card: CardInfo) => card.classes.includes(cls),
-  icon: cls.toLowerCase(),
+  icon: cls,
 }));
 
 // ─── Type categories ───

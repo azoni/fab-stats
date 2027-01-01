@@ -100,18 +100,17 @@ export function FaBdokuRecap({
     <div className="bg-fab-surface border border-fab-border rounded-xl mb-3 overflow-hidden">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-fab-border">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="min-w-0">
           <h3 className="text-sm font-semibold text-fab-text">Yesterday&apos;s Recap</h3>
-          <span className="text-xs text-fab-dim">{dateStr}</span>
+          <p className="text-xs text-fab-dim">
+            {dateStr} · {correctCount}/9 · {uniqueness.totalPlayers} player{uniqueness.totalPlayers !== 1 ? "s" : ""}
+          </p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <div className="text-right">
             <span className="text-sm font-bold text-fab-gold font-mono">{uniqueness.score}</span>
             <span className="text-[10px] text-fab-dim ml-1">score</span>
           </div>
-          <span className="text-[10px] text-fab-dim">
-            {correctCount}/9 · {uniqueness.totalPlayers} player{uniqueness.totalPlayers !== 1 ? "s" : ""}
-          </span>
           {onShare && (
             <button
               onClick={onShare}
