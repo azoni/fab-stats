@@ -53,7 +53,7 @@ function SignedOutActivityPanel() {
     <div className="overflow-hidden rounded-xl border border-fab-border/80 bg-fab-bg/45">
       <div className="border-b border-fab-border/70 bg-fab-surface/65 px-5 py-4">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-fab-gold/30 bg-fab-gold/10 text-fab-gold">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-fab-gold/30 bg-fab-gold/10 text-fab-gold">
             <Activity className="h-5 w-5" />
           </span>
           <div>
