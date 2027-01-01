@@ -1,20 +1,38 @@
 import { mulberry32, dateToSeed, seededShuffle } from "@/lib/fabdoku/seeded-random";
+import { dealer, DEALT_FROM } from "@/lib/games/deal";
 import { WORD_BANK } from "./word-bank";
 import { generateGrid, buildPuzzle } from "./grid-generator";
-import type { CrosswordPuzzle } from "./types";
+import type { CrosswordPuzzle, WordEntry } from "./types";
 
 const puzzleCache = new Map<string, CrosswordPuzzle>();
 
-export function generateDailyPuzzle(dateStr: string): CrosswordPuzzle {
-  const cached = puzzleCache.get(dateStr);
-  if (cached) return cached;
+// Crossword-friendly lengths (3-7 for a compact grid). New words go to the end of the bank, and into
+// an era of their own (see `dealer()`).
+const eligible = WORD_BANK.slice(0, 1710).filter((w) => w.word.length >= 3 && w.word.length <= 7);
 
-  const seed = dateToSeed(dateStr);
-  const rng = mulberry32(seed);
+/** The 40 words a day's puzzle is made of: 20 from the names of cards, and 20 heroes, keywords and the like. */
+const decks = [true, false].map((ofCards, i) =>
+  dealer({
+    eras: [
+      { from: DEALT_FROM, keys: eligible.filter((w) => (w.category === "cardword") === ofCards).map((w) => w.word) },
+    ],
+    perDay: 20,
+    seed: 4 + i,
+  }),
+);
 
-  // Filter to crossword-friendly lengths (3-7 for a compact grid)
-  const eligible = WORD_BANK.filter((w) => w.word.length >= 3 && w.word.length <= 7);
+function dealWords(dateStr: string, rng: () => number): WordEntry[] {
+  const words = decks.flatMap((deal) => deal(dateStr) as string[]);
+  // A word inside another one could come to lie in it, and both would be solved at once
+  const hand = new Set(words.filter((word) => !words.some((other) => other !== word && other.includes(word))));
+  return seededShuffle(
+    eligible.filter((w) => hand.has(w.word)),
+    rng,
+  );
+}
 
+/** How the words were chosen before: from most of the heroes and keywords and some of the cards, every day anew. */
+function drawWords(rng: () => number): WordEntry[] {
   // Ensure category diversity: prioritize FaB-themed categories, limit generic words
   const FAB_CATEGORIES = new Set(["hero", "keyword", "lore", "mechanic", "talent", "class", "type", "general", "card"]);
   const categories = [...new Set(eligible.map((w) => w.category))];
@@ -29,13 +47,21 @@ export function generateDailyPuzzle(dateStr: string): CrosswordPuzzle {
 
   // Deduplicate by word
   const seen = new Set<string>();
-  const deduped = diversePool.filter((w) => {
+  return diversePool.filter((w) => {
     if (seen.has(w.word)) return false;
     seen.add(w.word);
     return true;
   });
+}
 
-  const gridState = generateGrid(deduped, rng, 8, 12, 80);
+export function generateDailyPuzzle(dateStr: string): CrosswordPuzzle {
+  const cached = puzzleCache.get(dateStr);
+  if (cached) return cached;
+
+  const seed = dateToSeed(dateStr);
+  const rng = mulberry32(seed);
+  const words = dateStr < DEALT_FROM ? drawWords(rng) : dealWords(dateStr, rng);
+  const gridState = generateGrid(words, rng, 8, 12, 80);
 
   if (gridState && gridState.placements.length >= 5) {
     const puzzle = buildPuzzle(gridState, dateStr);

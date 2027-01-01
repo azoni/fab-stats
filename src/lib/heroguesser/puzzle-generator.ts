@@ -1,3 +1,4 @@
+import { dealer, DEALT_FROM } from "@/lib/games/deal";
 import { frozenHeroesFor } from "@/lib/games/frozen-pool";
 import { getTodayDateStr } from "@/lib/fabdoku/puzzle-generator";
 import type { HeroInfo } from "@/types";
@@ -21,19 +22,46 @@ function heroPoolFor(dateStr: string) {
   return entry;
 }
 
-const cache = new Map<string, HeroInfo>();
+/** Every clue about these is the same as about another one of them. They can be guessed, but they're never the answer. */
+const ALIKE = new Set([
+  "Betsy",
+  "Bolfar, Bear Hands",
+  "Enigma",
+  "Enigma, New Moon",
+  "Groundbreaker Crix",
+  "Ira, Crimson Haze",
+  "Kassai",
+  "Katsu",
+  "Maxx 'The Hype' Nitro",
+  "Maxx Nitro",
+  "Olympia",
+  "Professor Teklovossen",
+  "Teklovossen",
+  "Teklovossen, Esteemed Magnate",
+  "Victor Goldmane",
+  "Victor Goldmane, Match Fixer",
+]);
+
+const answersFrom = (from: string) => ({
+  from,
+  keys: heroPoolFor(from)
+    .pool.map((h) => h.name)
+    .filter((name) => !ALIKE.has(name)),
+});
+
+const deal = dealer({
+  // A new pool gets a line here, or its heroes never become the answer
+  eras: [answersFrom(DEALT_FROM)],
+  before: (dateStr) => {
+    const { pool } = heroPoolFor(dateStr);
+    return [pool[Math.floor(mulberry32(dateToSeed(dateStr))() * pool.length)].name];
+  },
+  seed: 3,
+});
 
 export function generateDailyHero(dateStr: string): HeroInfo {
-  const cached = cache.get(dateStr);
-  if (cached) return cached;
-
-  const seed = dateToSeed(dateStr);
-  const rng = mulberry32(seed);
-  const pool = heroPoolFor(dateStr).pool;
-  const index = Math.floor(rng() * pool.length);
-  const hero = pool[index];
-  cache.set(dateStr, hero);
-  return hero;
+  const [name] = deal(dateStr) as string[];
+  return heroPoolFor(dateStr).byName.get(name)!;
 }
 
 function compareArrays(a: string[], b: string[]): ClueResult {

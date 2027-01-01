@@ -124,10 +124,17 @@ FaBdoku (hero + card modes), HeroGuesser, and BruteBrawl pick daily answers by i
 1. Move `END` in `scripts/verify-frozen-pool.ts` to the day before the new cutover, then `npx tsx scripts/verify-frozen-pool.ts capture fixtures.json` — BEFORE the bump. A stale `END` leaves recent puzzles unchecked.
 2. Bump, then generate a NEW era as changes on top of the last one (see `scripts/gen-frozen-pool-v5.ts`) and add it in `frozen-pool.ts` with a FUTURE UTC cutover date. Never edit an existing snapshot. Skipping this is safe for history, but the card puzzle marks newly released cards wrong until it's done. If the merge slips past the cutover, move the cutover.
 3. `npx tsx scripts/verify-frozen-pool.ts compare fixtures.json` — every pre-cutover date must be byte-identical. If the package corrected a field a category reads (cost, keywords, …), pin the old value in `PRE_V5_CARD_FIELDS`.
+4. Hero Guesser deals its answers (see below), so the new pool needs an `answersFrom(POOL_V…_CUTOVER)` in the `eras` of its `puzzle-generator.ts`. Without it the new heroes can be guessed, but are never the answer.
 
 Also on every bump: review `LL_OVERRIDES`/`FORMAT_ADD_OVERRIDES` in `src/lib/heroes.ts` (a stale replace-override clobbers corrected upstream data), and NEVER re-run `scripts/generate-word-bank.js` (it reshuffles every historical crossword).
 
 **Card manifests (do this FIRST after the bump, before the pool steps):** the client never imports `@flesh-and-blood/cards` directly — it is a single 8.8 MB bundle. `src/lib/heroes.ts` and `src/lib/cards.ts` read `src/lib/generated/{hero,card}-data.json`, produced by `npx tsx scripts/gen-card-manifests.ts` (`--check` exits 1 if the committed files drift from the installed package). Forgetting to regenerate means new sets/heroes silently never appear; the pool generator and verifier read through these manifests, so regenerate before capturing/comparing pools.
+
+## Dealt Puzzles
+
+Connections, Trivia, Timeline, Hero Guesser and the crossword deal their puzzles like a deck of cards since `DEALT_FROM` (`dealer()` in `src/lib/games/deal.ts`): nothing comes back before the others have had their turn. Before that every day drew from the whole bank, and the same Connections puzzle came up two days in a row.
+
+New puzzles go to the END of their bank and into a new era with a first day in the future. Put into an existing era, or moved, removed or renumbered, they change days that people have played. `scripts/daily-deal.test.ts` notices, and also if something new has no era and so never comes up.
 
 ## Game Data Isolation
 

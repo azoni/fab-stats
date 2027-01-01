@@ -26,7 +26,7 @@ const START = "2023-01-01";
 // Last date before the NEWEST cutover in frozen-pool.ts. Every day up to here is (or
 // will be, by the time a new pool ships) history, whichever era it draws from — move
 // this forward with each new era, or the days since the last one go unchecked.
-const END = "2026-12-20";
+const END = "2027-01-04";
 
 interface DayFixture {
   fabdoku: string;
