@@ -141,6 +141,12 @@ export function hearFromOtherTab(event: StorageEvent): boolean {
   return !!memory.news && memory.news.at !== before;
 }
 
+/** Whether new matches come in by themselves in this browser. The extension answers a moment after
+ *  the page is there. Until then it counts that it has worked in the last three days. */
+export function comeByThemselves({ extension, memory: { on, checkedAt = 0 } }: GemState, now: number): boolean {
+  return !!on && (!!extension || now - checkedAt < 3 * 24 * 60 * MINUTE);
+}
+
 /** Whether everything from GEM is here, because we looked within the last day. */
 export function isUpToDate({ memory: { on, trouble, waiting, checkedAt = 0 } }: GemState, now: number): boolean {
   return !!on && !trouble && !waiting && now - checkedAt < 24 * 60 * MINUTE;

@@ -39,6 +39,7 @@ import { GemLine } from "@/components/gem/GemLine";
 import { GemSignIn } from "@/components/gem/GemSignIn";
 import { GemStart } from "@/components/gem/GemStart";
 import { useGemUpdate } from "@/hooks/useGemUpdate";
+import { comeByThemselves } from "@/lib/gem-update-state";
 import { askEarly } from "@/lib/missing-events-kept";
 import { PackTeaser } from "@/components/wrapped/PackTeaser";
 import { getWrappedSeason } from "@/lib/wrapped";
@@ -61,7 +62,8 @@ export function Dashboard() {
   const { matches, isLoaded, error: matchesError, refreshMatches } = useMatches();
   const { user, profile, isAdmin, refreshProfile } = useAuth();
   const { team: myTeam } = useTeamOnce(profile?.teamId || null);
-  const { memory: gem } = useGemUpdate();
+  const gemUpdate = useGemUpdate();
+  const gem = gemUpdate.memory;
   // Compact snapshot: the dashboard only needs rank/list fields (avatar ring,
   // logged-out top players). The community meta the logged-out view renders
   // comes precomputed from the same compactor.
@@ -80,8 +82,8 @@ export function Dashboard() {
   const [filterHero, setFilterHero] = useState("all");
   const [filterVenue, setFilterVenue] = useState("all");
   const leaderboardUpdated = useRef(false);
-  // Who could miss events without hearing about it: with the updates from GEM they come in by themselves
-  const mayMiss = user && profile?.gemId && !gem.on ? user.uid : null;
+  // Who could miss events without hearing about it
+  const mayMiss = user && profile?.gemId && !comeByThemselves(gemUpdate, Date.now()) ? user.uid : null;
 
   useEffect(() => (mayMiss ? askEarly(mayMiss) : undefined), [mayMiss]);
 

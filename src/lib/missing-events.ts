@@ -1,7 +1,7 @@
 import type { MatchRecord } from "@/types";
 import { eventNameKey } from "./event-name";
 import type { OpponentsRecord } from "./known-matches";
-import { hasGuessedDate, matchFingerprint } from "./match-dedup";
+import { matchFingerprint } from "./match-dedup";
 import { roundKey, splitNotes } from "./match-notes";
 
 /**
@@ -19,38 +19,39 @@ export interface MissingEvents {
 }
 
 /** What tells whether two matches are from the same event */
-type EventFacts = Pick<MatchRecord, "date" | "notes" | "gemEventId" | "dateGuessed"> & { createdAt?: string };
+type EventFacts = Pick<MatchRecord, "date" | "notes" | "gemEventId" | "dateGuessed">;
 /** A match in the player's own list */
-export type OwnMatch = EventFacts & { opponentGemId?: string; source?: string };
+export type OwnMatch = EventFacts & { opponentGemId?: string };
 /** The same match in the list of the opponent `by`: their GEM ID, if the site knows it */
 export type EventRecord = OpponentsRecord & EventFacts;
 
 const DAY = 24 * 60 * 60_000;
-/** GEM shows no day while an event is running, so the day of the import stands for it: up to so much later */
-const LATE = 10;
 /** Some ways of importing are off by a day */
 const OFF = 1;
+/** GEM shows no day while an event is running, so the day of the import stands for it: up to so much later */
+const LATE = 10;
 
-const isDay = (date: string) => /^20\d\d-\d\d-\d\d$/.test(date);
+/** A few matches have no day, or one that's years ahead. */
+const isDay = (date: string) => /^20\d\d-\d\d-\d\d$/.test(date) && Date.parse(date) < Date.now() + DAY;
 
-const read = (m: EventFacts) => ({
+const factsOf = (m: EventFacts) => ({
   number: m.gemEventId ?? "",
   day: Date.parse(m.date) / DAY,
   name: eventNameKey(splitNotes(m.notes).event),
-  guessed: hasGuessedDate(m),
+  late: m.dateGuessed ? LATE : OFF,
 });
 
 /**
  * GEM's number of an event is the same for everybody, so with one on both sides it decides.
- * Without, a match of that day is enough, and around that day the same name or the same opponent.
+ * Without, the same day is enough, and around that day the same name or the same opponent.
  * The name alone says little: an Armory has it every week.
  */
-function isSameEvent(own: OwnMatch, record: EventRecord): boolean {
-  const [mine, theirs] = [read(own), read(record)];
-  if (mine.number && theirs.number) return mine.number === theirs.number;
-  const later = mine.day - theirs.day;
-  if (later === 0 || (Math.abs(later) <= OFF && own.opponentGemId === record.by)) return true;
-  return mine.name === theirs.name && later >= -(theirs.guessed ? LATE : OFF) && later <= (mine.guessed ? LATE : OFF);
+function isSameEvent(one: EventFacts, other: EventFacts, sameOpponent = false): boolean {
+  const [a, b] = [factsOf(one), factsOf(other)];
+  if (a.number && b.number) return a.number === b.number;
+  const later = a.day - b.day;
+  if (later === 0 || (sameOpponent && Math.abs(later) <= OFF)) return true;
+  return a.name === b.name && later <= a.late && later >= -b.late;
 }
 
 /**
@@ -58,41 +59,41 @@ function isSameEvent(own: OwnMatch, record: EventRecord): boolean {
  * as one with a wrong digit. It's the player's own if there's such a match.
  */
 function isSameMatch(own: OwnMatch, record: EventRecord): boolean {
-  if (own.opponentGemId !== record.by || Math.abs(read(own).day - read(record).day) > OFF) return false;
+  if (own.opponentGemId !== record.by) return false;
   const [mine, theirs] = [own, record].map((m) => roundKey(splitNotes(m.notes).round));
-  return mine !== "" && mine === theirs;
+  return mine !== "" && mine === theirs && isSameEvent(own, record, true);
 }
 
-/** The day up to which the player has imported. What they logged by hand says nothing about that. */
+/** The day up to which the player has imported. What they log by hand has no GEM ID, and says nothing about that. */
 export function importedUntil(own: readonly OwnMatch[]): string | null {
-  const days = own.filter((m) => m.source !== "manual" && isDay(m.date)).map((m) => m.date);
+  const days = own.filter((m) => m.opponentGemId && isDay(m.date)).map((m) => m.date);
   return days.sort().at(-1) ?? null;
 }
 
 /**
  * The events since then that only opponents' records have. Null if there are none, or if no match on
- * both sides shows that the records are about this player.
+ * both sides shows that the records are about this player. What they have deleted isn't missing.
  */
-export function missingEvents(records: readonly EventRecord[], own: readonly OwnMatch[]): MissingEvents | null {
+export function missingEvents(
+  records: readonly EventRecord[],
+  own: readonly OwnMatch[],
+  deleted: readonly OwnMatch[] = [],
+): MissingEvents | null {
   const since = importedUntil(own);
   if (!since || !records.some((r) => own.some((o) => isSameMatch(o, r)))) return null;
-  const events: { here: boolean; matches: Set<string> }[] = [];
-  const byKey = new Map<string, (typeof events)[number]>();
   const later = records.filter((m) => m.result !== "bye" && isDay(m.date) && m.date > since);
+  const events: EventRecord[][] = [];
   // Of two opponents at one event, one can have brought GEM's number of it, the other only day and name
   for (const m of [...later.filter((r) => r.gemEventId), ...later.filter((r) => !r.gemEventId)]) {
-    const day = `${m.date}|${read(m).name}`;
-    let event = byKey.get(m.gemEventId || day);
-    if (!event) {
-      event = { here: false, matches: new Set() };
-      events.push(event);
-      if (m.gemEventId) byKey.set(m.gemEventId, event);
-    }
-    if (!byKey.has(day)) byKey.set(day, event);
-    event.here ||= own.some((o) => isSameEvent(o, m));
-    event.matches.add(`${m.by}|${matchFingerprint(m)}`);
+    const event = events.find((e) => e.some((r) => isSameEvent(r, m)));
+    if (event) event.push(m);
+    else events.push([m]);
   }
-  const missing = events.filter((e) => !e.here);
+  const known = [...own, ...deleted];
+  const isKnown = (m: EventRecord) => known.some((k) => isSameEvent(k, m, k.opponentGemId === m.by));
+  const missing = events.filter((e) => !e.some(isKnown));
   if (missing.length === 0) return null;
-  return { since, events: missing.length, matches: missing.reduce((sum, e) => sum + e.matches.size, 0) };
+  // The same match can come from two accounts of one person
+  const matches = missing.map((e) => new Set(e.map((m) => `${m.by}|${matchFingerprint(m)}`)).size);
+  return { since, events: missing.length, matches: matches.reduce((sum, n) => sum + n) };
 }

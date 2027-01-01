@@ -4,7 +4,7 @@
  * the question goes out about once a day.
  */
 import { authFetch } from "@/lib/auth-fetch";
-import { memoryOf } from "@/lib/gem-update-state";
+import { comeByThemselves, getGemState, memoryOf } from "@/lib/gem-update-state";
 import type { MissingEvents } from "@/lib/missing-events";
 
 interface Kept {
@@ -35,6 +35,9 @@ function keep(uid: string, kept: Kept): void {
   }
 }
 
+/** What of it the player hasn't put away */
+const toShow = ({ missing, away = 0 }: Kept) => (missing && missing.matches > away ? missing : null);
+
 const isNew = (kept: Kept | null): kept is Kept => !!kept && kept.at <= Date.now() && Date.now() - kept.at < AGAIN;
 
 async function ask(): Promise<MissingEvents | null> {
@@ -52,8 +55,11 @@ const asked = (uid: string) => (asking = asking?.uid === uid ? asking : { uid, a
  * returns when the home page closes. Whoever comes back may have imported, and then it's out of date.
  */
 export function askEarly(uid: string): () => void {
-  // The home page hears a moment too late who gets the updates from GEM
-  if (!isNew(read(uid)) && !memoryOf(uid).on) asked(uid).answer.catch(() => {}); // whoever takes it hears about it
+  // The pages hear a moment too late what this browser remembers about the updates from GEM
+  const gem = { ...getGemState(), memory: memoryOf(uid) };
+  if (!isNew(read(uid)) && !comeByThemselves(gem, Date.now())) {
+    asked(uid).answer.catch(() => {}); // whoever takes it hears about it
+  }
   return () => {
     asking = null;
   };
@@ -62,8 +68,7 @@ export function askEarly(uid: string): () => void {
 /** The answer that is here already. Undefined if it has to be asked for. */
 export function keptAnswer(uid: string, count: number): MissingEvents | null | undefined {
   const kept = read(uid);
-  if (!isNew(kept) || kept.count !== count) return undefined;
-  return (kept.missing?.matches ?? 0) > (kept.away ?? 0) ? kept.missing : null;
+  return isNew(kept) && kept.count === count ? toShow(kept) : undefined;
 }
 
 export async function askFor(uid: string, count: number): Promise<MissingEvents | null> {
@@ -73,8 +78,9 @@ export async function askFor(uid: string, count: number): Promise<MissingEvents 
   });
   const before = read(uid);
   const away = missing && missing.since === before?.missing?.since ? before.away : undefined;
-  keep(uid, { at: Date.now(), count, missing, away });
-  return keptAnswer(uid, count) ?? null;
+  const kept = { at: Date.now(), count, missing, away };
+  keep(uid, kept);
+  return toShow(kept);
 }
 
 export function putAway(uid: string): void {

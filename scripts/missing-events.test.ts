@@ -14,24 +14,24 @@ const theirs = (date: string, gemEventId?: string, more: Partial<EventRecord> = 
   result: "win",
   notes: `${armory} | Round 1`,
   gemEventId,
-  createdAt: "2026-12-30T20:00:00Z",
   ...more,
 });
-/** A match in the player's own list */
+/** A match in the player's own list, against somebody who isn't here */
 const mine = (date: string, gemEventId?: string, more: Partial<OwnMatch> = {}): OwnMatch => ({
   date,
   gemEventId,
   notes: `${armory} | Round 2`,
-  createdAt: "2026-12-30T21:00:00Z",
-  source: "extension",
+  opponentGemId: "80000001",
   ...more,
 });
+const byHand = (date: string, notes = ""): OwnMatch => ({ date, notes });
 const found = (since: string, events: number, matches = events) => ({ since, events, matches });
 /** With a match from long before on both sides, which shows that the GEM ID is the player's */
-const missing = (records: EventRecord[], own: OwnMatch[]) =>
+const missing = (records: EventRecord[], own: OwnMatch[], deleted?: OwnMatch[]) =>
   missingEvents(
     [theirs("2026-01-10", "1"), ...records],
     [mine("2026-01-10", "1", { notes: `${armory} | Round 1`, opponentGemId: "90000001" }), ...own],
+    deleted,
   );
 
 test("what was played after the newest import is missing", () => {
@@ -46,12 +46,19 @@ test("what is missing further back is nothing that another import would surely b
 });
 
 test("matches logged by hand don't count as an import, but their event is here", () => {
-  const byHand = mine("2026-12-20", "", { source: "manual", notes: "" });
-  assert.equal(importedUntil([mine("2026-12-05", "70"), byHand]), "2026-12-05");
   const records = [theirs("2026-12-12", "71"), theirs("2026-12-20", "72")];
-  assert.deepEqual(missing(records, [mine("2026-12-05", "70"), byHand]), found("2026-12-05", 1));
+  const own = [mine("2026-12-05", "70"), byHand("2026-12-20")];
+  assert.equal(importedUntil(own), "2026-12-05");
+  assert.deepEqual(missing(records, own), found("2026-12-05", 1));
   // Somebody who never imports isn't told to import again
-  assert.equal(missingEvents(records, [byHand]), null);
+  assert.equal(missingEvents(records, [byHand("2026-12-20")]), null);
+});
+
+test("what the player has deleted isn't missing", () => {
+  const records = [theirs("2026-12-12", "71"), theirs("2026-12-19", "75")];
+  const own = [mine("2026-12-05", "70")];
+  assert.deepEqual(missing(records, own, [mine("2026-12-12", "71")]), found("2026-12-05", 1));
+  assert.equal(missing(records, own, [mine("2026-12-12", "71"), mine("2026-12-19", "75")]), null);
 });
 
 test("GEM's number decides where both have one", () => {
@@ -70,51 +77,51 @@ test("without a number on both sides, the same name on the day after is the same
 });
 
 test("so is the same opponent on the day after, whatever the event is called", () => {
-  const other = { notes: "ProQuest Example City | Round 1" };
-  const own = mine("2026-12-12", "", other);
+  const own = mine("2026-12-12", "", { notes: "ProQuest Example City | Round 1" });
   assert.deepEqual(missing([theirs("2026-12-13")], [own]), found("2026-12-12", 1));
   assert.equal(missing([theirs("2026-12-13")], [{ ...own, opponentGemId: "90000001" }]), null);
 });
 
 test("an opponent's record can stand under the day of their import", () => {
-  const own = [mine("2026-12-05", "70")];
   const guessed = { dateGuessed: true };
-  assert.equal(missing([theirs("2026-12-12", "", guessed)], own), null);
-  assert.deepEqual(missing([theirs("2026-12-19", "", guessed)], own), found("2026-12-05", 1));
-  // With a number there's no doubt, also on the evening of the event itself
-  const sameEvening = { createdAt: "2026-12-12T23:30:00Z" };
-  assert.deepEqual(missing([theirs("2026-12-12", "71", sameEvening)], own), found("2026-12-05", 1));
+  assert.equal(missing([theirs("2026-12-12", "71", guessed)], [mine("2026-12-05")]), null);
+  assert.deepEqual(missing([theirs("2026-12-19", "71", guessed)], [mine("2026-12-05")]), found("2026-12-05", 1));
+  // GEM has said the day since
+  const confirmed = theirs("2026-12-12", "71", { dateGuessed: false });
+  assert.deepEqual(missing([confirmed], [mine("2026-12-05")]), found("2026-12-05", 1));
 });
 
 test("an event counts once, with every match that was brought in", () => {
   const records = [
     theirs("2026-12-12", "71"),
     theirs("2026-12-12", "71", { by: "90000002", notes: "ARMORY  Example Town | Round 2" }),
-    // By paste, so without a number
+    // By paste, so without a number, and one of them off by a day
     theirs("2026-12-12", "", { by: "90000003", notes: `${armory} | Round 3` }),
+    theirs("2026-12-13", "", { by: "90000005", notes: `${armory} | Round 4` }),
     // The same match from a second account of the same person
     theirs("2026-12-12", "71"),
     theirs("2026-12-19", "75", { by: "90000004" }),
   ];
-  assert.deepEqual(missing(records, [mine("2026-11-28", "60")]), found("2026-11-28", 2, 4));
+  assert.deepEqual(missing(records, [mine("2026-11-28", "60")]), found("2026-11-28", 2, 5));
 });
 
-test("byes and records without a day tell nothing", () => {
+test("byes and impossible days tell nothing", () => {
   const own = [mine("2026-12-05", "70")];
-  assert.equal(missing([theirs("2026-12-12", "71", { result: "bye" }), theirs("", "72")], own), null);
+  const records = [theirs("2026-12-12", "71", { result: "bye" }), theirs("", "72"), theirs("2062-12-12", "73")];
+  assert.equal(missing(records, own), null);
+  assert.equal(importedUntil([...own, mine(""), mine("2062-12-05", "74")]), "2026-12-05");
   assert.equal(missingEvents([theirs("2026-12-12", "71")], [mine("")]), null);
 });
 
 test("the GEM ID is the player's if one of their matches is in an opponent's list as well", () => {
   const records = [theirs("2026-12-05", "70", { notes: `${armory} | Round 3` }), theirs("2026-12-12", "71")];
-  const own = (notes: string, opponentGemId?: string) => [mine("2026-12-05", "70", { notes, opponentGemId })];
+  const own = (notes: string, opponentGemId: string, number = "70") => [
+    mine("2026-12-05", number, { notes, opponentGemId }),
+  ];
   assert.deepEqual(missingEvents(records, own(`${armory} | Round 3`, "90000001")), found("2026-12-05", 1));
   // Somebody who was there, too, and met the same opponent in another round
   assert.equal(missingEvents(records, own(`${armory} | Round 2`, "90000001")), null);
   assert.equal(missingEvents(records, own(`${armory} | Round 3`, "90000002")), null);
-  assert.equal(missingEvents(records, own(`${armory} | Round 3`)), null);
-  assert.equal(
-    missingEvents([theirs("2026-12-05", "70", { notes: armory }), records[1]], own(armory, "90000001")),
-    null,
-  );
+  assert.equal(missingEvents(records, own(`${armory} | Round 3`, "90000001", "69")), null);
+  assert.equal(missingEvents([theirs("2026-12-05", "70", { notes: armory })], own(armory, "90000001")), null);
 });

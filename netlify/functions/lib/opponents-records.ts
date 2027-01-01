@@ -24,7 +24,7 @@ const matchesAgainst = (db: Firestore, gemId: string) =>
   db
     .collectionGroup("matches")
     .where("opponentGemId", "==", gemId)
-    .select("date", "result", "notes", "gemEventId", "dateGuessed", "createdAt")
+    .select("date", "result", "notes", "gemEventId", "dateGuessed")
     .limit(MOST)
     .get();
 
@@ -50,8 +50,7 @@ export const eventOf = (doc: DocumentSnapshot) => ({
   date: text(doc.get("date")),
   notes: text(doc.get("notes")),
   gemEventId: text(doc.get("gemEventId")),
-  dateGuessed: doc.get("dateGuessed") === true || undefined,
-  createdAt: text(doc.get("createdAt")),
+  dateGuessed: doc.get("dateGuessed") === true,
 });
 
 /**
