@@ -79,6 +79,7 @@ export function KnownAlready() {
   }
 
   const known = answer?.known;
+  const since = known && Object.keys(known.years).sort()[0];
   const columns = known
     ? "xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center"
     : "lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center";
@@ -124,7 +125,7 @@ export function KnownAlready() {
             <MetricTile label="Record" value={recordOf(known)} />
             <MetricTile label="Events" value={known.events} />
             <MetricTile label="Opponents" value={known.opponents} />
-            <MetricTile label="Since" value={Object.keys(known.years).sort()[0]} />
+            {since && <MetricTile label="Since" value={since} />}
           </div>
         ) : (
           <form onSubmit={ask} noValidate>
