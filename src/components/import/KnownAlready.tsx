@@ -79,12 +79,14 @@ export function KnownAlready() {
   }
 
   const known = answer?.known;
-  const columns = known ? "lg:grid-cols-[minmax(0,1fr)_auto]" : "lg:grid-cols-[minmax(0,1fr)_22rem]";
+  const columns = known
+    ? "xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center"
+    : "lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center";
   return (
     <section
       className={`rounded-lg border bg-fab-surface p-4 sm:p-5 ${known ? "border-fab-gold/40" : "border-fab-border"}`}
     >
-      <div className={`grid gap-x-10 gap-y-4 lg:items-center ${columns}`}>
+      <div className={`grid gap-x-10 gap-y-4 ${columns}`}>
         {/* Stays the same element when the answer comes, so that screen readers read it out */}
         <div role="status">
           {known ? (
