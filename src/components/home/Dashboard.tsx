@@ -34,10 +34,12 @@ import { GettingStartedCard } from "@/components/home/GettingStartedCard";
 import { DailyGamesStrip } from "@/components/home/DailyGamesStrip";
 import { MatchesTrouble } from "@/components/ui/MatchesTrouble";
 import { HomeTabs } from "@/components/home/HomeTabs";
+import { MissingEvents } from "@/components/home/MissingEvents";
 import { GemLine } from "@/components/gem/GemLine";
 import { GemSignIn } from "@/components/gem/GemSignIn";
 import { GemStart } from "@/components/gem/GemStart";
 import { useGemUpdate } from "@/hooks/useGemUpdate";
+import { askEarly } from "@/lib/missing-events-kept";
 import { PackTeaser } from "@/components/wrapped/PackTeaser";
 import { getWrappedSeason } from "@/lib/wrapped";
 import { noPack } from "@/lib/wrapped-pack-state";
@@ -78,6 +80,10 @@ export function Dashboard() {
   const [filterHero, setFilterHero] = useState("all");
   const [filterVenue, setFilterVenue] = useState("all");
   const leaderboardUpdated = useRef(false);
+  // Who could miss events without hearing about it: with the updates from GEM they come in by themselves
+  const mayMiss = user && profile?.gemId && !gem.on ? user.uid : null;
+
+  useEffect(() => (mayMiss ? askEarly(mayMiss) : undefined), [mayMiss]);
 
   // Load kudos total for the current user
   useEffect(() => {
@@ -282,6 +288,9 @@ export function Dashboard() {
 
       {hasMatches && <GemSignIn />}
       {hasMatches && gem.news && <GemNews />}
+      {hasMatches && mayMiss && (
+        <MissingEvents key={`${mayMiss}|${matches.length}`} uid={mayMiss} count={matches.length} />
+      )}
 
       {hasMatches && <PackTeaser matches={matches} />}
 

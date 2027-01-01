@@ -197,7 +197,7 @@ const isExactCutRound = (round: string) => isCutRound(round) && !/^playoff$/i.te
 
 /** Stored while the event was running, under the day of the import. Matches from before
  *  `dateGuessed` don't say so: there it's the day they were added. */
-const hasGuessedDate = (m: Partial<MatchRecord>) =>
+export const hasGuessedDate = (m: Partial<Pick<MatchRecord, "date" | "dateGuessed" | "gemEventId" | "createdAt">>) =>
   m.dateGuessed ?? (!!m.gemEventId && !!m.date && `${m.createdAt}`.startsWith(m.date));
 
 /** What a copy knows that the stored match doesn't. */
