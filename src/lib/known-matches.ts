@@ -15,9 +15,12 @@ export interface KnownMatches {
   draws: number;
   events: number;
   opponents: number;
-  /** Matches per year, such as { "2026": 11 }. Those without a day are in none. */
+  /** Matches per year, such as { "2026": 11 } */
   years: Record<string, number>;
 }
+
+/** When Flesh and Blood came out. A few records have an impossible day, or none: they're in no year. */
+const FIRST_YEAR = "2019";
 
 /** A match as the opponent `by` recorded it. */
 export type OpponentsRecord = Pick<MatchRecord, "date" | "result" | "notes"> & { by: string };
@@ -42,9 +45,8 @@ export function sumUp(records: OpponentsRecord[]): KnownMatches | null {
     known.matches++;
     opponents.add(by);
     events.add(`${date} ${splitNotes(notes).event.toLowerCase()}`);
-    // Old imports saved some matches without a day
     const year = /^20\d\d/.exec(date)?.[0];
-    if (year) years[year] = (years[year] ?? 0) + 1;
+    if (year && year >= FIRST_YEAR) years[year] = (years[year] ?? 0) + 1;
   }
   return known.matches > 0 ? { ...known, events: events.size, opponents: opponents.size, years } : null;
 }
